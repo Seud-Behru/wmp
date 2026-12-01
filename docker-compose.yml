@@ -1,0 +1,13 @@
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: wmp
+      POSTGRES_PASSWORD: simba-tech
+      POSTGRES_DB: wmp
+    ports:
+      - "5432:5432"
+    volumes:
+      - dbdata:/var/lib/postgresql
+volumes:
+  dbdata:
