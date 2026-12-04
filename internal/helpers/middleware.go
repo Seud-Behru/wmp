@@ -155,6 +155,11 @@ type RateLimiter struct {
 
 // NewRateLimiter allows `limit` requests per `window` per key.
 func NewRateLimiter(limit int, window time.Duration) *RateLimiter {
+	return NewRateLimiterWithClock(limit, window, func() time.Time { return time.Now() })
+}
+
+// NewRateLimiterWithClock allows injecting a deterministic clock in tests.
+func NewRateLimiterWithClock(limit int, window time.Duration, nowFn func() time.Time) *RateLimiter {
 	if limit <= 0 {
 		limit = 60
 	}
@@ -165,7 +170,7 @@ func NewRateLimiter(limit int, window time.Duration) *RateLimiter {
 		buckets:  make(map[string]*bucket),
 		rate:     float64(limit) / window.Seconds(),
 		capacity: float64(limit),
-		nowFn:    func() time.Time { return time.Now() },
+		nowFn:    nowFn,
 	}
 }
 
