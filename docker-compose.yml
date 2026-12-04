@@ -2,12 +2,29 @@ services:
   db:
     image: postgres:18
     environment:
-      POSTGRES_USER: wmp
-      POSTGRES_PASSWORD: simba-tech
-      POSTGRES_DB: wmp
+      POSTGRES_USER: ${POSTGRES_USER:-wmp}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-simba-tech}
+      POSTGRES_DB: ${POSTGRES_DB:-wmp}
     ports:
-      - "5432:5432"
+      - "5433:5432"
     volumes:
       - dbdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-wmp} -d ${POSTGRES_DB:-wmp}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
 volumes:
   dbdata:
