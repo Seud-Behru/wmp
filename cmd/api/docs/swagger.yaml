@@ -1,5 +1,78 @@
-basePath: /
+basePath: /api/v1
 definitions:
+  auth.AuthTokensResponse:
+    properties:
+      accessToken:
+        type: string
+      expiresIn:
+        type: integer
+      tokenType:
+        type: string
+      user:
+        $ref: '#/definitions/auth.UserProfile'
+    type: object
+  auth.ForgotPasswordInput:
+    properties:
+      email:
+        type: string
+    type: object
+  auth.LoginInput:
+    properties:
+      email:
+        type: string
+      password:
+        type: string
+    type: object
+  auth.MessageResponse:
+    properties:
+      message:
+        type: string
+    type: object
+  auth.RegisterInput:
+    properties:
+      email:
+        type: string
+      fullName:
+        type: string
+      password:
+        type: string
+    type: object
+  auth.ResendOTPInput:
+    properties:
+      email:
+        type: string
+    type: object
+  auth.ResetPasswordInput:
+    properties:
+      code:
+        type: string
+      email:
+        type: string
+      newPassword:
+        type: string
+    type: object
+  auth.UserProfile:
+    properties:
+      email:
+        type: string
+      emailVerifiedAt:
+        type: string
+      fullName:
+        type: string
+      id:
+        type: string
+      orgId:
+        type: string
+      status:
+        type: string
+    type: object
+  auth.VerifyOTPInput:
+    properties:
+      code:
+        type: string
+      email:
+        type: string
+    type: object
   helpers.ProblemDetail:
     properties:
       code:
@@ -11,46 +84,283 @@ definitions:
     type: object
 info:
   contact: {}
-  description: Backend REST API for WMP (SRS-WMP-001).
+  description: 'Backend REST API for WMP (SRS-WMP-001): Registration, Email OTP Verification,
+    Login, Refresh Rotation, and Profile.'
   title: Work Management Platform (WMP) API
   version: 0.1.0
 paths:
-  /health:
-    get:
-      description: Confirms the HTTP process is running.
+  /auth/forgot-password:
+    post:
+      consumes:
+      - application/json
+      description: Sends a 30-minute RESET_PASSWORD 6-digit OTP to the account email
+        if eligible.
+      parameters:
+      - description: Account email
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/auth.ForgotPasswordInput'
       produces:
       - application/json
       responses:
-        "200":
-          description: OK
+        "202":
+          description: Accepted
           schema:
-            additionalProperties:
-              type: string
-            type: object
-      summary: Liveness probe
-      tags:
-      - System
-  /ready:
-    get:
-      description: Verifies PostgreSQL connectivity before accepting traffic.
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-        "503":
-          description: Service Unavailable
+            $ref: '#/definitions/auth.MessageResponse'
+        "400":
+          description: Bad Request
           schema:
             $ref: '#/definitions/helpers.ProblemDetail'
-      summary: Readiness probe
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+      summary: Request password reset OTP
       tags:
-      - System
+      - Auth
+  /auth/login:
+    post:
+      consumes:
+      - application/json
+      description: Authenticates an ACTIVE user, returns a 15-minute JWT access token,
+        and sets a 7-day rotating refresh token in an httpOnly cookie.
+      parameters:
+      - description: Login credentials
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/auth.LoginInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/auth.AuthTokensResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+      summary: Sign in with email and password
+      tags:
+      - Auth
+  /auth/logout:
+    post:
+      description: Revokes the current refresh token and clears authentication cookies.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/auth.MessageResponse'
+      summary: Sign out
+      tags:
+      - Auth
+  /auth/refresh:
+    post:
+      description: Rotates the httpOnly refresh token cookie, revokes the old token,
+        and revokes the entire token family if reuse is detected.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/auth.AuthTokensResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+      summary: Rotate refresh token
+      tags:
+      - Auth
+  /auth/register:
+    post:
+      consumes:
+      - application/json
+      description: Creates an INVITED user and emails a 6-digit verification OTP.
+        Always returns a neutral 201 message so email existence is never disclosed.
+      parameters:
+      - description: Registration details
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/auth.RegisterInput'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/auth.MessageResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+      summary: Register a new user account
+      tags:
+      - Auth
+  /auth/resend-otp:
+    post:
+      consumes:
+      - application/json
+      description: Enforces a 60-second cooldown, invalidates older unused OTPs, and
+        emails a fresh 6-digit OTP.
+      parameters:
+      - description: Account email
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/auth.ResendOTPInput'
+      produces:
+      - application/json
+      responses:
+        "202":
+          description: Accepted
+          schema:
+            $ref: '#/definitions/auth.MessageResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+      summary: Resend verification OTP
+      tags:
+      - Auth
+  /auth/reset-password:
+    post:
+      consumes:
+      - application/json
+      description: Verifies the 30-minute RESET_PASSWORD OTP, updates the password
+        hash, and revokes existing refresh sessions.
+      parameters:
+      - description: Email, OTP code, and new password
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/auth.ResetPasswordInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/auth.MessageResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+      summary: Reset password using OTP
+      tags:
+      - Auth
+  /auth/verify-otp:
+    post:
+      consumes:
+      - application/json
+      description: Verifies the 6-digit OTP sent to the user's email and activates
+        the account.
+      parameters:
+      - description: Email and 6-digit OTP code
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/auth.VerifyOTPInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/auth.MessageResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+      summary: Verify email OTP
+      tags:
+      - Auth
+  /me:
+    get:
+      description: Returns the profile of the caller identified by the verified JWT
+        access token.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/auth.UserProfile'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+      security:
+      - BearerAuth: []
+      summary: Get current authenticated user
+      tags:
+      - Auth
 securityDefinitions:
   BearerAuth:
+    description: Provide "Bearer <access_token>" (or use httpOnly cookies set on sign-in).
     in: header
     name: Authorization
     type: apiKey

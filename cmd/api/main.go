@@ -13,16 +13,19 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"wmp/internal/audit"
+	"wmp/internal/auth"
 	"wmp/internal/config"
+	"wmp/internal/mailer"
 )
 
 // @title                       Work Management Platform (WMP) API
 // @version                     0.1.0
-// @description                 Backend REST API for WMP (SRS-WMP-001).
-// @BasePath                    /
+// @description                 Backend REST API for WMP (SRS-WMP-001): Registration, Email OTP Verification, Login, Refresh Rotation, and Profile.
+// @BasePath                    /api/v1
 // @securityDefinitions.apikey  BearerAuth
 // @in                          header
 // @name                        Authorization
+// @description                 Provide "Bearer <access_token>" (or use httpOnly cookies set on sign-in).
 
 //go:embed docs/swagger.yaml
 var generatedSwaggerYAML []byte
@@ -56,13 +59,27 @@ func main() {
 	}
 	defer pool.Close()
 
-	// Instantiate audit store to ensure DB auditing is wired for application modules.
-	_ = &audit.Store{DB: pool, Logger: logger}
+	smtpMailer := &mailer.SMTPMailer{
+		Host:     cfg.SMTPHost,
+		Port:     cfg.SMTPPort,
+		User:     cfg.SMTPUser,
+		Password: cfg.SMTPPassword,
+		From:     cfg.SMTPFrom,
+		UseTLS:   cfg.SMTPUseTLS,
+	}
+	asyncMailer := mailer.NewAsyncMailer(smtpMailer, logger, 128)
+	defer asyncMailer.Close()
+
+	aud := &audit.Store{DB: pool, Logger: logger}
+	authStore := auth.NewPostgresStore(pool)
+	authSvc := auth.NewService(authStore, asyncMailer, aud, cfg)
+	authHandler := auth.NewHandler(authSvc, cfg, logger)
 
 	handler := newRouter(RouterDeps{
-		Config: cfg,
-		Logger: logger,
-		Pool:   pool,
+		Config:      cfg,
+		Logger:      logger,
+		Pool:        pool,
+		AuthHandler: authHandler,
 	})
 
 	srv := &http.Server{

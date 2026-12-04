@@ -67,5 +67,8 @@ func TestSystemAndSwaggerRoutes(t *testing.T) {
 		if rec.Code != http.StatusOK {
 			t.Fatalf("expected 200 for %s, got %d", path, rec.Code)
 		}
+		if !strings.Contains(rec.Body.String(), "/auth/register") {
+			t.Fatalf("expected /auth/register documented in %s", path)
+		}
 	}
 }

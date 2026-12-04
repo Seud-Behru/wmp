@@ -9,23 +9,26 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	httpSwagger "github.com/swaggo/http-swagger/v2"
 	"wmp/cmd/api/docs"
+	"wmp/internal/auth"
 	"wmp/internal/config"
 	"wmp/internal/helpers"
 )
 
 // RouterDeps bundles dependencies needed by HTTP routes and middleware.
 type RouterDeps struct {
-	Config *config.Config
-	Logger *slog.Logger
-	Pool   *pgxpool.Pool
+	Config      *config.Config
+	Logger      *slog.Logger
+	Pool        *pgxpool.Pool
+	AuthHandler *auth.Handler
 }
 
-// newRouter wires all routes, Swagger UI, and the Phase 2 middleware chain.
+// newRouter wires all routes, Swagger UI, and the middleware chain in one organized location.
 func newRouter(deps RouterDeps) http.Handler {
 	mux := http.NewServeMux()
 
 	registerSystemRoutes(mux, deps)
 	registerSwaggerRoutes(mux)
+	registerAuthRoutes(mux, deps.AuthHandler)
 
 	var handler http.Handler = mux
 	handler = helpers.CORS(deps.Config.CORSOrigins)(handler)
@@ -61,27 +64,31 @@ func registerSwaggerRoutes(mux *http.ServeMux) {
 	})
 }
 
-// healthHandler godoc
-// @Summary      Liveness probe
-// @Description  Confirms the HTTP process is running.
-// @Tags         System
-// @Produce      json
-// @Success      200  {object}  map[string]string
-// @Router       /health [get]
+func registerAuthRoutes(mux *http.ServeMux, h *auth.Handler) {
+	if h == nil {
+		return
+	}
+	authRL := h.AuthIPRateLimit()
+	otpRL := h.OTPIPRateLimit()
+
+	mux.Handle("POST /api/v1/auth/register", authRL(http.HandlerFunc(h.Register)))
+	mux.Handle("POST /api/v1/auth/verify-otp", otpRL(http.HandlerFunc(h.VerifyOTP)))
+	mux.Handle("POST /api/v1/auth/resend-otp", otpRL(http.HandlerFunc(h.ResendOTP)))
+	mux.Handle("POST /api/v1/auth/login", authRL(http.HandlerFunc(h.Login)))
+	mux.Handle("POST /api/v1/auth/refresh", authRL(http.HandlerFunc(h.Refresh)))
+	mux.Handle("POST /api/v1/auth/logout", http.HandlerFunc(h.Logout))
+	mux.Handle("POST /api/v1/auth/forgot-password", otpRL(http.HandlerFunc(h.ForgotPassword)))
+	mux.Handle("POST /api/v1/auth/reset-password", otpRL(http.HandlerFunc(h.ResetPassword)))
+
+	mux.Handle("GET /api/v1/me", h.RequireAuth(http.HandlerFunc(h.Me)))
+}
+
 func healthHandler() http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
 		_ = helpers.WriteJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 	}
 }
 
-// readyHandler godoc
-// @Summary      Readiness probe
-// @Description  Verifies PostgreSQL connectivity before accepting traffic.
-// @Tags         System
-// @Produce      json
-// @Success      200  {object}  map[string]string
-// @Failure      503  {object}  helpers.ProblemDetail
-// @Router       /ready [get]
 func readyHandler(pool *pgxpool.Pool, logger *slog.Logger) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if pool == nil {
