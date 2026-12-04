@@ -1,1 +1,60 @@
 package auth
+
+import (
+	"context"
+	"net/http"
+	"strings"
+
+	"wmp/internal/helpers"
+)
+
+type ctxKey string
+
+const principalCtxKey ctxKey = "auth_principal"
+
+// Principal represents the authenticated caller extracted strictly from a verified JWT.
+type Principal struct {
+	UserID string
+	OrgID  string
+}
+
+// PrincipalFromContext retrieves the verified Principal attached by RequireAuth.
+func PrincipalFromContext(ctx context.Context) (*Principal, bool) {
+	p, ok := ctx.Value(principalCtxKey).(*Principal)
+	return p, ok && p != nil
+}
+
+// RequireAuth rejects requests lacking a valid, unexpired JWT so org_id and user_id never come from request bodies.
+func (h *Handler) RequireAuth(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw := extractAccessToken(r)
+		if raw == "" {
+			helpers.WriteProblem(w, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required.")
+			return
+		}
+
+		claims, err := VerifyAccessToken(h.cfg.JWTSecret, raw, h.svc.nowFn)
+		if err != nil {
+			writeAppError(w, err)
+			return
+		}
+
+		ctx := context.WithValue(r.Context(), principalCtxKey, &Principal{
+			UserID: claims.Subject,
+			OrgID:  claims.OrgID,
+		})
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
+}
+
+func extractAccessToken(r *http.Request) string {
+	if authz := r.Header.Get("Authorization"); authz != "" {
+		if len(authz) >= 7 && strings.EqualFold(authz[:7], "bearer ") {
+			return strings.TrimSpace(authz[7:])
+		}
+	}
+	if c, err := r.Cookie(AccessCookieName); err == nil {
+		return c.Value
+	}
+	return ""
+}
