@@ -1,0 +1,71 @@
+package main
+
+import (
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"wmp/internal/config"
+)
+
+func testRouter() http.Handler {
+	cfg := &config.Config{
+		Env:             "test",
+		JWTSecret:       "test-secret-that-is-at-least-32-characters-long",
+		AccessTokenTTL:  15 * time.Minute,
+		RefreshTokenTTL: 7 * 24 * time.Hour,
+		CORSOrigins:     []string{"http://localhost:3000"},
+	}
+	logger := slog.New(slog.NewJSONHandler(&strings.Builder{}, nil))
+	return newRouter(RouterDeps{
+		Config: cfg,
+		Logger: logger,
+		Pool:   nil,
+	})
+}
+
+func TestSystemAndSwaggerRoutes(t *testing.T) {
+	router := testRouter()
+
+	// /health returns 200 liveness even without DB
+	req := httptest.NewRequest(http.MethodGet, "/health", nil)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for /health, got %d", rec.Code)
+	}
+	if !strings.Contains(rec.Header().Get("Content-Type"), "application/json") {
+		t.Fatalf("expected application/json Content-Type on /health")
+	}
+
+	// /ready returns 503 with application/json header when DB pool is nil
+	req = httptest.NewRequest(http.MethodGet, "/ready", nil)
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("expected 503 for /ready without db, got %d", rec.Code)
+	}
+	if !strings.Contains(rec.Header().Get("Content-Type"), "application/json") {
+		t.Fatalf("expected application/json Content-Type on 503 /ready, got %q", rec.Header().Get("Content-Type"))
+	}
+
+	// /swagger UI and generated OpenAPI JSON/YAML
+	req = httptest.NewRequest(http.MethodGet, "/swagger/index.html", nil)
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "SwaggerUIBundle") {
+		t.Fatalf("expected Swagger UI 200, got %d", rec.Code)
+	}
+
+	for _, path := range []string{"/swagger/doc.json", "/api/v1/openapi.json", "/api/v1/openapi.yaml"} {
+		req = httptest.NewRequest(http.MethodGet, path, nil)
+		rec = httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("expected 200 for %s, got %d", path, rec.Code)
+		}
+	}
+}

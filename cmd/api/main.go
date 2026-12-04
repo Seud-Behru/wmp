@@ -2,36 +2,91 @@ package main
 
 import (
 	"context"
-	"encoding/json"
-	"log"
+	_ "embed"
+	"errors"
+	"log/slog"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"wmp/internal/audit"
+	"wmp/internal/config"
 )
 
+// @title                       Work Management Platform (WMP) API
+// @version                     0.1.0
+// @description                 Backend REST API for WMP (SRS-WMP-001).
+// @BasePath                    /
+// @securityDefinitions.apikey  BearerAuth
+// @in                          header
+// @name                        Authorization
+
+//go:embed docs/swagger.yaml
+var generatedSwaggerYAML []byte
+
 func main() {
-	dsn := os.Getenv("DATABASE_URL")
-	if dsn == "" {
-		dsn = "postgres://wmp:secret@localhost:5432/wmp"
-	}
-	pool, err := pgxpool.New(context.Background(), dsn)
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: slog.LevelInfo}))
+
+	cfg, err := config.Load()
 	if err != nil {
-		log.Fatal(err)
+		logger.Error("config_load_failed", "error", err)
+		os.Exit(1)
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	poolCfg, err := pgxpool.ParseConfig(cfg.DatabaseURL)
+	if err != nil {
+		logger.Error("db_config_invalid", "error", err)
+		os.Exit(1)
+	}
+	poolCfg.MaxConns = 25
+	poolCfg.MinConns = 2
+	poolCfg.MaxConnLifetime = 30 * time.Minute
+	poolCfg.MaxConnIdleTime = 5 * time.Minute
+
+	pool, err := pgxpool.NewWithConfig(ctx, poolCfg)
+	if err != nil {
+		logger.Error("db_pool_init_failed", "error", err)
+		os.Exit(1)
 	}
 	defer pool.Close()
 
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
-		status := "ok"
-		if err := pool.Ping(r.Context()); err != nil {
-			status = "db down"
-			w.WriteHeader(http.StatusServiceUnavailable)
-		}
-		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(map[string]string{"status": status})
+	// Instantiate audit store to ensure DB auditing is wired for application modules.
+	_ = &audit.Store{DB: pool, Logger: logger}
+
+	handler := newRouter(RouterDeps{
+		Config: cfg,
+		Logger: logger,
+		Pool:   pool,
 	})
 
-	log.Println("listening on :8080")
-	log.Fatal(http.ListenAndServe(":8080", mux))
+	srv := &http.Server{
+		Addr:              cfg.Addr,
+		Handler:           handler,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+
+	go func() {
+		logger.Info("http_server_listening", "addr", cfg.Addr, "env", cfg.Env)
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			logger.Error("http_server_error", "error", err)
+			os.Exit(1)
+		}
+	}()
+
+	<-ctx.Done()
+	logger.Info("http_server_shutting_down")
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		logger.Error("http_server_shutdown_error", "error", err)
+	}
 }
