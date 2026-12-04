@@ -1,0 +1,57 @@
+basePath: /
+definitions:
+  helpers.ProblemDetail:
+    properties:
+      code:
+        type: string
+      status:
+        type: integer
+      title:
+        type: string
+    type: object
+info:
+  contact: {}
+  description: Backend REST API for WMP (SRS-WMP-001).
+  title: Work Management Platform (WMP) API
+  version: 0.1.0
+paths:
+  /health:
+    get:
+      description: Confirms the HTTP process is running.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Liveness probe
+      tags:
+      - System
+  /ready:
+    get:
+      description: Verifies PostgreSQL connectivity before accepting traffic.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "503":
+          description: Service Unavailable
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+      summary: Readiness probe
+      tags:
+      - System
+securityDefinitions:
+  BearerAuth:
+    in: header
+    name: Authorization
+    type: apiKey
+swagger: "2.0"
