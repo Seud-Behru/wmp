@@ -135,6 +135,21 @@ func (s *PostgresStore) CreateUserWithOTP(ctx context.Context, user *User, otp *
 		return fmt.Errorf("insert initial otp: %w", err)
 	}
 
+	// First user of an organization becomes OWNER; subsequent self-registered users start as MEMBER (M1).
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO user_roles (org_id, user_id, role_id, scope_type)
+		SELECT $1::uuid, $2::uuid, r.id, 'ORGANIZATION'
+		FROM roles r
+		WHERE r.is_system = true
+		  AND r.name = CASE
+		    WHEN NOT EXISTS (SELECT 1 FROM user_roles WHERE org_id = $1::uuid) THEN 'OWNER'
+		    ELSE 'MEMBER'
+		  END
+		ON CONFLICT DO NOTHING
+	`, user.OrgID, user.ID); err != nil {
+		return fmt.Errorf("assign initial role: %w", err)
+	}
+
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit register tx: %w", err)
 	}
