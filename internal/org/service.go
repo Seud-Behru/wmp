@@ -10,12 +10,18 @@ import (
 	"wmp/internal/rbac"
 )
 
+// LateJoinerHook notifies task assignment sync when a user joins a team, group, or program (FR-TSK-04, AT-03).
+type LateJoinerHook interface {
+	SyncLateJoiner(ctx context.Context, orgID, sourceType, sourceID, userID, actorID string) error
+}
+
 // Service implements organization structure and people directory rules without HTTP details.
 type Service struct {
-	store Store
-	rbac  *rbac.Service
-	audit audit.Recorder
-	nowFn func() time.Time
+	store      Store
+	rbac       *rbac.Service
+	audit      audit.Recorder
+	lateJoiner LateJoinerHook
+	nowFn      func() time.Time
 }
 
 func NewService(store Store, rbacSvc *rbac.Service, aud audit.Recorder) *Service {
@@ -25,6 +31,11 @@ func NewService(store Store, rbacSvc *rbac.Service, aud audit.Recorder) *Service
 		audit: aud,
 		nowFn: func() time.Time { return time.Now().UTC() },
 	}
+}
+
+// SetLateJoinerHook wires automatic task assignment when members join teams, groups, or programs.
+func (s *Service) SetLateJoinerHook(hook LateJoinerHook) {
+	s.lateJoiner = hook
 }
 
 // --- Departments ---
@@ -216,6 +227,11 @@ func (s *Service) AddTeamMember(ctx context.Context, orgID, actorID, teamID, use
 	if err := s.store.AddTeamMember(ctx, orgID, teamID, userID); err != nil {
 		return err
 	}
+	if s.lateJoiner != nil {
+		if err := s.lateJoiner.SyncLateJoiner(ctx, orgID, "TEAM", teamID, userID, actorID); err != nil {
+			return err
+		}
+	}
 	s.recordAudit(ctx, orgID, actorID, meta, "org.team_member_added", "team", teamID, nil, map[string]string{"userId": userID})
 	return nil
 }
@@ -287,6 +303,11 @@ func (s *Service) ListGroupMembers(ctx context.Context, orgID, groupID string, l
 func (s *Service) AddGroupMember(ctx context.Context, orgID, actorID, groupID, userID string, meta RequestMeta) error {
 	if err := s.store.AddGroupMember(ctx, orgID, groupID, userID); err != nil {
 		return err
+	}
+	if s.lateJoiner != nil {
+		if err := s.lateJoiner.SyncLateJoiner(ctx, orgID, "GROUP", groupID, userID, actorID); err != nil {
+			return err
+		}
 	}
 	s.recordAudit(ctx, orgID, actorID, meta, "org.group_member_added", "group", groupID, nil, map[string]string{"userId": userID})
 	return nil
@@ -391,6 +412,11 @@ func (s *Service) ListProgramMembers(ctx context.Context, orgID, programID strin
 func (s *Service) AddProgramMember(ctx context.Context, orgID, actorID, programID, userID string, meta RequestMeta) error {
 	if err := s.store.AddProgramMember(ctx, orgID, programID, userID); err != nil {
 		return err
+	}
+	if s.lateJoiner != nil {
+		if err := s.lateJoiner.SyncLateJoiner(ctx, orgID, "PROGRAM", programID, userID, actorID); err != nil {
+			return err
+		}
 	}
 	s.recordAudit(ctx, orgID, actorID, meta, "org.program_member_added", "program", programID, nil, map[string]string{"userId": userID})
 	return nil
