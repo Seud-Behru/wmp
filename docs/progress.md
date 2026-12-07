@@ -18,7 +18,8 @@
 | `FR-GEN-01` | M2 | tested | `TestParseListParamsAllowListAndBounds` |
 | `FR-PRJ-01..05, 10` | M3 | tested | `TestCreateProjectValidationTableDriven`, `TestComputePercentCompleteAndPrivateVisibility`, `TestProjectsIntegrationVisibilityMembersMilestonesAndCrossOrg` |
 | `AT-08` | M3 | tested | `TestComputePercentCompleteAndPrivateVisibility`, `TestProjectsIntegrationVisibilityMembersMilestonesAndCrossOrg` |
-| `FR-TSK-01..06, 08, 10, 13, 14, 17, 18` | M4 | not started | — |
-| `BR-02..04, BR-11` | M4 | not started | — |
+| `FR-TSK-01..06, 08, 10, 13, 14, 17, 18` | M4 | tested | `TestTaskServiceValidationAndOptimisticConcurrency`, `TestTasksIntegrationConcurrencyCompletionRulesLateJoinersAndHierarchy` |
+| `BR-02..04, BR-11` | M4 | tested | `TestComputeOverallTaskStatusTableDriven`, `TestComputeAssigneeProgressMeanTableDriven`, `TestComputeSubtaskWeightedProgressTableDriven`, `TestIsTaskOverdueAddisAbabaTimezone`, `TestTasksIntegrationConcurrencyCompletionRulesLateJoinersAndHierarchy` |
+| `AT-01..03` | M4 | tested | `TestTasksIntegrationConcurrencyCompletionRulesLateJoinersAndHierarchy` |
 | `FR-LOG-01..06`, `BR-05` | M5 | not started | — |
 | `FR-AUD-01..03`, `FR-COL-01, 02`, `FR-DSH-01, 04` | M6 | not started | — |

@@ -15,6 +15,7 @@ import (
 	"wmp/internal/org"
 	"wmp/internal/projects"
 	"wmp/internal/rbac"
+	"wmp/internal/tasks"
 )
 
 // RouterDeps bundles dependencies needed by HTTP routes and middleware.
@@ -27,6 +28,7 @@ type RouterDeps struct {
 	RBACHandler     *rbac.Handler
 	OrgHandler      *org.Handler
 	ProjectsHandler *projects.Handler
+	TasksHandler    *tasks.Handler
 }
 
 // newRouter wires all routes, Swagger UI, and the middleware chain in one organized location.
@@ -39,6 +41,7 @@ func newRouter(deps RouterDeps) http.Handler {
 	registerRBACRoutes(mux, deps.AuthHandler, deps.RBACService, deps.RBACHandler)
 	registerOrgRoutes(mux, deps.AuthHandler, deps.RBACService, deps.OrgHandler)
 	registerProjectRoutes(mux, deps.AuthHandler, deps.RBACService, deps.ProjectsHandler)
+	registerTaskRoutes(mux, deps.AuthHandler, deps.RBACService, deps.TasksHandler)
 
 	var handler http.Handler = mux
 	handler = helpers.CORS(deps.Config.CORSOrigins)(handler)
@@ -189,6 +192,34 @@ func registerProjectRoutes(mux *http.ServeMux, authH *auth.Handler, rbacSvc *rba
 	mux.Handle("GET /api/v1/projects/{id}/milestones", guard("read", "projects", rbac.ScopeProject, projH.ListMilestones))
 	mux.Handle("POST /api/v1/projects/{id}/milestones", authH.RequireAuth(http.HandlerFunc(projH.CreateMilestone)))
 	mux.Handle("PATCH /api/v1/projects/{id}/milestones/{milestoneId}", authH.RequireAuth(http.HandlerFunc(projH.UpdateMilestone)))
+}
+
+func registerTaskRoutes(mux *http.ServeMux, authH *auth.Handler, rbacSvc *rbac.Service, taskH *tasks.Handler) {
+	if authH == nil || rbacSvc == nil || taskH == nil {
+		return
+	}
+	guard := func(action, resource, scope string, fn http.HandlerFunc) http.Handler {
+		return authH.RequireAuth(rbac.RequirePermission(rbacSvc, action, resource, scope)(fn))
+	}
+
+	mux.Handle("GET /api/v1/tasks", guard("read", "tasks", rbac.ScopeProject, taskH.ListTasks))
+	mux.Handle("POST /api/v1/tasks", guard("create", "tasks", rbac.ScopeProject, taskH.CreateTask))
+	mux.Handle("PATCH /api/v1/tasks/bulk", guard("update", "tasks", rbac.ScopeTeam, taskH.BulkUpdate))
+	mux.Handle("GET /api/v1/tasks/{id}", guard("read", "tasks", rbac.ScopeProject, taskH.GetTask))
+	mux.Handle("PATCH /api/v1/tasks/{id}", guard("update", "tasks", rbac.ScopeOwn, taskH.UpdateTask))
+	mux.Handle("DELETE /api/v1/tasks/{id}", guard("delete", "tasks", rbac.ScopeTeam, taskH.ArchiveTask))
+
+	mux.Handle("PUT /api/v1/tasks/{id}/assignees", guard("update", "tasks", rbac.ScopeOwn, taskH.AssignTask))
+	mux.Handle("PATCH /api/v1/tasks/{id}/assignees/{userId}", guard("update", "tasks", rbac.ScopeOwn, taskH.UpdateAssigneeProgress))
+	mux.Handle("DELETE /api/v1/tasks/{id}/assignees/{userId}", guard("update", "tasks", rbac.ScopeOwn, taskH.RemoveAssignee))
+
+	mux.Handle("GET /api/v1/tasks/{id}/checklists", guard("read", "tasks", rbac.ScopeProject, taskH.ListChecklists))
+	mux.Handle("POST /api/v1/tasks/{id}/checklists", guard("update", "tasks", rbac.ScopeOwn, taskH.CreateChecklist))
+	mux.Handle("PATCH /api/v1/tasks/{id}/checklists/{itemId}", guard("update", "tasks", rbac.ScopeOwn, taskH.UpdateChecklist))
+	mux.Handle("DELETE /api/v1/tasks/{id}/checklists/{itemId}", guard("update", "tasks", rbac.ScopeOwn, taskH.DeleteChecklist))
+
+	mux.Handle("GET /api/v1/tasks/{id}/history", guard("read", "tasks", rbac.ScopeProject, taskH.ListHistory))
+	mux.Handle("GET /api/v1/me/tasks", guard("read", "tasks", rbac.ScopeProject, taskH.ListMyTasks))
 }
 
 func healthHandler() http.HandlerFunc {

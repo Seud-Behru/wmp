@@ -786,6 +786,263 @@ definitions:
       total:
         type: integer
     type: object
+  tasks.AssignTaskInput:
+    properties:
+      includeLateJoiners:
+        type: boolean
+      mode:
+        description: ONE | SELECTED | TEAM | GROUP | PROGRAM | ROLE | PROJECT
+        type: string
+      targetId:
+        type: string
+      userId:
+        type: string
+      userIds:
+        items:
+          type: string
+        type: array
+    type: object
+  tasks.BulkUpdateResult:
+    properties:
+      taskIds:
+        items:
+          type: string
+        type: array
+      updatedCount:
+        type: integer
+    type: object
+  tasks.BulkUpdateTasksInput:
+    properties:
+      assign:
+        $ref: '#/definitions/tasks.AssignTaskInput'
+      dueDate:
+        type: string
+      priority:
+        type: string
+      projectId:
+        type: string
+      status:
+        type: string
+      taskIds:
+        items:
+          type: string
+        type: array
+    type: object
+  tasks.ChecklistItem:
+    properties:
+      createdAt:
+        type: string
+      id:
+        type: string
+      isDone:
+        type: boolean
+      orgId:
+        type: string
+      position:
+        type: integer
+      taskId:
+        type: string
+      title:
+        type: string
+      updatedAt:
+        type: string
+    type: object
+  tasks.CreateChecklistInput:
+    properties:
+      position:
+        type: integer
+      title:
+        type: string
+    type: object
+  tasks.CreateTaskInput:
+    properties:
+      assign:
+        $ref: '#/definitions/tasks.AssignTaskInput'
+      description:
+        type: string
+      dueDate:
+        type: string
+      estimateHours:
+        type: number
+      milestoneId:
+        type: string
+      parentId:
+        type: string
+      priority:
+        type: string
+      projectId:
+        type: string
+      startDate:
+        type: string
+      status:
+        type: string
+      title:
+        type: string
+    type: object
+  tasks.Task:
+    properties:
+      archivedAt:
+        type: string
+      assignMode:
+        type: string
+      assignees:
+        items:
+          $ref: '#/definitions/tasks.TaskAssignee'
+        type: array
+      createdAt:
+        type: string
+      createdBy:
+        type: string
+      depth:
+        type: integer
+      description:
+        type: string
+      dueDate:
+        type: string
+      estimateHours:
+        type: number
+      id:
+        type: string
+      includeLateJoiners:
+        type: boolean
+      isOverdue:
+        type: boolean
+      key:
+        type: string
+      milestoneId:
+        type: string
+      orgId:
+        type: string
+      parentId:
+        type: string
+      priority:
+        type: string
+      progress:
+        type: number
+      projectId:
+        type: string
+      projectKey:
+        type: string
+      seq:
+        type: integer
+      sourceRefId:
+        type: string
+      startDate:
+        type: string
+      status:
+        type: string
+      title:
+        type: string
+      updatedAt:
+        type: string
+      version:
+        type: integer
+    type: object
+  tasks.TaskAssignee:
+    properties:
+      createdAt:
+        type: string
+      email:
+        type: string
+      fullName:
+        type: string
+      orgId:
+        type: string
+      progress:
+        type: integer
+      source:
+        type: string
+      status:
+        type: string
+      taskId:
+        type: string
+      updatedAt:
+        type: string
+      userId:
+        type: string
+      withdrawnAt:
+        type: string
+    type: object
+  tasks.TaskHistoryEntry:
+    properties:
+      action:
+        type: string
+      actorId:
+        type: string
+      changes:
+        type: object
+      createdAt:
+        type: string
+      id:
+        type: integer
+      orgId:
+        type: string
+      taskId:
+        type: string
+    type: object
+  tasks.TaskHistoryPage:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/tasks.TaskHistoryEntry'
+        type: array
+      page:
+        type: integer
+      pageSize:
+        type: integer
+      total:
+        type: integer
+    type: object
+  tasks.TasksPage:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/tasks.Task'
+        type: array
+      page:
+        type: integer
+      pageSize:
+        type: integer
+      total:
+        type: integer
+    type: object
+  tasks.UpdateAssigneeStatusInput:
+    properties:
+      progress:
+        type: integer
+      status:
+        type: string
+    type: object
+  tasks.UpdateChecklistInput:
+    properties:
+      isDone:
+        type: boolean
+      position:
+        type: integer
+      title:
+        type: string
+    type: object
+  tasks.UpdateTaskInput:
+    properties:
+      description:
+        type: string
+      dueDate:
+        type: string
+      estimateHours:
+        type: number
+      milestoneId:
+        type: string
+      priority:
+        type: string
+      startDate:
+        type: string
+      status:
+        type: string
+      title:
+        type: string
+      version:
+        type: integer
+    type: object
 info:
   contact: {}
   description: 'Backend REST API for WMP (SRS-WMP-001): Registration, Email OTP Verification,
@@ -1438,6 +1695,41 @@ paths:
       summary: Get caller's effective permissions
       tags:
       - RBAC
+  /me/tasks:
+    get:
+      parameters:
+      - description: View filter (all, today, week, overdue)
+        in: query
+        name: view
+        type: string
+      - description: Page number
+        in: query
+        name: page
+        type: integer
+      - description: Items per page
+        in: query
+        name: pageSize
+        type: integer
+      - description: Sort column (dueDate, priority, status, createdAt)
+        in: query
+        name: sort
+        type: string
+      - description: Sort direction (asc, desc)
+        in: query
+        name: dir
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/tasks.TasksPage'
+      security:
+      - BearerAuth: []
+      summary: List tasks assigned to the current user
+      tags:
+      - Tasks
   /programs:
     get:
       parameters:
@@ -2133,6 +2425,374 @@ paths:
       summary: Update custom role
       tags:
       - RBAC
+  /tasks:
+    get:
+      parameters:
+      - description: Filter by project UUID
+        in: query
+        name: projectId
+        type: string
+      - description: Filter by status (TODO, IN_PROGRESS, BLOCKED, DONE)
+        in: query
+        name: status
+        type: string
+      - description: Filter by priority (CRITICAL, HIGH, MEDIUM, LOW)
+        in: query
+        name: priority
+        type: string
+      - description: Search by title or task key
+        in: query
+        name: q
+        type: string
+      - description: Page number
+        in: query
+        name: page
+        type: integer
+      - description: Items per page
+        in: query
+        name: pageSize
+        type: integer
+      - description: Sort column (createdAt, updatedAt, dueDate, priority, status,
+          title, seq)
+        in: query
+        name: sort
+        type: string
+      - description: Sort direction (asc, desc)
+        in: query
+        name: dir
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/tasks.TasksPage'
+      security:
+      - BearerAuth: []
+      summary: List tasks
+      tags:
+      - Tasks
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Task payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/tasks.CreateTaskInput'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/tasks.Task'
+      security:
+      - BearerAuth: []
+      summary: Create task or subtask
+      tags:
+      - Tasks
+  /tasks/{id}:
+    delete:
+      parameters:
+      - description: Task UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+      security:
+      - BearerAuth: []
+      summary: Archive task
+      tags:
+      - Tasks
+    get:
+      parameters:
+      - description: Task UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/tasks.Task'
+      security:
+      - BearerAuth: []
+      summary: Get task details
+      tags:
+      - Tasks
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: Task UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Task update payload (version required)
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/tasks.UpdateTaskInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/tasks.Task'
+      security:
+      - BearerAuth: []
+      summary: Update task
+      tags:
+      - Tasks
+  /tasks/{id}/assignees:
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Task UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Assignment payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/tasks.AssignTaskInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/tasks.TaskAssignee'
+            type: array
+      security:
+      - BearerAuth: []
+      summary: Assign users to a task using one of the 7 assignment modes
+      tags:
+      - Tasks
+  /tasks/{id}/assignees/{userId}:
+    delete:
+      parameters:
+      - description: Task UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Assignee User UUID
+        in: path
+        name: userId
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+      security:
+      - BearerAuth: []
+      summary: Remove or withdraw an assignee from a task
+      tags:
+      - Tasks
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: Task UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Assignee User UUID
+        in: path
+        name: userId
+        required: true
+        type: string
+      - description: Assignee status/progress
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/tasks.UpdateAssigneeStatusInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/tasks.Task'
+      security:
+      - BearerAuth: []
+      summary: Update an assignee's status or progress on a task
+      tags:
+      - Tasks
+  /tasks/{id}/checklists:
+    get:
+      parameters:
+      - description: Task UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/tasks.ChecklistItem'
+            type: array
+      security:
+      - BearerAuth: []
+      summary: List checklist items for a task
+      tags:
+      - Tasks
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Task UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Checklist item payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/tasks.CreateChecklistInput'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/tasks.ChecklistItem'
+      security:
+      - BearerAuth: []
+      summary: Create checklist item
+      tags:
+      - Tasks
+  /tasks/{id}/checklists/{itemId}:
+    delete:
+      parameters:
+      - description: Task UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Checklist Item UUID
+        in: path
+        name: itemId
+        required: true
+        type: string
+      responses:
+        "204":
+          description: No Content
+      security:
+      - BearerAuth: []
+      summary: Delete checklist item
+      tags:
+      - Tasks
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: Task UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Checklist Item UUID
+        in: path
+        name: itemId
+        required: true
+        type: string
+      - description: Checklist item update
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/tasks.UpdateChecklistInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/tasks.ChecklistItem'
+      security:
+      - BearerAuth: []
+      summary: Update checklist item
+      tags:
+      - Tasks
+  /tasks/{id}/history:
+    get:
+      parameters:
+      - description: Task UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Page number
+        in: query
+        name: page
+        type: integer
+      - description: Items per page
+        in: query
+        name: pageSize
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/tasks.TaskHistoryPage'
+      security:
+      - BearerAuth: []
+      summary: List task change history
+      tags:
+      - Tasks
+  /tasks/bulk:
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: Bulk update payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/tasks.BulkUpdateTasksInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/tasks.BulkUpdateResult'
+      security:
+      - BearerAuth: []
+      summary: Bulk update tasks
+      tags:
+      - Tasks
   /teams:
     get:
       parameters:

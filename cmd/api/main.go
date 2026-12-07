@@ -19,6 +19,7 @@ import (
 	"wmp/internal/org"
 	"wmp/internal/projects"
 	"wmp/internal/rbac"
+	"wmp/internal/tasks"
 )
 
 // @title                       Work Management Platform (WMP) API
@@ -90,6 +91,11 @@ func main() {
 	projSvc := projects.NewService(projStore, rbacSvc, aud)
 	projHandler := projects.NewHandler(projSvc, logger)
 
+	taskStore := tasks.NewPostgresStore(pool)
+	taskSvc := tasks.NewService(taskStore, rbacSvc, aud)
+	orgSvc.SetLateJoinerHook(taskSvc)
+	taskHandler := tasks.NewHandler(taskSvc, logger)
+
 	handler := newRouter(RouterDeps{
 		Config:          cfg,
 		Logger:          logger,
@@ -99,6 +105,7 @@ func main() {
 		RBACHandler:     rbacHandler,
 		OrgHandler:      orgHandler,
 		ProjectsHandler: projHandler,
+		TasksHandler:    taskHandler,
 	})
 
 	srv := &http.Server{
