@@ -9,12 +9,13 @@
 | `FR-RBAC-05` | M3 | not started | — |
 | `FR-RBAC-06` | M1 | tested | `TestCanTableDrivenDenyByDefaultAndScopes` |
 | `BR-01` | M1 | tested | `TestRBACIntegrationAllRolesPermissionsAndCrossOrgIsolation` |
-| `FR-ORG-02` | M2 | not started | — |
-| `FR-ORG-03` | M2 | not started | — |
-| `FR-ORG-06` | M2 | not started | — |
-| `FR-ORG-07` | M2 | not started | — |
-| `FR-ORG-08` | M2 | not started | — |
-| `FR-ORG-12` | M2 | not started | — |
+| `FR-ORG-02` | M2 | tested | `TestDepartmentTreeValidationTableDriven`, `TestOrgCRUDMembersDirectoryPaginationAndCrossOrgIsolation` |
+| `FR-ORG-03` | M2 | tested | `TestOrgCRUDMembersDirectoryPaginationAndCrossOrgIsolation` |
+| `FR-ORG-06` | M2 | tested | `TestOrgCRUDMembersDirectoryPaginationAndCrossOrgIsolation` |
+| `FR-ORG-07` | M2 | tested | `TestProgramValidationTableDriven`, `TestOrgCRUDMembersDirectoryPaginationAndCrossOrgIsolation` |
+| `FR-ORG-08` | M2 | tested | `TestDeactivateUserRules`, `TestOrgCRUDMembersDirectoryPaginationAndCrossOrgIsolation` |
+| `FR-ORG-12` | M2 | tested | `TestOrgCRUDMembersDirectoryPaginationAndCrossOrgIsolation` |
+| `FR-GEN-01` | M2 | tested | `TestParseListParamsAllowListAndBounds` |
 | `FR-PRJ-01..05, 10` | M3 | not started | — |
 | `FR-TSK-01..06, 08, 10, 13, 14, 17, 18` | M4 | not started | — |
 | `BR-02..04, BR-11` | M4 | not started | — |

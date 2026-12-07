@@ -82,6 +82,326 @@ definitions:
       title:
         type: string
     type: object
+  org.AddMemberInput:
+    properties:
+      userId:
+        type: string
+    type: object
+  org.CreateDepartmentInput:
+    properties:
+      headId:
+        type: string
+      name:
+        type: string
+      parentId:
+        type: string
+    type: object
+  org.CreateGroupInput:
+    properties:
+      description:
+        type: string
+      name:
+        type: string
+    type: object
+  org.CreateProgramInput:
+    properties:
+      description:
+        type: string
+      endDate:
+        type: string
+      name:
+        type: string
+      startDate:
+        type: string
+      status:
+        type: string
+    type: object
+  org.CreateTeamInput:
+    properties:
+      departmentId:
+        type: string
+      description:
+        type: string
+      leadId:
+        type: string
+      name:
+        type: string
+    type: object
+  org.Department:
+    properties:
+      archivedAt:
+        type: string
+      createdAt:
+        type: string
+      headId:
+        type: string
+      id:
+        type: string
+      memberCount:
+        type: integer
+      name:
+        type: string
+      orgId:
+        type: string
+      parentId:
+        type: string
+      updatedAt:
+        type: string
+    type: object
+  org.DepartmentsPage:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/org.Department'
+        type: array
+      page:
+        type: integer
+      pageSize:
+        type: integer
+      total:
+        type: integer
+    type: object
+  org.Group:
+    properties:
+      archivedAt:
+        type: string
+      createdAt:
+        type: string
+      description:
+        type: string
+      id:
+        type: string
+      memberCount:
+        type: integer
+      name:
+        type: string
+      orgId:
+        type: string
+      updatedAt:
+        type: string
+    type: object
+  org.GroupsPage:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/org.Group'
+        type: array
+      page:
+        type: integer
+      pageSize:
+        type: integer
+      total:
+        type: integer
+    type: object
+  org.MemberSummary:
+    properties:
+      addedAt:
+        type: string
+      email:
+        type: string
+      fullName:
+        type: string
+      jobTitle:
+        type: string
+      orgId:
+        type: string
+      status:
+        type: string
+      userId:
+        type: string
+    type: object
+  org.MembersPage:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/org.MemberSummary'
+        type: array
+      page:
+        type: integer
+      pageSize:
+        type: integer
+      total:
+        type: integer
+    type: object
+  org.Program:
+    properties:
+      archivedAt:
+        type: string
+      createdAt:
+        type: string
+      description:
+        type: string
+      endDate:
+        description: YYYY-MM-DD
+        type: string
+      id:
+        type: string
+      memberCount:
+        type: integer
+      name:
+        type: string
+      orgId:
+        type: string
+      startDate:
+        description: YYYY-MM-DD
+        type: string
+      status:
+        type: string
+      updatedAt:
+        type: string
+    type: object
+  org.ProgramsPage:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/org.Program'
+        type: array
+      page:
+        type: integer
+      pageSize:
+        type: integer
+      total:
+        type: integer
+    type: object
+  org.Team:
+    properties:
+      archivedAt:
+        type: string
+      createdAt:
+        type: string
+      departmentId:
+        type: string
+      description:
+        type: string
+      id:
+        type: string
+      leadId:
+        type: string
+      memberCount:
+        type: integer
+      name:
+        type: string
+      orgId:
+        type: string
+      updatedAt:
+        type: string
+    type: object
+  org.TeamsPage:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/org.Team'
+        type: array
+      page:
+        type: integer
+      pageSize:
+        type: integer
+      total:
+        type: integer
+    type: object
+  org.UpdateDepartmentInput:
+    properties:
+      archive:
+        type: boolean
+      headId:
+        type: string
+      name:
+        type: string
+      parentId:
+        type: string
+    type: object
+  org.UpdateGroupInput:
+    properties:
+      archive:
+        type: boolean
+      description:
+        type: string
+      name:
+        type: string
+    type: object
+  org.UpdateProgramInput:
+    properties:
+      archive:
+        type: boolean
+      description:
+        type: string
+      endDate:
+        type: string
+      name:
+        type: string
+      startDate:
+        type: string
+      status:
+        type: string
+    type: object
+  org.UpdateTeamInput:
+    properties:
+      archive:
+        type: boolean
+      departmentId:
+        type: string
+      description:
+        type: string
+      leadId:
+        type: string
+      name:
+        type: string
+    type: object
+  org.UpdateUserInput:
+    properties:
+      fullName:
+        type: string
+      jobTitle:
+        type: string
+      locale:
+        type: string
+      managerId:
+        type: string
+      phone:
+        type: string
+      status:
+        type: string
+    type: object
+  org.UserRecord:
+    properties:
+      createdAt:
+        type: string
+      deactivatedAt:
+        type: string
+      email:
+        type: string
+      emailVerifiedAt:
+        type: string
+      fullName:
+        type: string
+      id:
+        type: string
+      jobTitle:
+        type: string
+      locale:
+        type: string
+      managerId:
+        type: string
+      orgId:
+        type: string
+      phone:
+        type: string
+      status:
+        type: string
+    type: object
+  org.UsersPage:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/org.UserRecord'
+        type: array
+      page:
+        type: integer
+      pageSize:
+        type: integer
+      total:
+        type: integer
+    type: object
   rbac.AssignUserRoleInput:
     properties:
       roleId:
@@ -451,6 +771,362 @@ paths:
       summary: Verify email OTP
       tags:
       - Auth
+  /departments:
+    get:
+      parameters:
+      - description: Page number
+        in: query
+        name: page
+        type: integer
+      - description: Page size
+        in: query
+        name: pageSize
+        type: integer
+      - description: Sort field (name, -name, createdAt, -createdAt)
+        in: query
+        name: sort
+        type: string
+      - description: Search by name
+        in: query
+        name: q
+        type: string
+      - description: Filter by parent department UUID
+        in: query
+        name: parentId
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/org.DepartmentsPage'
+      security:
+      - BearerAuth: []
+      summary: List departments
+      tags:
+      - Organization
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Department payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/org.CreateDepartmentInput'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/org.Department'
+      security:
+      - BearerAuth: []
+      summary: Create department
+      tags:
+      - Organization
+  /departments/{id}:
+    get:
+      parameters:
+      - description: Department UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/org.Department'
+      security:
+      - BearerAuth: []
+      summary: Get department by ID
+      tags:
+      - Organization
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: Department UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Department update
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/org.UpdateDepartmentInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/org.Department'
+      security:
+      - BearerAuth: []
+      summary: Update department
+      tags:
+      - Organization
+  /departments/{id}/members:
+    get:
+      parameters:
+      - description: Department UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/org.MembersPage'
+      security:
+      - BearerAuth: []
+      summary: List department members
+      tags:
+      - Organization
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Department UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: User UUID
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/org.AddMemberInput'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Add member to department
+      tags:
+      - Organization
+  /departments/{id}/members/{userId}:
+    delete:
+      parameters:
+      - description: Department UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: User UUID
+        in: path
+        name: userId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Remove member from department
+      tags:
+      - Organization
+  /groups:
+    get:
+      parameters:
+      - description: Page number
+        in: query
+        name: page
+        type: integer
+      - description: Page size
+        in: query
+        name: pageSize
+        type: integer
+      - description: Sort field
+        in: query
+        name: sort
+        type: string
+      - description: Search by name
+        in: query
+        name: q
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/org.GroupsPage'
+      security:
+      - BearerAuth: []
+      summary: List groups
+      tags:
+      - Organization
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Group payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/org.CreateGroupInput'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/org.Group'
+      security:
+      - BearerAuth: []
+      summary: Create group
+      tags:
+      - Organization
+  /groups/{id}:
+    get:
+      parameters:
+      - description: Group UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/org.Group'
+      security:
+      - BearerAuth: []
+      summary: Get group by ID
+      tags:
+      - Organization
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: Group UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Group update
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/org.UpdateGroupInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/org.Group'
+      security:
+      - BearerAuth: []
+      summary: Update group
+      tags:
+      - Organization
+  /groups/{id}/members:
+    get:
+      parameters:
+      - description: Group UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/org.MembersPage'
+      security:
+      - BearerAuth: []
+      summary: List group members
+      tags:
+      - Organization
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Group UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: User UUID
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/org.AddMemberInput'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Add member to group
+      tags:
+      - Organization
+  /groups/{id}/members/{userId}:
+    delete:
+      parameters:
+      - description: Group UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: User UUID
+        in: path
+        name: userId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Remove member from group
+      tags:
+      - Organization
   /me:
     get:
       description: Returns the profile of the caller identified by the verified JWT
@@ -491,6 +1167,186 @@ paths:
       summary: Get caller's effective permissions
       tags:
       - RBAC
+  /programs:
+    get:
+      parameters:
+      - description: Page number
+        in: query
+        name: page
+        type: integer
+      - description: Page size
+        in: query
+        name: pageSize
+        type: integer
+      - description: Sort field
+        in: query
+        name: sort
+        type: string
+      - description: Search by name
+        in: query
+        name: q
+        type: string
+      - description: Filter by status
+        in: query
+        name: status
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/org.ProgramsPage'
+      security:
+      - BearerAuth: []
+      summary: List programs
+      tags:
+      - Organization
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Program payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/org.CreateProgramInput'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/org.Program'
+      security:
+      - BearerAuth: []
+      summary: Create program
+      tags:
+      - Organization
+  /programs/{id}:
+    get:
+      parameters:
+      - description: Program UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/org.Program'
+      security:
+      - BearerAuth: []
+      summary: Get program by ID
+      tags:
+      - Organization
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: Program UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Program update
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/org.UpdateProgramInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/org.Program'
+      security:
+      - BearerAuth: []
+      summary: Update program
+      tags:
+      - Organization
+  /programs/{id}/members:
+    get:
+      parameters:
+      - description: Program UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/org.MembersPage'
+      security:
+      - BearerAuth: []
+      summary: List program members
+      tags:
+      - Organization
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Program UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: User UUID
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/org.AddMemberInput'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Add member to program
+      tags:
+      - Organization
+  /programs/{id}/members/{userId}:
+    delete:
+      parameters:
+      - description: Program UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: User UUID
+        in: path
+        name: userId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Remove member from program
+      tags:
+      - Organization
   /roles:
     get:
       description: Lists system and organization custom roles with permissions.
@@ -616,6 +1472,296 @@ paths:
       summary: Update custom role
       tags:
       - RBAC
+  /teams:
+    get:
+      parameters:
+      - description: Page number
+        in: query
+        name: page
+        type: integer
+      - description: Page size
+        in: query
+        name: pageSize
+        type: integer
+      - description: Sort field
+        in: query
+        name: sort
+        type: string
+      - description: Search by name
+        in: query
+        name: q
+        type: string
+      - description: Filter by department UUID
+        in: query
+        name: departmentId
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/org.TeamsPage'
+      security:
+      - BearerAuth: []
+      summary: List teams
+      tags:
+      - Organization
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Team payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/org.CreateTeamInput'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/org.Team'
+      security:
+      - BearerAuth: []
+      summary: Create team
+      tags:
+      - Organization
+  /teams/{id}:
+    get:
+      parameters:
+      - description: Team UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/org.Team'
+      security:
+      - BearerAuth: []
+      summary: Get team by ID
+      tags:
+      - Organization
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: Team UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Team update
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/org.UpdateTeamInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/org.Team'
+      security:
+      - BearerAuth: []
+      summary: Update team
+      tags:
+      - Organization
+  /teams/{id}/members:
+    get:
+      parameters:
+      - description: Team UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/org.MembersPage'
+      security:
+      - BearerAuth: []
+      summary: List team members
+      tags:
+      - Organization
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Team UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: User UUID
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/org.AddMemberInput'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Add member to team
+      tags:
+      - Organization
+  /teams/{id}/members/{userId}:
+    delete:
+      parameters:
+      - description: Team UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: User UUID
+        in: path
+        name: userId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Remove member from team
+      tags:
+      - Organization
+  /users:
+    get:
+      description: Lists organization users respecting RBAC visibility rules (guests
+        denied; team leads scoped to teammates).
+      parameters:
+      - description: Page number
+        in: query
+        name: page
+        type: integer
+      - description: Page size
+        in: query
+        name: pageSize
+        type: integer
+      - description: Sort field (fullName, email, status, createdAt)
+        in: query
+        name: sort
+        type: string
+      - description: Search name, email, or job title
+        in: query
+        name: q
+        type: string
+      - description: Filter by status (INVITED, ACTIVE, ON_LEAVE, DEACTIVATED)
+        in: query
+        name: status
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/org.UsersPage'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+      security:
+      - BearerAuth: []
+      summary: People directory
+      tags:
+      - Users
+  /users/{id}:
+    get:
+      parameters:
+      - description: User UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/org.UserRecord'
+      security:
+      - BearerAuth: []
+      summary: Get user by ID
+      tags:
+      - Users
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: User UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: User update
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/org.UpdateUserInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/org.UserRecord'
+      security:
+      - BearerAuth: []
+      summary: Update user profile or status
+      tags:
+      - Users
+  /users/{id}/deactivate:
+    post:
+      description: Marks user DEACTIVATED and revokes active refresh sessions without
+        deleting history (FR-ORG-08).
+      parameters:
+      - description: User UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/org.UserRecord'
+      security:
+      - BearerAuth: []
+      summary: Deactivate user
+      tags:
+      - Users
   /users/{id}/roles:
     get:
       parameters:

@@ -12,6 +12,7 @@ import (
 	"wmp/internal/auth"
 	"wmp/internal/config"
 	"wmp/internal/helpers"
+	"wmp/internal/org"
 	"wmp/internal/rbac"
 )
 
@@ -23,6 +24,7 @@ type RouterDeps struct {
 	AuthHandler *auth.Handler
 	RBACService *rbac.Service
 	RBACHandler *rbac.Handler
+	OrgHandler  *org.Handler
 }
 
 // newRouter wires all routes, Swagger UI, and the middleware chain in one organized location.
@@ -33,6 +35,7 @@ func newRouter(deps RouterDeps) http.Handler {
 	registerSwaggerRoutes(mux)
 	registerAuthRoutes(mux, deps.AuthHandler)
 	registerRBACRoutes(mux, deps.AuthHandler, deps.RBACService, deps.RBACHandler)
+	registerOrgRoutes(mux, deps.AuthHandler, deps.RBACService, deps.OrgHandler)
 
 	var handler http.Handler = mux
 	handler = helpers.CORS(deps.Config.CORSOrigins)(handler)
@@ -103,6 +106,57 @@ func registerRBACRoutes(mux *http.ServeMux, authH *auth.Handler, rbacSvc *rbac.S
 	mux.Handle("GET /api/v1/users/{id}/roles", guard("read", "roles", rbac.ScopeOrganization, rbacH.ListUserRoles))
 	mux.Handle("PUT /api/v1/users/{id}/roles", guard("update", "roles", rbac.ScopeOrganization, rbacH.AssignUserRole))
 	mux.Handle("DELETE /api/v1/users/{id}/roles/{assignmentId}", guard("update", "roles", rbac.ScopeOrganization, rbacH.RemoveUserRole))
+}
+
+func registerOrgRoutes(mux *http.ServeMux, authH *auth.Handler, rbacSvc *rbac.Service, orgH *org.Handler) {
+	if authH == nil || rbacSvc == nil || orgH == nil {
+		return
+	}
+	guard := func(action, resource, scope string, fn http.HandlerFunc) http.Handler {
+		return authH.RequireAuth(rbac.RequirePermission(rbacSvc, action, resource, scope)(fn))
+	}
+
+	// Departments (tree)
+	mux.Handle("GET /api/v1/departments", guard("read", "teams", rbac.ScopeTeam, orgH.ListDepartments))
+	mux.Handle("POST /api/v1/departments", guard("create", "teams", rbac.ScopeDepartment, orgH.CreateDepartment))
+	mux.Handle("GET /api/v1/departments/{id}", guard("read", "teams", rbac.ScopeTeam, orgH.GetDepartment))
+	mux.Handle("PATCH /api/v1/departments/{id}", guard("update", "teams", rbac.ScopeDepartment, orgH.UpdateDepartment))
+	mux.Handle("GET /api/v1/departments/{id}/members", guard("read", "teams", rbac.ScopeTeam, orgH.ListDepartmentMembers))
+	mux.Handle("POST /api/v1/departments/{id}/members", guard("update", "teams", rbac.ScopeDepartment, orgH.AddDepartmentMember))
+	mux.Handle("DELETE /api/v1/departments/{id}/members/{userId}", guard("update", "teams", rbac.ScopeDepartment, orgH.RemoveDepartmentMember))
+
+	// Teams
+	mux.Handle("GET /api/v1/teams", guard("read", "teams", rbac.ScopeTeam, orgH.ListTeams))
+	mux.Handle("POST /api/v1/teams", guard("create", "teams", rbac.ScopeDepartment, orgH.CreateTeam))
+	mux.Handle("GET /api/v1/teams/{id}", guard("read", "teams", rbac.ScopeTeam, orgH.GetTeam))
+	mux.Handle("PATCH /api/v1/teams/{id}", guard("update", "teams", rbac.ScopeTeam, orgH.UpdateTeam))
+	mux.Handle("GET /api/v1/teams/{id}/members", guard("read", "teams", rbac.ScopeTeam, orgH.ListTeamMembers))
+	mux.Handle("POST /api/v1/teams/{id}/members", guard("update", "teams", rbac.ScopeTeam, orgH.AddTeamMember))
+	mux.Handle("DELETE /api/v1/teams/{id}/members/{userId}", guard("update", "teams", rbac.ScopeTeam, orgH.RemoveTeamMember))
+
+	// Groups
+	mux.Handle("GET /api/v1/groups", guard("read", "teams", rbac.ScopeTeam, orgH.ListGroups))
+	mux.Handle("POST /api/v1/groups", guard("create", "teams", rbac.ScopeDepartment, orgH.CreateGroup))
+	mux.Handle("GET /api/v1/groups/{id}", guard("read", "teams", rbac.ScopeTeam, orgH.GetGroup))
+	mux.Handle("PATCH /api/v1/groups/{id}", guard("update", "teams", rbac.ScopeTeam, orgH.UpdateGroup))
+	mux.Handle("GET /api/v1/groups/{id}/members", guard("read", "teams", rbac.ScopeTeam, orgH.ListGroupMembers))
+	mux.Handle("POST /api/v1/groups/{id}/members", guard("update", "teams", rbac.ScopeTeam, orgH.AddGroupMember))
+	mux.Handle("DELETE /api/v1/groups/{id}/members/{userId}", guard("update", "teams", rbac.ScopeTeam, orgH.RemoveGroupMember))
+
+	// Programs
+	mux.Handle("GET /api/v1/programs", guard("read", "teams", rbac.ScopeTeam, orgH.ListPrograms))
+	mux.Handle("POST /api/v1/programs", guard("create", "teams", rbac.ScopeDepartment, orgH.CreateProgram))
+	mux.Handle("GET /api/v1/programs/{id}", guard("read", "teams", rbac.ScopeTeam, orgH.GetProgram))
+	mux.Handle("PATCH /api/v1/programs/{id}", guard("update", "teams", rbac.ScopeTeam, orgH.UpdateProgram))
+	mux.Handle("GET /api/v1/programs/{id}/members", guard("read", "teams", rbac.ScopeTeam, orgH.ListProgramMembers))
+	mux.Handle("POST /api/v1/programs/{id}/members", guard("update", "teams", rbac.ScopeTeam, orgH.AddProgramMember))
+	mux.Handle("DELETE /api/v1/programs/{id}/members/{userId}", guard("update", "teams", rbac.ScopeTeam, orgH.RemoveProgramMember))
+
+	// People directory & user lifecycle
+	mux.Handle("GET /api/v1/users", guard("read", "users", rbac.ScopeTeam, orgH.ListUsers))
+	mux.Handle("GET /api/v1/users/{id}", guard("read", "users", rbac.ScopeTeam, orgH.GetUser))
+	mux.Handle("PATCH /api/v1/users/{id}", guard("update", "users", rbac.ScopeDepartment, orgH.UpdateUser))
+	mux.Handle("POST /api/v1/users/{id}/deactivate", guard("update", "users", rbac.ScopeDepartment, orgH.DeactivateUser))
 }
 
 func healthHandler() http.HandlerFunc {
