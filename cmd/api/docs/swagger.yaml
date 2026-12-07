@@ -402,6 +402,277 @@ definitions:
       total:
         type: integer
     type: object
+  projects.AddProjectMemberInput:
+    properties:
+      roleId:
+        type: string
+      roleName:
+        type: string
+      userId:
+        type: string
+    type: object
+  projects.CategoriesPage:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/projects.Category'
+        type: array
+      page:
+        type: integer
+      pageSize:
+        type: integer
+      total:
+        type: integer
+    type: object
+  projects.Category:
+    properties:
+      createdAt:
+        type: string
+      description:
+        type: string
+      id:
+        type: string
+      name:
+        type: string
+      orgId:
+        type: string
+    type: object
+  projects.CreateCategoryInput:
+    properties:
+      description:
+        type: string
+      name:
+        type: string
+    type: object
+  projects.CreateMilestoneInput:
+    properties:
+      description:
+        type: string
+      dueDate:
+        type: string
+      name:
+        type: string
+      status:
+        type: string
+    type: object
+  projects.CreateProjectInput:
+    properties:
+      categoryId:
+        type: string
+      completionRule:
+        type: string
+      departmentId:
+        type: string
+      description:
+        type: string
+      endDate:
+        type: string
+      key:
+        type: string
+      name:
+        type: string
+      ownerId:
+        type: string
+      startDate:
+        type: string
+      status:
+        type: string
+      teamId:
+        type: string
+      visibility:
+        type: string
+    type: object
+  projects.DeleteProjectResult:
+    properties:
+      archived:
+        type: boolean
+      deleted:
+        type: boolean
+      status:
+        type: string
+    type: object
+  projects.Milestone:
+    properties:
+      completedTaskCount:
+        type: integer
+      createdAt:
+        type: string
+      description:
+        type: string
+      dueDate:
+        type: string
+      id:
+        type: string
+      name:
+        type: string
+      orgId:
+        type: string
+      percentComplete:
+        type: number
+      projectId:
+        type: string
+      status:
+        type: string
+      taskCount:
+        type: integer
+      updatedAt:
+        type: string
+    type: object
+  projects.MilestonesPage:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/projects.Milestone'
+        type: array
+      page:
+        type: integer
+      pageSize:
+        type: integer
+      total:
+        type: integer
+    type: object
+  projects.Project:
+    properties:
+      archivedAt:
+        type: string
+      categoryId:
+        type: string
+      completedTaskCount:
+        type: integer
+      completionRule:
+        type: string
+      createdAt:
+        type: string
+      departmentId:
+        type: string
+      description:
+        type: string
+      endDate:
+        type: string
+      id:
+        type: string
+      key:
+        type: string
+      name:
+        type: string
+      orgId:
+        type: string
+      ownerId:
+        type: string
+      percentComplete:
+        type: number
+      startDate:
+        type: string
+      status:
+        type: string
+      taskCount:
+        type: integer
+      teamId:
+        type: string
+      updatedAt:
+        type: string
+      version:
+        type: integer
+      visibility:
+        type: string
+    type: object
+  projects.ProjectMember:
+    properties:
+      addedAt:
+        type: string
+      email:
+        type: string
+      fullName:
+        type: string
+      orgId:
+        type: string
+      projectId:
+        type: string
+      roleId:
+        type: string
+      roleName:
+        type: string
+      userId:
+        type: string
+    type: object
+  projects.ProjectMembersPage:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/projects.ProjectMember'
+        type: array
+      page:
+        type: integer
+      pageSize:
+        type: integer
+      total:
+        type: integer
+    type: object
+  projects.ProjectsPage:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/projects.Project'
+        type: array
+      page:
+        type: integer
+      pageSize:
+        type: integer
+      total:
+        type: integer
+    type: object
+  projects.UpdateCategoryInput:
+    properties:
+      description:
+        type: string
+      name:
+        type: string
+    type: object
+  projects.UpdateMilestoneInput:
+    properties:
+      description:
+        type: string
+      dueDate:
+        type: string
+      name:
+        type: string
+      status:
+        type: string
+    type: object
+  projects.UpdateProjectInput:
+    properties:
+      categoryId:
+        type: string
+      completionRule:
+        type: string
+      departmentId:
+        type: string
+      description:
+        type: string
+      endDate:
+        type: string
+      name:
+        type: string
+      ownerId:
+        type: string
+      startDate:
+        type: string
+      status:
+        type: string
+      teamId:
+        type: string
+      version:
+        type: integer
+      visibility:
+        type: string
+    type: object
+  projects.UpdateProjectMemberInput:
+    properties:
+      roleId:
+        type: string
+      roleName:
+        type: string
+    type: object
   rbac.AssignUserRoleInput:
     properties:
       roleId:
@@ -1347,6 +1618,396 @@ paths:
       summary: Remove member from program
       tags:
       - Organization
+  /project-categories:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/projects.CategoriesPage'
+      security:
+      - BearerAuth: []
+      summary: List project categories
+      tags:
+      - Projects
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Category payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/projects.CreateCategoryInput'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/projects.Category'
+      security:
+      - BearerAuth: []
+      summary: Create project category
+      tags:
+      - Projects
+  /project-categories/{id}:
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: Category UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Category update
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/projects.UpdateCategoryInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/projects.Category'
+      security:
+      - BearerAuth: []
+      summary: Update project category
+      tags:
+      - Projects
+  /projects:
+    get:
+      parameters:
+      - description: Page number
+        in: query
+        name: page
+        type: integer
+      - description: Page size
+        in: query
+        name: pageSize
+        type: integer
+      - description: Sort field (name, key, status, createdAt)
+        in: query
+        name: sort
+        type: string
+      - description: Search by name or key
+        in: query
+        name: q
+        type: string
+      - description: Filter by status
+        in: query
+        name: status
+        type: string
+      - description: Filter by category UUID
+        in: query
+        name: categoryId
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/projects.ProjectsPage'
+      security:
+      - BearerAuth: []
+      summary: List accessible projects
+      tags:
+      - Projects
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Project payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/projects.CreateProjectInput'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/projects.Project'
+      security:
+      - BearerAuth: []
+      summary: Create project
+      tags:
+      - Projects
+  /projects/{id}:
+    delete:
+      description: Archives the project instead of deleting once it has tasks (FR-PRJ-10).
+      parameters:
+      - description: Project UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/projects.DeleteProjectResult'
+      security:
+      - BearerAuth: []
+      summary: Archive or delete project
+      tags:
+      - Projects
+    get:
+      parameters:
+      - description: Project UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/projects.Project'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+      security:
+      - BearerAuth: []
+      summary: Get project by ID
+      tags:
+      - Projects
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: Project UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Project update
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/projects.UpdateProjectInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/projects.Project'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+      security:
+      - BearerAuth: []
+      summary: Update project
+      tags:
+      - Projects
+  /projects/{id}/members:
+    get:
+      parameters:
+      - description: Project UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/projects.ProjectMembersPage'
+      security:
+      - BearerAuth: []
+      summary: List project members
+      tags:
+      - Projects
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Project UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Member and role
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/projects.AddProjectMemberInput'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/projects.ProjectMember'
+      security:
+      - BearerAuth: []
+      summary: Add project member with project role
+      tags:
+      - Projects
+  /projects/{id}/members/{userId}:
+    delete:
+      parameters:
+      - description: Project UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: User UUID
+        in: path
+        name: userId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Remove member from project
+      tags:
+      - Projects
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: Project UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: User UUID
+        in: path
+        name: userId
+        required: true
+        type: string
+      - description: Role update
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/projects.UpdateProjectMemberInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/projects.ProjectMember'
+      security:
+      - BearerAuth: []
+      summary: Update project member role
+      tags:
+      - Projects
+  /projects/{id}/milestones:
+    get:
+      parameters:
+      - description: Project UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/projects.MilestonesPage'
+      security:
+      - BearerAuth: []
+      summary: List project milestones
+      tags:
+      - Projects
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Project UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Milestone payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/projects.CreateMilestoneInput'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/projects.Milestone'
+      security:
+      - BearerAuth: []
+      summary: Create milestone
+      tags:
+      - Projects
+  /projects/{id}/milestones/{milestoneId}:
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: Project UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Milestone UUID
+        in: path
+        name: milestoneId
+        required: true
+        type: string
+      - description: Milestone update
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/projects.UpdateMilestoneInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/projects.Milestone'
+      security:
+      - BearerAuth: []
+      summary: Update milestone
+      tags:
+      - Projects
   /roles:
     get:
       description: Lists system and organization custom roles with permissions.

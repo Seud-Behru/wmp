@@ -17,6 +17,7 @@ import (
 	"wmp/internal/config"
 	"wmp/internal/mailer"
 	"wmp/internal/org"
+	"wmp/internal/projects"
 	"wmp/internal/rbac"
 )
 
@@ -85,14 +86,19 @@ func main() {
 	orgSvc := org.NewService(orgStore, rbacSvc, aud)
 	orgHandler := org.NewHandler(orgSvc, logger)
 
+	projStore := projects.NewPostgresStore(pool)
+	projSvc := projects.NewService(projStore, rbacSvc, aud)
+	projHandler := projects.NewHandler(projSvc, logger)
+
 	handler := newRouter(RouterDeps{
-		Config:      cfg,
-		Logger:      logger,
-		Pool:        pool,
-		AuthHandler: authHandler,
-		RBACService: rbacSvc,
-		RBACHandler: rbacHandler,
-		OrgHandler:  orgHandler,
+		Config:          cfg,
+		Logger:          logger,
+		Pool:            pool,
+		AuthHandler:     authHandler,
+		RBACService:     rbacSvc,
+		RBACHandler:     rbacHandler,
+		OrgHandler:      orgHandler,
+		ProjectsHandler: projHandler,
 	})
 
 	srv := &http.Server{

@@ -13,18 +13,20 @@ import (
 	"wmp/internal/config"
 	"wmp/internal/helpers"
 	"wmp/internal/org"
+	"wmp/internal/projects"
 	"wmp/internal/rbac"
 )
 
 // RouterDeps bundles dependencies needed by HTTP routes and middleware.
 type RouterDeps struct {
-	Config      *config.Config
-	Logger      *slog.Logger
-	Pool        *pgxpool.Pool
-	AuthHandler *auth.Handler
-	RBACService *rbac.Service
-	RBACHandler *rbac.Handler
-	OrgHandler  *org.Handler
+	Config          *config.Config
+	Logger          *slog.Logger
+	Pool            *pgxpool.Pool
+	AuthHandler     *auth.Handler
+	RBACService     *rbac.Service
+	RBACHandler     *rbac.Handler
+	OrgHandler      *org.Handler
+	ProjectsHandler *projects.Handler
 }
 
 // newRouter wires all routes, Swagger UI, and the middleware chain in one organized location.
@@ -36,6 +38,7 @@ func newRouter(deps RouterDeps) http.Handler {
 	registerAuthRoutes(mux, deps.AuthHandler)
 	registerRBACRoutes(mux, deps.AuthHandler, deps.RBACService, deps.RBACHandler)
 	registerOrgRoutes(mux, deps.AuthHandler, deps.RBACService, deps.OrgHandler)
+	registerProjectRoutes(mux, deps.AuthHandler, deps.RBACService, deps.ProjectsHandler)
 
 	var handler http.Handler = mux
 	handler = helpers.CORS(deps.Config.CORSOrigins)(handler)
@@ -157,6 +160,35 @@ func registerOrgRoutes(mux *http.ServeMux, authH *auth.Handler, rbacSvc *rbac.Se
 	mux.Handle("GET /api/v1/users/{id}", guard("read", "users", rbac.ScopeTeam, orgH.GetUser))
 	mux.Handle("PATCH /api/v1/users/{id}", guard("update", "users", rbac.ScopeDepartment, orgH.UpdateUser))
 	mux.Handle("POST /api/v1/users/{id}/deactivate", guard("update", "users", rbac.ScopeDepartment, orgH.DeactivateUser))
+}
+
+func registerProjectRoutes(mux *http.ServeMux, authH *auth.Handler, rbacSvc *rbac.Service, projH *projects.Handler) {
+	if authH == nil || rbacSvc == nil || projH == nil {
+		return
+	}
+	guard := func(action, resource, scope string, fn http.HandlerFunc) http.Handler {
+		return authH.RequireAuth(rbac.RequirePermission(rbacSvc, action, resource, scope)(fn))
+	}
+
+	mux.Handle("GET /api/v1/project-categories", guard("read", "projects", rbac.ScopeProject, projH.ListCategories))
+	mux.Handle("POST /api/v1/project-categories", guard("create", "projects", rbac.ScopeDepartment, projH.CreateCategory))
+	mux.Handle("PATCH /api/v1/project-categories/{id}", guard("update", "projects", rbac.ScopeDepartment, projH.UpdateCategory))
+
+	mux.Handle("GET /api/v1/projects", guard("read", "projects", rbac.ScopeProject, projH.ListProjects))
+	mux.Handle("POST /api/v1/projects", guard("create", "projects", rbac.ScopeDepartment, projH.CreateProject))
+	mux.Handle("GET /api/v1/projects/{id}", guard("read", "projects", rbac.ScopeProject, projH.GetProject))
+	// Update, members, and milestones enforce project-level role or department RBAC inside the service (FR-RBAC-03).
+	mux.Handle("PATCH /api/v1/projects/{id}", authH.RequireAuth(http.HandlerFunc(projH.UpdateProject)))
+	mux.Handle("DELETE /api/v1/projects/{id}", guard("delete", "projects", rbac.ScopeDepartment, projH.DeleteProject))
+
+	mux.Handle("GET /api/v1/projects/{id}/members", guard("read", "projects", rbac.ScopeProject, projH.ListMembers))
+	mux.Handle("POST /api/v1/projects/{id}/members", authH.RequireAuth(http.HandlerFunc(projH.AddMember)))
+	mux.Handle("PATCH /api/v1/projects/{id}/members/{userId}", authH.RequireAuth(http.HandlerFunc(projH.UpdateMemberRole)))
+	mux.Handle("DELETE /api/v1/projects/{id}/members/{userId}", authH.RequireAuth(http.HandlerFunc(projH.RemoveMember)))
+
+	mux.Handle("GET /api/v1/projects/{id}/milestones", guard("read", "projects", rbac.ScopeProject, projH.ListMilestones))
+	mux.Handle("POST /api/v1/projects/{id}/milestones", authH.RequireAuth(http.HandlerFunc(projH.CreateMilestone)))
+	mux.Handle("PATCH /api/v1/projects/{id}/milestones/{milestoneId}", authH.RequireAuth(http.HandlerFunc(projH.UpdateMilestone)))
 }
 
 func healthHandler() http.HandlerFunc {

@@ -76,5 +76,8 @@ func TestSystemAndSwaggerRoutes(t *testing.T) {
 		if !strings.Contains(rec.Body.String(), "/departments") {
 			t.Fatalf("expected /departments documented in %s", path)
 		}
+		if !strings.Contains(rec.Body.String(), "/projects") {
+			t.Fatalf("expected /projects documented in %s", path)
+		}
 	}
 }
