@@ -70,5 +70,8 @@ func TestSystemAndSwaggerRoutes(t *testing.T) {
 		if !strings.Contains(rec.Body.String(), "/auth/register") {
 			t.Fatalf("expected /auth/register documented in %s", path)
 		}
+		if !strings.Contains(rec.Body.String(), "/me/permissions") {
+			t.Fatalf("expected /me/permissions documented in %s", path)
+		}
 	}
 }

@@ -44,9 +44,16 @@ Copy-Item cmd/api/docs/swagger.yaml docs/openapi.yaml -Force
 
 ```powershell
 go vet ./...
-go test -v -count=1 ./...
+go test -v -race -count=1 ./...
 ```
-Note: `internal/audit` and `internal/auth` include PostgreSQL 18 + Mailpit integration tests that execute automatically when `127.0.0.1:5433` and `127.0.0.1:8025` are running. On Windows without `gcc` (`CGO_ENABLED=0`), `-race` requires CGO.
+Note: `internal/audit`, `internal/auth`, and `internal/rbac` include PostgreSQL 18 + Mailpit integration tests that execute automatically when `127.0.0.1:5433` and `127.0.0.1:8025` are running.
+
+## Local Development Seed (M1 RBAC)
+
+Seeds the default organization and one `ACTIVE` user per SRS role (`OWNER`, `ADMIN`, `MANAGER`, `TEAM_LEAD`, `MEMBER`, `GUEST`, `VIEWER`):
+```powershell
+.\scripts\seed.ps1
+```
 
 ## Example PowerShell Requests (Auth Flow)
 

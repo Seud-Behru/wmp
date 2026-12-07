@@ -12,6 +12,7 @@ import (
 	"wmp/internal/auth"
 	"wmp/internal/config"
 	"wmp/internal/helpers"
+	"wmp/internal/rbac"
 )
 
 // RouterDeps bundles dependencies needed by HTTP routes and middleware.
@@ -20,6 +21,8 @@ type RouterDeps struct {
 	Logger      *slog.Logger
 	Pool        *pgxpool.Pool
 	AuthHandler *auth.Handler
+	RBACService *rbac.Service
+	RBACHandler *rbac.Handler
 }
 
 // newRouter wires all routes, Swagger UI, and the middleware chain in one organized location.
@@ -29,6 +32,7 @@ func newRouter(deps RouterDeps) http.Handler {
 	registerSystemRoutes(mux, deps)
 	registerSwaggerRoutes(mux)
 	registerAuthRoutes(mux, deps.AuthHandler)
+	registerRBACRoutes(mux, deps.AuthHandler, deps.RBACService, deps.RBACHandler)
 
 	var handler http.Handler = mux
 	handler = helpers.CORS(deps.Config.CORSOrigins)(handler)
@@ -81,6 +85,24 @@ func registerAuthRoutes(mux *http.ServeMux, h *auth.Handler) {
 	mux.Handle("POST /api/v1/auth/reset-password", otpRL(http.HandlerFunc(h.ResetPassword)))
 
 	mux.Handle("GET /api/v1/me", h.RequireAuth(http.HandlerFunc(h.Me)))
+}
+
+func registerRBACRoutes(mux *http.ServeMux, authH *auth.Handler, rbacSvc *rbac.Service, rbacH *rbac.Handler) {
+	if authH == nil || rbacSvc == nil || rbacH == nil {
+		return
+	}
+	guard := func(action, resource, scope string, fn http.HandlerFunc) http.Handler {
+		return authH.RequireAuth(rbac.RequirePermission(rbacSvc, action, resource, scope)(fn))
+	}
+
+	mux.Handle("GET /api/v1/me/permissions", authH.RequireAuth(http.HandlerFunc(rbacH.MePermissions)))
+	mux.Handle("GET /api/v1/roles", guard("read", "roles", rbac.ScopeOrganization, rbacH.ListRoles))
+	mux.Handle("POST /api/v1/roles", guard("create", "roles", rbac.ScopeOrganization, rbacH.CreateRole))
+	mux.Handle("GET /api/v1/roles/{id}", guard("read", "roles", rbac.ScopeOrganization, rbacH.GetRole))
+	mux.Handle("PATCH /api/v1/roles/{id}", guard("update", "roles", rbac.ScopeOrganization, rbacH.UpdateRole))
+	mux.Handle("GET /api/v1/users/{id}/roles", guard("read", "roles", rbac.ScopeOrganization, rbacH.ListUserRoles))
+	mux.Handle("PUT /api/v1/users/{id}/roles", guard("update", "roles", rbac.ScopeOrganization, rbacH.AssignUserRole))
+	mux.Handle("DELETE /api/v1/users/{id}/roles/{assignmentId}", guard("update", "roles", rbac.ScopeOrganization, rbacH.RemoveUserRole))
 }
 
 func healthHandler() http.HandlerFunc {

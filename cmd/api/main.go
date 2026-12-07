@@ -16,6 +16,7 @@ import (
 	"wmp/internal/auth"
 	"wmp/internal/config"
 	"wmp/internal/mailer"
+	"wmp/internal/rbac"
 )
 
 // @title                       Work Management Platform (WMP) API
@@ -75,11 +76,17 @@ func main() {
 	authSvc := auth.NewService(authStore, asyncMailer, aud, cfg)
 	authHandler := auth.NewHandler(authSvc, cfg, logger)
 
+	rbacStore := rbac.NewPostgresStore(pool)
+	rbacSvc := rbac.NewService(rbacStore, aud)
+	rbacHandler := rbac.NewHandler(rbacSvc, logger)
+
 	handler := newRouter(RouterDeps{
 		Config:      cfg,
 		Logger:      logger,
 		Pool:        pool,
 		AuthHandler: authHandler,
+		RBACService: rbacSvc,
+		RBACHandler: rbacHandler,
 	})
 
 	srv := &http.Server{

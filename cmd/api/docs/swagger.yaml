@@ -82,6 +82,119 @@ definitions:
       title:
         type: string
     type: object
+  rbac.AssignUserRoleInput:
+    properties:
+      roleId:
+        type: string
+      roleName:
+        type: string
+      scopeId:
+        type: string
+      scopeType:
+        type: string
+    type: object
+  rbac.CreateRoleInput:
+    properties:
+      description:
+        type: string
+      name:
+        type: string
+      permissions:
+        items:
+          $ref: '#/definitions/rbac.RolePermission'
+        type: array
+    type: object
+  rbac.EffectivePermissions:
+    properties:
+      orgId:
+        type: string
+      permissions:
+        items:
+          $ref: '#/definitions/rbac.RolePermission'
+        type: array
+      roles:
+        items:
+          $ref: '#/definitions/rbac.UserRoleAssignment'
+        type: array
+      userId:
+        type: string
+    type: object
+  rbac.Role:
+    properties:
+      createdAt:
+        type: string
+      description:
+        type: string
+      id:
+        type: string
+      isSystem:
+        type: boolean
+      name:
+        type: string
+      orgId:
+        type: string
+      permissions:
+        items:
+          $ref: '#/definitions/rbac.RolePermission'
+        type: array
+    type: object
+  rbac.RolePermission:
+    properties:
+      action:
+        type: string
+      resource:
+        type: string
+      scope:
+        type: string
+    type: object
+  rbac.RolesListResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/rbac.Role'
+        type: array
+      total:
+        type: integer
+    type: object
+  rbac.UpdateRoleInput:
+    properties:
+      description:
+        type: string
+      name:
+        type: string
+      permissions:
+        items:
+          $ref: '#/definitions/rbac.RolePermission'
+        type: array
+    type: object
+  rbac.UserRoleAssignment:
+    properties:
+      createdAt:
+        type: string
+      id:
+        type: string
+      orgId:
+        type: string
+      roleId:
+        type: string
+      roleName:
+        type: string
+      scopeId:
+        type: string
+      scopeType:
+        type: string
+      userId:
+        type: string
+    type: object
+  rbac.UserRolesResponse:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/rbac.UserRoleAssignment'
+        type: array
+      total:
+        type: integer
+    type: object
 info:
   contact: {}
   description: 'Backend REST API for WMP (SRS-WMP-001): Registration, Email OTP Verification,
@@ -358,6 +471,253 @@ paths:
       summary: Get current authenticated user
       tags:
       - Auth
+  /me/permissions:
+    get:
+      description: Returns the signed-in user's scoped role grants and deduplicated
+        permissions.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/rbac.EffectivePermissions'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+      security:
+      - BearerAuth: []
+      summary: Get caller's effective permissions
+      tags:
+      - RBAC
+  /roles:
+    get:
+      description: Lists system and organization custom roles with permissions.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/rbac.RolesListResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+      security:
+      - BearerAuth: []
+      summary: List roles
+      tags:
+      - RBAC
+    post:
+      consumes:
+      - application/json
+      description: Creates an organization-scoped custom role with permission mappings.
+      parameters:
+      - description: Role payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/rbac.CreateRoleInput'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/rbac.Role'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+      security:
+      - BearerAuth: []
+      summary: Create a custom role
+      tags:
+      - RBAC
+  /roles/{id}:
+    get:
+      parameters:
+      - description: Role UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/rbac.Role'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+      security:
+      - BearerAuth: []
+      summary: Get role by ID
+      tags:
+      - RBAC
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: Role UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Updated fields
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/rbac.UpdateRoleInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/rbac.Role'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+      security:
+      - BearerAuth: []
+      summary: Update custom role
+      tags:
+      - RBAC
+  /users/{id}/roles:
+    get:
+      parameters:
+      - description: User UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/rbac.UserRolesResponse'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+      security:
+      - BearerAuth: []
+      summary: List user role assignments
+      tags:
+      - RBAC
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: User UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Role assignment
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/rbac.AssignUserRoleInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/rbac.UserRoleAssignment'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+      security:
+      - BearerAuth: []
+      summary: Assign a scoped role to a user
+      tags:
+      - RBAC
+  /users/{id}/roles/{assignmentId}:
+    delete:
+      parameters:
+      - description: User UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Assignment UUID
+        in: path
+        name: assignmentId
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+      security:
+      - BearerAuth: []
+      summary: Remove a user role assignment
+      tags:
+      - RBAC
 securityDefinitions:
   BearerAuth:
     description: Provide "Bearer <access_token>" (or use httpOnly cookies set on sign-in).
