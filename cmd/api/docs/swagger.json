@@ -8,6 +8,92 @@
     },
     "basePath": "/api/v1",
     "paths": {
+        "/audit": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Audit"
+                ],
+                "summary": "Search append-only audit log (admin/manager scoped)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Filter by entity (task, project, score_adjustment, work_log, ...)",
+                        "name": "entity",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filter by entity ID",
+                        "name": "entityId",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Substring filter on action",
+                        "name": "action",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filter by actor user UUID",
+                        "name": "userId",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filter by channel (web, telegram, ai, api, system)",
+                        "name": "channel",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Start timestamp or YYYY-MM-DD",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "End date YYYY-MM-DD",
+                        "name": "to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page number",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Items per page",
+                        "name": "pageSize",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Sort direction (asc, desc)",
+                        "name": "dir",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/audit.AuditPage"
+                        }
+                    }
+                }
+            }
+        },
         "/auth/forgot-password": {
             "post": {
                 "description": "Sends a 30-minute RESET_PASSWORD 6-digit OTP to the account email if eligible.",
@@ -373,6 +459,63 @@
                         "description": "Too Many Requests",
                         "schema": {
                             "$ref": "#/definitions/helpers.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/dashboards/me": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Dashboards"
+                ],
+                "summary": "Get personal dashboard (tasks, due soon, overdue, missing logs, notifications, KPIs)",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dashboards.PersonalDashboard"
+                        }
+                    }
+                }
+            }
+        },
+        "/dashboards/projects/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Dashboards"
+                ],
+                "summary": "Get project KPIs (on-time delivery, cycle time, throughput, overdue \u0026 blocked ratios)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Project UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/dashboards.ProjectKPIs"
                         }
                     }
                 }
@@ -2842,6 +2985,51 @@
                 }
             }
         },
+        "/tasks/{id}/activity": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Collaboration"
+                ],
+                "summary": "List combined task history and comment activity feed",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Task UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page number",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Items per page",
+                        "name": "pageSize",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/collaboration.ActivityPage"
+                        }
+                    }
+                }
+            }
+        },
         "/tasks/{id}/assignees": {
             "put": {
                 "security": [
@@ -3132,6 +3320,94 @@
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/tasks.ChecklistItem"
+                        }
+                    }
+                }
+            }
+        },
+        "/tasks/{id}/comments": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Collaboration"
+                ],
+                "summary": "List comments on a task",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Task UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page number",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Items per page",
+                        "name": "pageSize",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/collaboration.CommentsPage"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Collaboration"
+                ],
+                "summary": "Post a comment with optional @mentions on a task",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Task UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Comment payload",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/collaboration.CreateCommentInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/collaboration.Comment"
                         }
                     }
                 }
@@ -4213,6 +4489,67 @@
         }
     },
     "definitions": {
+        "audit.AuditLogRecord": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string"
+                },
+                "after": {
+                    "type": "object"
+                },
+                "at": {
+                    "type": "string"
+                },
+                "before": {
+                    "type": "object"
+                },
+                "channel": {
+                    "type": "string"
+                },
+                "entity": {
+                    "type": "string"
+                },
+                "entityId": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "integer"
+                },
+                "ip": {
+                    "type": "string"
+                },
+                "orgId": {
+                    "type": "string"
+                },
+                "requestId": {
+                    "type": "string"
+                },
+                "userId": {
+                    "type": "string"
+                }
+            }
+        },
+        "audit.AuditPage": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/audit.AuditLogRecord"
+                    }
+                },
+                "page": {
+                    "type": "integer"
+                },
+                "pageSize": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
         "auth.AuthTokensResponse": {
             "type": "object",
             "properties": {
@@ -4324,6 +4661,273 @@
                 },
                 "email": {
                     "type": "string"
+                }
+            }
+        },
+        "collaboration.ActivityItem": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string"
+                },
+                "actorId": {
+                    "type": "string"
+                },
+                "actorName": {
+                    "type": "string"
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "source": {
+                    "description": "HISTORY | COMMENT",
+                    "type": "string"
+                },
+                "summary": {
+                    "type": "string"
+                }
+            }
+        },
+        "collaboration.ActivityPage": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/collaboration.ActivityItem"
+                    }
+                },
+                "page": {
+                    "type": "integer"
+                },
+                "pageSize": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "collaboration.Comment": {
+            "type": "object",
+            "properties": {
+                "authorName": {
+                    "type": "string"
+                },
+                "body": {
+                    "type": "string"
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "mentions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "orgId": {
+                    "type": "string"
+                },
+                "parentId": {
+                    "type": "string"
+                },
+                "taskId": {
+                    "type": "string"
+                },
+                "updatedAt": {
+                    "type": "string"
+                },
+                "userId": {
+                    "type": "string"
+                }
+            }
+        },
+        "collaboration.CommentsPage": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/collaboration.Comment"
+                    }
+                },
+                "page": {
+                    "type": "integer"
+                },
+                "pageSize": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "collaboration.CreateCommentInput": {
+            "type": "object",
+            "properties": {
+                "body": {
+                    "type": "string"
+                },
+                "mentions": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "parentId": {
+                    "type": "string"
+                }
+            }
+        },
+        "dashboards.DashboardTaskSummary": {
+            "type": "object",
+            "properties": {
+                "dueDate": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "key": {
+                    "type": "string"
+                },
+                "priority": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "dashboards.NotificationItem": {
+            "type": "object",
+            "properties": {
+                "body": {
+                    "type": "string"
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "entityId": {
+                    "type": "string"
+                },
+                "entityType": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "readAt": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                }
+            }
+        },
+        "dashboards.PersonalDashboard": {
+            "type": "object",
+            "properties": {
+                "dueSoonTasks": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dashboards.DashboardTaskSummary"
+                    }
+                },
+                "kpis": {
+                    "$ref": "#/definitions/dashboards.PersonalKPIs"
+                },
+                "missingLogDaysCount": {
+                    "type": "integer"
+                },
+                "myTasks": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dashboards.DashboardTaskSummary"
+                    }
+                },
+                "overdueTasks": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dashboards.DashboardTaskSummary"
+                    }
+                },
+                "recentNotifications": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/dashboards.NotificationItem"
+                    }
+                },
+                "unreadNotificationsCount": {
+                    "type": "integer"
+                }
+            }
+        },
+        "dashboards.PersonalKPIs": {
+            "type": "object",
+            "properties": {
+                "assignedTasks": {
+                    "type": "integer"
+                },
+                "blockedTasks": {
+                    "type": "integer"
+                },
+                "completedTasks": {
+                    "type": "integer"
+                },
+                "overdueTasks": {
+                    "type": "integer"
+                }
+            }
+        },
+        "dashboards.ProjectKPIs": {
+            "type": "object",
+            "properties": {
+                "blockedRatio": {
+                    "type": "number"
+                },
+                "blockedTasks": {
+                    "type": "integer"
+                },
+                "completedTasks": {
+                    "type": "integer"
+                },
+                "medianCycleDays": {
+                    "type": "number"
+                },
+                "onTimeDeliveryRate": {
+                    "type": "number"
+                },
+                "overdueRatio": {
+                    "type": "number"
+                },
+                "overdueTasks": {
+                    "type": "integer"
+                },
+                "projectId": {
+                    "type": "string"
+                },
+                "projectKey": {
+                    "type": "string"
+                },
+                "projectName": {
+                    "type": "string"
+                },
+                "totalTasks": {
+                    "type": "integer"
+                },
+                "weeklyThroughput": {
+                    "type": "integer"
                 }
             }
         },

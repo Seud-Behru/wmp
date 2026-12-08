@@ -9,8 +9,11 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	httpSwagger "github.com/swaggo/http-swagger/v2"
 	"wmp/cmd/api/docs"
+	"wmp/internal/audit"
 	"wmp/internal/auth"
+	"wmp/internal/collaboration"
 	"wmp/internal/config"
+	"wmp/internal/dashboards"
 	"wmp/internal/helpers"
 	"wmp/internal/org"
 	"wmp/internal/penalties"
@@ -22,17 +25,20 @@ import (
 
 // RouterDeps bundles dependencies needed by HTTP routes and middleware.
 type RouterDeps struct {
-	Config           *config.Config
-	Logger           *slog.Logger
-	Pool             *pgxpool.Pool
-	AuthHandler      *auth.Handler
-	RBACService      *rbac.Service
-	RBACHandler      *rbac.Handler
-	OrgHandler       *org.Handler
-	ProjectsHandler  *projects.Handler
-	TasksHandler     *tasks.Handler
-	PenaltiesHandler *penalties.Handler
-	WorkLogsHandler  *worklogs.Handler
+	Config               *config.Config
+	Logger               *slog.Logger
+	Pool                 *pgxpool.Pool
+	AuthHandler          *auth.Handler
+	RBACService          *rbac.Service
+	RBACHandler          *rbac.Handler
+	OrgHandler           *org.Handler
+	ProjectsHandler      *projects.Handler
+	TasksHandler         *tasks.Handler
+	PenaltiesHandler     *penalties.Handler
+	WorkLogsHandler      *worklogs.Handler
+	AuditHandler         *audit.Handler
+	CollaborationHandler *collaboration.Handler
+	DashboardsHandler    *dashboards.Handler
 }
 
 // newRouter wires all routes, Swagger UI, and the middleware chain in one organized location.
@@ -48,6 +54,7 @@ func newRouter(deps RouterDeps) http.Handler {
 	registerTaskRoutes(mux, deps.AuthHandler, deps.RBACService, deps.TasksHandler)
 	registerPenaltyRoutes(mux, deps.AuthHandler, deps.RBACService, deps.PenaltiesHandler)
 	registerWorkLogRoutes(mux, deps.AuthHandler, deps.RBACService, deps.WorkLogsHandler)
+	registerAuditCollabDashboardRoutes(mux, deps.AuthHandler, deps.RBACService, deps.AuditHandler, deps.CollaborationHandler, deps.DashboardsHandler)
 
 	var handler http.Handler = mux
 	handler = helpers.CORS(deps.Config.CORSOrigins)(handler)
@@ -269,6 +276,28 @@ func registerWorkLogRoutes(mux *http.ServeMux, authH *auth.Handler, rbacSvc *rba
 	mux.Handle("GET /api/v1/work-periods", guard("read", "work_logs", rbac.ScopeOwn, wlH.ListWorkPeriods))
 	mux.Handle("POST /api/v1/work-periods", guard("update", "work_logs", rbac.ScopeDepartment, wlH.CreateWorkPeriod))
 	mux.Handle("PATCH /api/v1/work-periods/{id}", guard("update", "work_logs", rbac.ScopeDepartment, wlH.UpdateWorkPeriod))
+}
+
+func registerAuditCollabDashboardRoutes(mux *http.ServeMux, authH *auth.Handler, rbacSvc *rbac.Service, auditH *audit.Handler, collabH *collaboration.Handler, dashH *dashboards.Handler) {
+	if authH == nil || rbacSvc == nil {
+		return
+	}
+	guard := func(action, resource, scope string, fn http.HandlerFunc) http.Handler {
+		return authH.RequireAuth(rbac.RequirePermission(rbacSvc, action, resource, scope)(fn))
+	}
+
+	if auditH != nil {
+		mux.Handle("GET /api/v1/audit", guard("read", "audit_log", rbac.ScopeDepartment, auditH.SearchAudit))
+	}
+	if collabH != nil {
+		mux.Handle("GET /api/v1/tasks/{id}/comments", guard("read", "tasks", rbac.ScopeProject, collabH.ListComments))
+		mux.Handle("POST /api/v1/tasks/{id}/comments", guard("update", "tasks", rbac.ScopeOwn, collabH.CreateComment))
+		mux.Handle("GET /api/v1/tasks/{id}/activity", guard("read", "tasks", rbac.ScopeProject, collabH.ListActivity))
+	}
+	if dashH != nil {
+		mux.Handle("GET /api/v1/dashboards/me", guard("read", "reports", rbac.ScopeOwn, dashH.GetMyDashboard))
+		mux.Handle("GET /api/v1/dashboards/projects/{id}", guard("read", "reports", rbac.ScopeOwn, dashH.GetProjectDashboard))
+	}
 }
 
 func healthHandler() http.HandlerFunc {

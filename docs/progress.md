@@ -27,4 +27,5 @@
 | `PENALTY-04` (Routes, Swagger & full test suite) | Penalty Step 4 | tested | `TestSystemAndSwaggerRoutes`, `TestPenaltyServiceValidationAndAudit`, `TestPenaltiesIntegrationEndToEndRulesViewsSecurityAndAudit` |
 | `FR-LOG-01..06`, `BR-05` | M5 | tested | `TestQuarterHourAndLogDateValidationTableDriven`, `TestComputeMissingWorkDaysTableDriven`, `TestWorkLogsServiceValidationAndAudit`, `TestWorkLogsIntegrationConstraintsCapsPeriodsAndCrossOrg` |
 | `AT-04`, `AT-09..11` | M5 | tested | `TestWorkLogsIntegrationConstraintsCapsPeriodsAndCrossOrg` |
-| `FR-AUD-01..03`, `FR-COL-01, 02`, `FR-DSH-01, 04` | M6 | not started | — |
+| `FR-AUD-01..03`, `FR-COL-01, 02`, `FR-DSH-01, 04` | M6 | tested | `TestParseMentionEmailsTableDriven`, `TestCollaborationServiceValidationAndAudit`, `TestDashboardsKPIHelpersTableDriven`, `TestCollaborationAndAuditIntegration`, `TestDashboardsIntegrationPersonalAndProjectKPIs` |
+| `AT-23` | M6 | tested | `TestCollaborationAndAuditIntegration` |

@@ -14,7 +14,9 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"wmp/internal/audit"
 	"wmp/internal/auth"
+	"wmp/internal/collaboration"
 	"wmp/internal/config"
+	"wmp/internal/dashboards"
 	"wmp/internal/mailer"
 	"wmp/internal/org"
 	"wmp/internal/penalties"
@@ -108,18 +110,43 @@ func main() {
 	wlSvc := worklogs.NewService(wlStore, rbacSvc, aud)
 	wlHandler := worklogs.NewHandler(wlSvc, logger)
 
+	auditQueryStore := audit.NewQueryStore(pool)
+	auditHandler := audit.NewHandler(
+		auditQueryStore,
+		func(c context.Context) (string, string, bool) {
+			p, ok := auth.PrincipalFromContext(c)
+			if !ok {
+				return "", "", false
+			}
+			return p.UserID, p.OrgID, true
+		},
+		auditRBACAdapter{svc: rbacSvc},
+		logger,
+	)
+
+	collabStore := collaboration.NewPostgresStore(pool)
+	collabSvc := collaboration.NewService(collabStore, rbacSvc, aud)
+	collabHandler := collaboration.NewHandler(collabSvc, logger)
+
+	dashStore := dashboards.NewPostgresStore(pool, wlSvc)
+	dashSvc := dashboards.NewService(dashStore, rbacSvc)
+	dashHandler := dashboards.NewHandler(dashSvc, logger)
+
 	handler := newRouter(RouterDeps{
-		Config:           cfg,
-		Logger:           logger,
-		Pool:             pool,
-		AuthHandler:      authHandler,
-		RBACService:      rbacSvc,
-		RBACHandler:      rbacHandler,
-		OrgHandler:       orgHandler,
-		ProjectsHandler:  projHandler,
-		TasksHandler:     taskHandler,
-		PenaltiesHandler: penHandler,
-		WorkLogsHandler:  wlHandler,
+		Config:               cfg,
+		Logger:               logger,
+		Pool:                 pool,
+		AuthHandler:          authHandler,
+		RBACService:          rbacSvc,
+		RBACHandler:          rbacHandler,
+		OrgHandler:           orgHandler,
+		ProjectsHandler:      projHandler,
+		TasksHandler:         taskHandler,
+		PenaltiesHandler:     penHandler,
+		WorkLogsHandler:      wlHandler,
+		AuditHandler:         auditHandler,
+		CollaborationHandler: collabHandler,
+		DashboardsHandler:    dashHandler,
 	})
 
 	srv := &http.Server{
@@ -146,4 +173,17 @@ func main() {
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		logger.Error("http_server_shutdown_error", "error", err)
 	}
+}
+
+type auditRBACAdapter struct {
+	svc *rbac.Service
+}
+
+func (a auditRBACAdapter) CanReadAudit(ctx context.Context, orgID, userID string) (bool, bool, error) {
+	canOrg, err := a.svc.Can(ctx, userID, "read", "audit_log", rbac.Scope{OrgID: orgID, Type: rbac.ScopeOrganization})
+	if err != nil || canOrg {
+		return canOrg, canOrg, err
+	}
+	canDept, err := a.svc.Can(ctx, userID, "read", "audit_log", rbac.Scope{OrgID: orgID, Type: rbac.ScopeDepartment})
+	return false, canDept, err
 }

@@ -1,5 +1,45 @@
 basePath: /api/v1
 definitions:
+  audit.AuditLogRecord:
+    properties:
+      action:
+        type: string
+      after:
+        type: object
+      at:
+        type: string
+      before:
+        type: object
+      channel:
+        type: string
+      entity:
+        type: string
+      entityId:
+        type: string
+      id:
+        type: integer
+      ip:
+        type: string
+      orgId:
+        type: string
+      requestId:
+        type: string
+      userId:
+        type: string
+    type: object
+  audit.AuditPage:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/audit.AuditLogRecord'
+        type: array
+      page:
+        type: integer
+      pageSize:
+        type: integer
+      total:
+        type: integer
+    type: object
   auth.AuthTokensResponse:
     properties:
       accessToken:
@@ -72,6 +112,181 @@ definitions:
         type: string
       email:
         type: string
+    type: object
+  collaboration.ActivityItem:
+    properties:
+      action:
+        type: string
+      actorId:
+        type: string
+      actorName:
+        type: string
+      createdAt:
+        type: string
+      source:
+        description: HISTORY | COMMENT
+        type: string
+      summary:
+        type: string
+    type: object
+  collaboration.ActivityPage:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/collaboration.ActivityItem'
+        type: array
+      page:
+        type: integer
+      pageSize:
+        type: integer
+      total:
+        type: integer
+    type: object
+  collaboration.Comment:
+    properties:
+      authorName:
+        type: string
+      body:
+        type: string
+      createdAt:
+        type: string
+      id:
+        type: string
+      mentions:
+        items:
+          type: string
+        type: array
+      orgId:
+        type: string
+      parentId:
+        type: string
+      taskId:
+        type: string
+      updatedAt:
+        type: string
+      userId:
+        type: string
+    type: object
+  collaboration.CommentsPage:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/collaboration.Comment'
+        type: array
+      page:
+        type: integer
+      pageSize:
+        type: integer
+      total:
+        type: integer
+    type: object
+  collaboration.CreateCommentInput:
+    properties:
+      body:
+        type: string
+      mentions:
+        items:
+          type: string
+        type: array
+      parentId:
+        type: string
+    type: object
+  dashboards.DashboardTaskSummary:
+    properties:
+      dueDate:
+        type: string
+      id:
+        type: string
+      key:
+        type: string
+      priority:
+        type: string
+      status:
+        type: string
+      title:
+        type: string
+    type: object
+  dashboards.NotificationItem:
+    properties:
+      body:
+        type: string
+      createdAt:
+        type: string
+      entityId:
+        type: string
+      entityType:
+        type: string
+      id:
+        type: string
+      kind:
+        type: string
+      readAt:
+        type: string
+      title:
+        type: string
+    type: object
+  dashboards.PersonalDashboard:
+    properties:
+      dueSoonTasks:
+        items:
+          $ref: '#/definitions/dashboards.DashboardTaskSummary'
+        type: array
+      kpis:
+        $ref: '#/definitions/dashboards.PersonalKPIs'
+      missingLogDaysCount:
+        type: integer
+      myTasks:
+        items:
+          $ref: '#/definitions/dashboards.DashboardTaskSummary'
+        type: array
+      overdueTasks:
+        items:
+          $ref: '#/definitions/dashboards.DashboardTaskSummary'
+        type: array
+      recentNotifications:
+        items:
+          $ref: '#/definitions/dashboards.NotificationItem'
+        type: array
+      unreadNotificationsCount:
+        type: integer
+    type: object
+  dashboards.PersonalKPIs:
+    properties:
+      assignedTasks:
+        type: integer
+      blockedTasks:
+        type: integer
+      completedTasks:
+        type: integer
+      overdueTasks:
+        type: integer
+    type: object
+  dashboards.ProjectKPIs:
+    properties:
+      blockedRatio:
+        type: number
+      blockedTasks:
+        type: integer
+      completedTasks:
+        type: integer
+      medianCycleDays:
+        type: number
+      onTimeDeliveryRate:
+        type: number
+      overdueRatio:
+        type: number
+      overdueTasks:
+        type: integer
+      projectId:
+        type: string
+      projectKey:
+        type: string
+      projectName:
+        type: string
+      totalTasks:
+        type: integer
+      weeklyThroughput:
+        type: integer
     type: object
   helpers.ProblemDetail:
     properties:
@@ -1487,6 +1702,62 @@ info:
   title: Work Management Platform (WMP) API
   version: 0.1.0
 paths:
+  /audit:
+    get:
+      parameters:
+      - description: Filter by entity (task, project, score_adjustment, work_log,
+          ...)
+        in: query
+        name: entity
+        type: string
+      - description: Filter by entity ID
+        in: query
+        name: entityId
+        type: string
+      - description: Substring filter on action
+        in: query
+        name: action
+        type: string
+      - description: Filter by actor user UUID
+        in: query
+        name: userId
+        type: string
+      - description: Filter by channel (web, telegram, ai, api, system)
+        in: query
+        name: channel
+        type: string
+      - description: Start timestamp or YYYY-MM-DD
+        in: query
+        name: from
+        type: string
+      - description: End date YYYY-MM-DD
+        in: query
+        name: to
+        type: string
+      - description: Page number
+        in: query
+        name: page
+        type: integer
+      - description: Items per page
+        in: query
+        name: pageSize
+        type: integer
+      - description: Sort direction (asc, desc)
+        in: query
+        name: dir
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/audit.AuditPage'
+      security:
+      - BearerAuth: []
+      summary: Search append-only audit log (admin/manager scoped)
+      tags:
+      - Audit
   /auth/forgot-password:
     post:
       consumes:
@@ -1736,6 +2007,42 @@ paths:
       summary: Verify email OTP
       tags:
       - Auth
+  /dashboards/me:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dashboards.PersonalDashboard'
+      security:
+      - BearerAuth: []
+      summary: Get personal dashboard (tasks, due soon, overdue, missing logs, notifications,
+        KPIs)
+      tags:
+      - Dashboards
+  /dashboards/projects/{id}:
+    get:
+      parameters:
+      - description: Project UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dashboards.ProjectKPIs'
+      security:
+      - BearerAuth: []
+      summary: Get project KPIs (on-time delivery, cycle time, throughput, overdue
+        & blocked ratios)
+      tags:
+      - Dashboards
   /departments:
     get:
       parameters:
@@ -3248,6 +3555,34 @@ paths:
       summary: Update task
       tags:
       - Tasks
+  /tasks/{id}/activity:
+    get:
+      parameters:
+      - description: Task UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Page number
+        in: query
+        name: page
+        type: integer
+      - description: Items per page
+        in: query
+        name: pageSize
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/collaboration.ActivityPage'
+      security:
+      - BearerAuth: []
+      summary: List combined task history and comment activity feed
+      tags:
+      - Collaboration
   /tasks/{id}/assignees:
     put:
       consumes:
@@ -3433,6 +3768,61 @@ paths:
       summary: Update checklist item
       tags:
       - Tasks
+  /tasks/{id}/comments:
+    get:
+      parameters:
+      - description: Task UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Page number
+        in: query
+        name: page
+        type: integer
+      - description: Items per page
+        in: query
+        name: pageSize
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/collaboration.CommentsPage'
+      security:
+      - BearerAuth: []
+      summary: List comments on a task
+      tags:
+      - Collaboration
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Task UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Comment payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/collaboration.CreateCommentInput'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/collaboration.Comment'
+      security:
+      - BearerAuth: []
+      summary: Post a comment with optional @mentions on a task
+      tags:
+      - Collaboration
   /tasks/{id}/history:
     get:
       parameters:
