@@ -1,0 +1,338 @@
+package penalties
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"wmp/internal/audit"
+	"wmp/internal/helpers"
+)
+
+type stubStore struct {
+	policies      []PenaltyPolicy
+	adjustments   []ScoreAdjustment
+	visibility    string
+	accessRef     *AdjustmentAccessRef
+	appliedCalled bool
+	waivedCalled  bool
+}
+
+func (s *stubStore) EnsureDefaultPolicy(_ context.Context, _ string) error { return nil }
+func (s *stubStore) ListPolicies(_ context.Context, _ string, _ helpers.ListParams) ([]PenaltyPolicy, int, error) {
+	return s.policies, len(s.policies), nil
+}
+func (s *stubStore) GetPolicy(_ context.Context, _, id string) (*PenaltyPolicy, error) {
+	for i := range s.policies {
+		if s.policies[i].ID == id {
+			return &s.policies[i], nil
+		}
+	}
+	return nil, ErrNotFound
+}
+func (s *stubStore) CreatePolicy(_ context.Context, orgID string, in CreatePolicyInput, now time.Time) (*PenaltyPolicy, error) {
+	p := PenaltyPolicy{
+		ID:            "00000000-0000-0000-0000-000000000901",
+		OrgID:         orgID,
+		Name:          in.Name,
+		Mode:          in.Mode,
+		Amount:        in.Amount,
+		GraceHours:    in.GraceHours,
+		MaxPenalty:    in.MaxPenalty,
+		AppliesToType: in.AppliesToType,
+		AppliesToID:   in.AppliesToID,
+		Active:        in.Active,
+		Version:       1,
+		CreatedAt:     now,
+		UpdatedAt:     now,
+	}
+	return &p, nil
+}
+func (s *stubStore) UpdatePolicy(_ context.Context, _, _ string, _ UpdatePolicyInput, _ time.Time) (*PenaltyPolicy, error) {
+	return &s.policies[0], nil
+}
+func (s *stubStore) ResolvePolicyForTask(_ context.Context, _, _, _ string, _ *string) (*PenaltyPolicy, error) {
+	return nil, nil
+}
+func (s *stubStore) FindExemptionReason(_ context.Context, _, _, _, _ string, _ int, _ string, _ time.Time) (string, error) {
+	return "", nil
+}
+func (s *stubStore) ListOrganizationIDs(_ context.Context) ([]string, error) { return nil, nil }
+func (s *stubStore) ListEvaluationCandidates(_ context.Context, _, _ string) ([]EvaluationCandidate, error) {
+	return nil, nil
+}
+func (s *stubStore) UpsertProposedAdjustment(_ context.Context, _, _, _ string, _, _ *string, _ int, _ float64, _ bool, _ *string, _ time.Time) (*ScoreAdjustment, *ScoreAdjustment, bool, error) {
+	return nil, nil, false, nil
+}
+func (s *stubStore) ListPenalties(_ context.Context, _, _ string, _ bool, _, _, _ string, _ helpers.ListParams) ([]ScoreAdjustment, int, error) {
+	return s.adjustments, len(s.adjustments), nil
+}
+func (s *stubStore) GetPenaltyForAccess(_ context.Context, _, _ string) (*AdjustmentAccessRef, error) {
+	if s.accessRef == nil {
+		return nil, ErrNotFound
+	}
+	return s.accessRef, nil
+}
+func (s *stubStore) ApplyPenalty(_ context.Context, _, _, _ string, _ time.Time) (*ScoreAdjustment, *ScoreAdjustment, error) {
+	s.appliedCalled = true
+	return &s.adjustments[0], &s.adjustments[0], nil
+}
+func (s *stubStore) WaivePenalty(_ context.Context, _, _, _, _ string, _ time.Time) (*ScoreAdjustment, *ScoreAdjustment, error) {
+	s.waivedCalled = true
+	return &s.adjustments[0], &s.adjustments[0], nil
+}
+func (s *stubStore) GetUserVisibilityLevel(_ context.Context, _, _ string) (string, error) {
+	if s.visibility == "" {
+		return VisibilityHidden, nil
+	}
+	return s.visibility, nil
+}
+func (s *stubStore) ListMyPenalties(_ context.Context, _, _ string, _ helpers.ListParams) ([]ScoreAdjustment, int, error) {
+	return s.adjustments, len(s.adjustments), nil
+}
+func (s *stubStore) CreateDueSoonReminderIfNotSent(_ context.Context, _, _, _, _, _ string) (bool, error) {
+	return false, nil
+}
+func (s *stubStore) ListEvaluatorIDsForProject(_ context.Context, _, _ string) ([]string, error) {
+	return nil, nil
+}
+func (s *stubStore) CreateEvaluatorNotice(_ context.Context, _, _, _, _, _, _ string) error {
+	return nil
+}
+
+type recordingAudit struct {
+	entries []audit.Entry
+}
+
+func (r *recordingAudit) Record(_ context.Context, e audit.Entry) error {
+	r.entries = append(r.entries, e)
+	return nil
+}
+
+func TestComputeDaysLateAndGracePeriodTableDriven(t *testing.T) {
+	eat := time.FixedZone("EAT", 3*3600)
+	due := "2026-12-07"
+
+	cases := []struct {
+		name       string
+		graceHours int
+		refTime    time.Time
+		wantDays   int
+	}{
+		{
+			name:       "on time before midnight EAT (20:59 UTC == 23:59 EAT)",
+			graceHours: 0,
+			refTime:    time.Date(2026, 12, 7, 20, 59, 0, 0, time.UTC),
+			wantDays:   0,
+		},
+		{
+			name:       "exactly at midnight EAT cutoff is on time",
+			graceHours: 0,
+			refTime:    time.Date(2026, 12, 7, 21, 0, 0, 0, time.UTC),
+			wantDays:   0,
+		},
+		{
+			name:       "1 minute past midnight EAT (21:01 UTC == 00:01 EAT Dec 8) is 1 day late",
+			graceHours: 0,
+			refTime:    time.Date(2026, 12, 7, 21, 1, 0, 0, time.UTC),
+			wantDays:   1,
+		},
+		{
+			name:       "within 4h grace period (Dec 8 02:00 EAT) is on time",
+			graceHours: 4,
+			refTime:    time.Date(2026, 12, 8, 2, 0, 0, 0, eat),
+			wantDays:   0,
+		},
+		{
+			name:       "past 4h grace period (Dec 8 05:00 EAT) is 1 day late",
+			graceHours: 4,
+			refTime:    time.Date(2026, 12, 8, 5, 0, 0, 0, eat),
+			wantDays:   1,
+		},
+		{
+			name:       "3 calendar days late (Dec 10 14:00 EAT)",
+			graceHours: 0,
+			refTime:    time.Date(2026, 12, 10, 14, 0, 0, 0, eat),
+			wantDays:   3,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := ComputeDaysLate(due, tc.graceHours, tc.refTime, eat); got != tc.wantDays {
+				t.Fatalf("ComputeDaysLate = %d, want %d", got, tc.wantDays)
+			}
+		})
+	}
+}
+
+func TestComputePenaltyAmountTableDriven(t *testing.T) {
+	cases := []struct {
+		name      string
+		policy    *PenaltyPolicy
+		daysLate  int
+		baseScore float64
+		want      float64
+	}{
+		{
+			name:      "on time yields zero",
+			policy:    &PenaltyPolicy{Mode: ModeFixedPerDay, Amount: 2, MaxPenalty: 5, Active: true},
+			daysLate:  0,
+			baseScore: 20,
+			want:      0,
+		},
+		{
+			name:      "inactive policy yields zero",
+			policy:    &PenaltyPolicy{Mode: ModeFixedPerDay, Amount: 2, MaxPenalty: 5, Active: false},
+			daysLate:  3,
+			baseScore: 20,
+			want:      0,
+		},
+		{
+			name:      "1 day late FIXED_PER_DAY",
+			policy:    &PenaltyPolicy{Mode: ModeFixedPerDay, Amount: 2, MaxPenalty: 5, Active: true},
+			daysLate:  1,
+			baseScore: 20,
+			want:      2,
+		},
+		{
+			name:      "3 days late FIXED_PER_DAY capped at max 5",
+			policy:    &PenaltyPolicy{Mode: ModeFixedPerDay, Amount: 2, MaxPenalty: 5, Active: true},
+			daysLate:  3,
+			baseScore: 20,
+			want:      5,
+		},
+		{
+			name:      "PERCENT_PER_DAY 10% of 20 for 2 days",
+			policy:    &PenaltyPolicy{Mode: ModePercentPerDay, Amount: 10, MaxPenalty: 5, Active: true},
+			daysLate:  2,
+			baseScore: 20,
+			want:      4,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := ComputePenaltyAmount(tc.policy, tc.daysLate, tc.baseScore); got != tc.want {
+				t.Fatalf("ComputePenaltyAmount = %.2f, want %.2f", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestMaskPenaltyForUserVisibilityTableDriven(t *testing.T) {
+	reason := "Medical leave"
+	adj := ScoreAdjustment{
+		ID:              "adj-1",
+		TaskID:          "task-1",
+		Kind:            KindLatePenalty,
+		DaysLate:        2,
+		Amount:          4.0,
+		Status:          StatusWaived,
+		ExemptionReason: nil,
+		WaiveReason:     &reason,
+	}
+
+	cases := []struct {
+		vis        string
+		wantOK     bool
+		wantAmount bool
+		wantReason bool
+	}{
+		{VisibilityHidden, false, false, false},
+		{VisibilityRemarksOnly, true, false, true},
+		{VisibilityTotalsOnly, true, true, false},
+		{VisibilityFull, true, true, true},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.vis, func(t *testing.T) {
+			out, ok := MaskPenaltyForUser(adj, tc.vis)
+			if ok != tc.wantOK {
+				t.Fatalf("ok = %v, want %v", ok, tc.wantOK)
+			}
+			if !ok {
+				return
+			}
+			if (out.Amount != nil) != tc.wantAmount {
+				t.Fatalf("Amount present = %v, want %v", out.Amount != nil, tc.wantAmount)
+			}
+			if (out.WaiveReason != nil) != tc.wantReason {
+				t.Fatalf("WaiveReason present = %v, want %v", out.WaiveReason != nil, tc.wantReason)
+			}
+		})
+	}
+}
+
+func TestPenaltyServiceValidationAndAudit(t *testing.T) {
+	ctx := context.Background()
+	orgID := "00000000-0000-0000-0000-000000000001"
+	userID := "00000000-0000-0000-0000-000000000002"
+	adjID := "00000000-0000-0000-0000-000000000003"
+
+	aud := &recordingAudit{}
+	st := &stubStore{
+		visibility: VisibilityHidden,
+		adjustments: []ScoreAdjustment{
+			{ID: adjID, OrgID: orgID, TaskID: "t1", UserID: userID, DaysLate: 1, Amount: 2, Status: StatusProposed},
+		},
+	}
+	svc := NewService(st, nil, aud)
+
+	// Invalid policy mode -> 422
+	if _, err := svc.CreatePolicy(ctx, orgID, userID, CreatePolicyInput{
+		Name: "Bad Mode", Mode: "WEIRD", Amount: 1, AppliesToType: AppliesToOrganization,
+	}, RequestMeta{}); err == nil {
+		t.Fatal("expected validation error for invalid mode")
+	}
+
+	// Valid policy create logs audit entry
+	if _, err := svc.CreatePolicy(ctx, orgID, userID, CreatePolicyInput{
+		Name: "Standard", Mode: ModeFixedPerDay, Amount: 1, MaxPenalty: 5, AppliesToType: AppliesToOrganization, Active: true,
+	}, RequestMeta{Channel: "web"}); err != nil {
+		t.Fatalf("CreatePolicy failed: %v", err)
+	}
+	if len(aud.entries) != 1 || aud.entries[0].Action != "penalties.policy_created" {
+		t.Fatalf("expected policy_created audit entry, got %+v", aud.entries)
+	}
+
+	// Waive requires written reason -> 422
+	if _, err := svc.WaivePenalty(ctx, orgID, userID, adjID, WaivePenaltyInput{Reason: "   "}, RequestMeta{}); err == nil {
+		t.Fatal("expected 422 for blank waive reason")
+	} else if ae, ok := AsAppError(err); !ok || ae.HTTPStatus != 422 {
+		t.Fatalf("expected 422, got %v", err)
+	}
+
+	// ListPenalties denies without RBAC
+	if _, err := svc.ListPenalties(ctx, orgID, userID, "", "", "", helpers.ListParams{Page: 1, PageSize: 20}); err == nil {
+		t.Fatal("expected 403 when RBAC denies")
+	}
+
+	// HIDDEN visibility masks /me/penalties
+	myPage, err := svc.ListMyPenalties(ctx, orgID, userID, helpers.ListParams{Page: 1, PageSize: 20})
+	if err != nil {
+		t.Fatalf("ListMyPenalties failed: %v", err)
+	}
+	if myPage.Visibility != VisibilityHidden || len(myPage.Items) != 0 {
+		t.Fatalf("expected HIDDEN empty list, got %+v", myPage)
+	}
+
+	// FULL visibility returns own row
+	st.visibility = VisibilityFull
+	myPage, err = svc.ListMyPenalties(ctx, orgID, userID, helpers.ListParams{Page: 1, PageSize: 20})
+	if err != nil {
+		t.Fatalf("ListMyPenalties FULL failed: %v", err)
+	}
+	if len(myPage.Items) != 1 || *myPage.Items[0].Amount != 2 {
+		t.Fatalf("expected FULL visible penalty amount 2, got %+v", myPage)
+	}
+
+	// Pre-late reminder window check
+	eat := time.FixedZone("EAT", 3*3600)
+	if !IsWithinDueSoonWindow("2026-12-07", 0, time.Date(2026, 12, 7, 18, 0, 0, 0, eat), eat) {
+		t.Fatal("expected 18:00 EAT on due date to be within due-soon reminder window")
+	}
+	if IsWithinDueSoonWindow("2026-12-07", 0, time.Date(2026, 12, 8, 1, 0, 0, 0, eat), eat) {
+		t.Fatal("expected past cutoff not in pre-late due-soon window")
+	}
+}
