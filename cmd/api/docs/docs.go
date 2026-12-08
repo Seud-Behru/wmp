@@ -990,6 +990,44 @@ const docTemplate = `{
                 }
             }
         },
+        "/me/penalties": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Penalties"
+                ],
+                "summary": "List caller's own penalties subject to evaluation visibility policy (FR-EVL-11)",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Page number",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Items per page",
+                        "name": "pageSize",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/penalties.MyPenaltiesPage"
+                        }
+                    }
+                }
+            }
+        },
         "/me/permissions": {
             "get": {
                 "security": [
@@ -1072,6 +1110,283 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/tasks.TasksPage"
+                        }
+                    }
+                }
+            }
+        },
+        "/penalties": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Penalties"
+                ],
+                "summary": "List scoped late-submission penalties (evaluator only)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Filter by project UUID",
+                        "name": "projectId",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filter by assignee user UUID",
+                        "name": "userId",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filter by status (PROPOSED, APPLIED, WAIVED)",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page number",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Items per page",
+                        "name": "pageSize",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Sort column (createdAt, updatedAt, daysLate, amount, status)",
+                        "name": "sort",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Sort direction (asc, desc)",
+                        "name": "dir",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/penalties.ScoreAdjustmentsPage"
+                        }
+                    }
+                }
+            }
+        },
+        "/penalties/{id}/apply": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Penalties"
+                ],
+                "summary": "Apply a proposed late-submission penalty (evaluator only)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Score Adjustment UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/penalties.ScoreAdjustment"
+                        }
+                    }
+                }
+            }
+        },
+        "/penalties/{id}/waive": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Penalties"
+                ],
+                "summary": "Waive a late-submission penalty with a written reason (evaluator only)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Score Adjustment UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Written waive reason",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/penalties.WaivePenaltyInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/penalties.ScoreAdjustment"
+                        }
+                    }
+                }
+            }
+        },
+        "/penalty-policies": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Penalties"
+                ],
+                "summary": "List late-submission penalty policies (admin only)",
+                "parameters": [
+                    {
+                        "type": "integer",
+                        "description": "Page number",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Items per page",
+                        "name": "pageSize",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Sort column (name, createdAt, updatedAt, active)",
+                        "name": "sort",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Sort direction (asc, desc)",
+                        "name": "dir",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/penalties.PenaltyPoliciesPage"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Penalties"
+                ],
+                "summary": "Create late-submission penalty policy (admin only)",
+                "parameters": [
+                    {
+                        "description": "Penalty policy payload",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/penalties.CreatePolicyInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/penalties.PenaltyPolicy"
+                        }
+                    }
+                }
+            }
+        },
+        "/penalty-policies/{id}": {
+            "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Penalties"
+                ],
+                "summary": "Update late-submission penalty policy (admin only)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Policy UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Policy update payload (version required)",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/penalties.UpdatePolicyInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/penalties.PenaltyPolicy"
                         }
                     }
                 }
@@ -4024,6 +4339,303 @@ const docTemplate = `{
                 }
             }
         },
+        "penalties.CreatePolicyInput": {
+            "type": "object",
+            "properties": {
+                "active": {
+                    "type": "boolean"
+                },
+                "amount": {
+                    "type": "number"
+                },
+                "appliesToId": {
+                    "type": "string"
+                },
+                "appliesToType": {
+                    "type": "string"
+                },
+                "graceHours": {
+                    "type": "integer"
+                },
+                "maxPenalty": {
+                    "type": "number"
+                },
+                "mode": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "penalties.MyPenaltiesPage": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/penalties.MyPenalty"
+                    }
+                },
+                "page": {
+                    "type": "integer"
+                },
+                "pageSize": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
+                },
+                "visibility": {
+                    "type": "string"
+                }
+            }
+        },
+        "penalties.MyPenalty": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "type": "number"
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "daysLate": {
+                    "type": "integer"
+                },
+                "exemptionReason": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "isProvisional": {
+                    "type": "boolean"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "taskId": {
+                    "type": "string"
+                },
+                "taskKey": {
+                    "type": "string"
+                },
+                "taskTitle": {
+                    "type": "string"
+                },
+                "updatedAt": {
+                    "type": "string"
+                },
+                "waiveReason": {
+                    "type": "string"
+                }
+            }
+        },
+        "penalties.PenaltyPoliciesPage": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/penalties.PenaltyPolicy"
+                    }
+                },
+                "page": {
+                    "type": "integer"
+                },
+                "pageSize": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "penalties.PenaltyPolicy": {
+            "type": "object",
+            "properties": {
+                "active": {
+                    "type": "boolean"
+                },
+                "amount": {
+                    "type": "number"
+                },
+                "appliesToId": {
+                    "type": "string"
+                },
+                "appliesToType": {
+                    "type": "string"
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "graceHours": {
+                    "type": "integer"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "isDefault": {
+                    "type": "boolean"
+                },
+                "maxPenalty": {
+                    "type": "number"
+                },
+                "mode": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "orgId": {
+                    "type": "string"
+                },
+                "updatedAt": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "penalties.ScoreAdjustment": {
+            "type": "object",
+            "properties": {
+                "amount": {
+                    "type": "number"
+                },
+                "appliedAt": {
+                    "type": "string"
+                },
+                "appliedBy": {
+                    "type": "string"
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "daysLate": {
+                    "type": "integer"
+                },
+                "exemptionReason": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "isProvisional": {
+                    "type": "boolean"
+                },
+                "kind": {
+                    "type": "string"
+                },
+                "modelId": {
+                    "type": "string"
+                },
+                "orgId": {
+                    "type": "string"
+                },
+                "policyId": {
+                    "type": "string"
+                },
+                "projectId": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "taskId": {
+                    "type": "string"
+                },
+                "taskKey": {
+                    "type": "string"
+                },
+                "taskTitle": {
+                    "type": "string"
+                },
+                "updatedAt": {
+                    "type": "string"
+                },
+                "userId": {
+                    "type": "string"
+                },
+                "userName": {
+                    "type": "string"
+                },
+                "waiveReason": {
+                    "type": "string"
+                },
+                "waivedAt": {
+                    "type": "string"
+                },
+                "waivedBy": {
+                    "type": "string"
+                }
+            }
+        },
+        "penalties.ScoreAdjustmentsPage": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/penalties.ScoreAdjustment"
+                    }
+                },
+                "page": {
+                    "type": "integer"
+                },
+                "pageSize": {
+                    "type": "integer"
+                },
+                "total": {
+                    "type": "integer"
+                }
+            }
+        },
+        "penalties.UpdatePolicyInput": {
+            "type": "object",
+            "properties": {
+                "active": {
+                    "type": "boolean"
+                },
+                "amount": {
+                    "type": "number"
+                },
+                "appliesToId": {
+                    "type": "string"
+                },
+                "appliesToType": {
+                    "type": "string"
+                },
+                "graceHours": {
+                    "type": "integer"
+                },
+                "maxPenalty": {
+                    "type": "number"
+                },
+                "mode": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
+        "penalties.WaivePenaltyInput": {
+            "type": "object",
+            "properties": {
+                "reason": {
+                    "type": "string"
+                }
+            }
+        },
         "projects.AddProjectMemberInput": {
             "type": "object",
             "properties": {
@@ -4847,6 +5459,9 @@ const docTemplate = `{
         "tasks.TaskAssignee": {
             "type": "object",
             "properties": {
+                "completedAt": {
+                    "type": "string"
+                },
                 "createdAt": {
                     "type": "string"
                 },

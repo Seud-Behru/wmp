@@ -17,6 +17,7 @@ import (
 	"wmp/internal/config"
 	"wmp/internal/mailer"
 	"wmp/internal/org"
+	"wmp/internal/penalties"
 	"wmp/internal/projects"
 	"wmp/internal/rbac"
 	"wmp/internal/tasks"
@@ -96,16 +97,23 @@ func main() {
 	orgSvc.SetLateJoinerHook(taskSvc)
 	taskHandler := tasks.NewHandler(taskSvc, logger)
 
+	penStore := penalties.NewPostgresStore(pool)
+	penSvc := penalties.NewService(penStore, rbacSvc, aud)
+	taskSvc.SetPenaltySyncHook(penSvc)
+	penalties.StartNightlyScheduler(ctx, penSvc, logger)
+	penHandler := penalties.NewHandler(penSvc, logger)
+
 	handler := newRouter(RouterDeps{
-		Config:          cfg,
-		Logger:          logger,
-		Pool:            pool,
-		AuthHandler:     authHandler,
-		RBACService:     rbacSvc,
-		RBACHandler:     rbacHandler,
-		OrgHandler:      orgHandler,
-		ProjectsHandler: projHandler,
-		TasksHandler:    taskHandler,
+		Config:           cfg,
+		Logger:           logger,
+		Pool:             pool,
+		AuthHandler:      authHandler,
+		RBACService:      rbacSvc,
+		RBACHandler:      rbacHandler,
+		OrgHandler:       orgHandler,
+		ProjectsHandler:  projHandler,
+		TasksHandler:     taskHandler,
+		PenaltiesHandler: penHandler,
 	})
 
 	srv := &http.Server{

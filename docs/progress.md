@@ -21,8 +21,9 @@
 | `FR-TSK-01..06, 08, 10, 13, 14, 17, 18` | M4 | tested | `TestTaskServiceValidationAndOptimisticConcurrency`, `TestTasksIntegrationConcurrencyCompletionRulesLateJoinersAndHierarchy` |
 | `BR-02..04, BR-11` | M4 | tested | `TestComputeOverallTaskStatusTableDriven`, `TestComputeAssigneeProgressMeanTableDriven`, `TestComputeSubtaskWeightedProgressTableDriven`, `TestIsTaskOverdueAddisAbabaTimezone`, `TestTasksIntegrationConcurrencyCompletionRulesLateJoinersAndHierarchy` |
 | `AT-01..03` | M4 | tested | `TestTasksIntegrationConcurrencyCompletionRulesLateJoinersAndHierarchy` |
-| `PENALTY-01` (Migration `008` + `completed_at`) | Penalty Step 1 | implemented (DB tests pending Step 4) | — |
-| `PENALTY-02` (Models & PostgreSQL store) | Penalty Step 2 | implemented (tests pending Step 3/4) | — |
-| `PENALTY-03` (Service, scheduler & tasks hook) | Penalty Step 3 | implemented (tests pending Step 4) | — |
+| `PENALTY-01` (Migration `008` + `completed_at`) | Penalty Step 1 | tested | `TestPenaltiesIntegrationEndToEndRulesViewsSecurityAndAudit` |
+| `PENALTY-02` (Models & PostgreSQL store) | Penalty Step 2 | tested | `TestPenaltiesIntegrationEndToEndRulesViewsSecurityAndAudit` |
+| `PENALTY-03` (Service, scheduler & tasks hook) | Penalty Step 3 | tested | `TestComputeDaysLateAndGracePeriodTableDriven`, `TestComputePenaltyAmountTableDriven`, `TestMaskPenaltyForUserVisibilityTableDriven`, `TestPenaltyServiceValidationAndAudit` |
+| `PENALTY-04` (Routes, Swagger & full test suite) | Penalty Step 4 | tested | `TestSystemAndSwaggerRoutes`, `TestPenaltyServiceValidationAndAudit`, `TestPenaltiesIntegrationEndToEndRulesViewsSecurityAndAudit` |
 | `FR-LOG-01..06`, `BR-05` | M5 | not started | — |
 | `FR-AUD-01..03`, `FR-COL-01, 02`, `FR-DSH-01, 04` | M6 | not started | — |

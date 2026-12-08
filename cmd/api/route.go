@@ -13,6 +13,7 @@ import (
 	"wmp/internal/config"
 	"wmp/internal/helpers"
 	"wmp/internal/org"
+	"wmp/internal/penalties"
 	"wmp/internal/projects"
 	"wmp/internal/rbac"
 	"wmp/internal/tasks"
@@ -20,15 +21,16 @@ import (
 
 // RouterDeps bundles dependencies needed by HTTP routes and middleware.
 type RouterDeps struct {
-	Config          *config.Config
-	Logger          *slog.Logger
-	Pool            *pgxpool.Pool
-	AuthHandler     *auth.Handler
-	RBACService     *rbac.Service
-	RBACHandler     *rbac.Handler
-	OrgHandler      *org.Handler
-	ProjectsHandler *projects.Handler
-	TasksHandler    *tasks.Handler
+	Config           *config.Config
+	Logger           *slog.Logger
+	Pool             *pgxpool.Pool
+	AuthHandler      *auth.Handler
+	RBACService      *rbac.Service
+	RBACHandler      *rbac.Handler
+	OrgHandler       *org.Handler
+	ProjectsHandler  *projects.Handler
+	TasksHandler     *tasks.Handler
+	PenaltiesHandler *penalties.Handler
 }
 
 // newRouter wires all routes, Swagger UI, and the middleware chain in one organized location.
@@ -42,6 +44,7 @@ func newRouter(deps RouterDeps) http.Handler {
 	registerOrgRoutes(mux, deps.AuthHandler, deps.RBACService, deps.OrgHandler)
 	registerProjectRoutes(mux, deps.AuthHandler, deps.RBACService, deps.ProjectsHandler)
 	registerTaskRoutes(mux, deps.AuthHandler, deps.RBACService, deps.TasksHandler)
+	registerPenaltyRoutes(mux, deps.AuthHandler, deps.RBACService, deps.PenaltiesHandler)
 
 	var handler http.Handler = mux
 	handler = helpers.CORS(deps.Config.CORSOrigins)(handler)
@@ -220,6 +223,26 @@ func registerTaskRoutes(mux *http.ServeMux, authH *auth.Handler, rbacSvc *rbac.S
 
 	mux.Handle("GET /api/v1/tasks/{id}/history", guard("read", "tasks", rbac.ScopeProject, taskH.ListHistory))
 	mux.Handle("GET /api/v1/me/tasks", guard("read", "tasks", rbac.ScopeProject, taskH.ListMyTasks))
+}
+
+func registerPenaltyRoutes(mux *http.ServeMux, authH *auth.Handler, rbacSvc *rbac.Service, penH *penalties.Handler) {
+	if authH == nil || rbacSvc == nil || penH == nil {
+		return
+	}
+	guard := func(action, resource, scope string, fn http.HandlerFunc) http.Handler {
+		return authH.RequireAuth(rbac.RequirePermission(rbacSvc, action, resource, scope)(fn))
+	}
+
+	mux.Handle("GET /api/v1/penalty-policies", guard("read", "penalty_policies", rbac.ScopeOrganization, penH.ListPolicies))
+	mux.Handle("POST /api/v1/penalty-policies", guard("create", "penalty_policies", rbac.ScopeOrganization, penH.CreatePolicy))
+	mux.Handle("PATCH /api/v1/penalty-policies/{id}", guard("update", "penalty_policies", rbac.ScopeOrganization, penH.UpdatePolicy))
+
+	mux.Handle("GET /api/v1/penalties", guard("update", "evaluations", rbac.ScopeDepartment, penH.ListPenalties))
+	mux.Handle("POST /api/v1/penalties/{id}/apply", guard("update", "evaluations", rbac.ScopeDepartment, penH.ApplyPenalty))
+	mux.Handle("POST /api/v1/penalties/{id}/waive", guard("update", "evaluations", rbac.ScopeDepartment, penH.WaivePenalty))
+
+	// /me/penalties enforces FR-EVL-11 visibility policy (HIDDEN by default) inside the service.
+	mux.Handle("GET /api/v1/me/penalties", authH.RequireAuth(http.HandlerFunc(penH.ListMyPenalties)))
 }
 
 func healthHandler() http.HandlerFunc {

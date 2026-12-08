@@ -402,6 +402,201 @@ definitions:
       total:
         type: integer
     type: object
+  penalties.CreatePolicyInput:
+    properties:
+      active:
+        type: boolean
+      amount:
+        type: number
+      appliesToId:
+        type: string
+      appliesToType:
+        type: string
+      graceHours:
+        type: integer
+      maxPenalty:
+        type: number
+      mode:
+        type: string
+      name:
+        type: string
+    type: object
+  penalties.MyPenaltiesPage:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/penalties.MyPenalty'
+        type: array
+      page:
+        type: integer
+      pageSize:
+        type: integer
+      total:
+        type: integer
+      visibility:
+        type: string
+    type: object
+  penalties.MyPenalty:
+    properties:
+      amount:
+        type: number
+      createdAt:
+        type: string
+      daysLate:
+        type: integer
+      exemptionReason:
+        type: string
+      id:
+        type: string
+      isProvisional:
+        type: boolean
+      kind:
+        type: string
+      status:
+        type: string
+      taskId:
+        type: string
+      taskKey:
+        type: string
+      taskTitle:
+        type: string
+      updatedAt:
+        type: string
+      waiveReason:
+        type: string
+    type: object
+  penalties.PenaltyPoliciesPage:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/penalties.PenaltyPolicy'
+        type: array
+      page:
+        type: integer
+      pageSize:
+        type: integer
+      total:
+        type: integer
+    type: object
+  penalties.PenaltyPolicy:
+    properties:
+      active:
+        type: boolean
+      amount:
+        type: number
+      appliesToId:
+        type: string
+      appliesToType:
+        type: string
+      createdAt:
+        type: string
+      graceHours:
+        type: integer
+      id:
+        type: string
+      isDefault:
+        type: boolean
+      maxPenalty:
+        type: number
+      mode:
+        type: string
+      name:
+        type: string
+      orgId:
+        type: string
+      updatedAt:
+        type: string
+      version:
+        type: integer
+    type: object
+  penalties.ScoreAdjustment:
+    properties:
+      amount:
+        type: number
+      appliedAt:
+        type: string
+      appliedBy:
+        type: string
+      createdAt:
+        type: string
+      daysLate:
+        type: integer
+      exemptionReason:
+        type: string
+      id:
+        type: string
+      isProvisional:
+        type: boolean
+      kind:
+        type: string
+      modelId:
+        type: string
+      orgId:
+        type: string
+      policyId:
+        type: string
+      projectId:
+        type: string
+      status:
+        type: string
+      taskId:
+        type: string
+      taskKey:
+        type: string
+      taskTitle:
+        type: string
+      updatedAt:
+        type: string
+      userId:
+        type: string
+      userName:
+        type: string
+      waiveReason:
+        type: string
+      waivedAt:
+        type: string
+      waivedBy:
+        type: string
+    type: object
+  penalties.ScoreAdjustmentsPage:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/penalties.ScoreAdjustment'
+        type: array
+      page:
+        type: integer
+      pageSize:
+        type: integer
+      total:
+        type: integer
+    type: object
+  penalties.UpdatePolicyInput:
+    properties:
+      active:
+        type: boolean
+      amount:
+        type: number
+      appliesToId:
+        type: string
+      appliesToType:
+        type: string
+      graceHours:
+        type: integer
+      maxPenalty:
+        type: number
+      mode:
+        type: string
+      name:
+        type: string
+      version:
+        type: integer
+    type: object
+  penalties.WaivePenaltyInput:
+    properties:
+      reason:
+        type: string
+    type: object
   projects.AddProjectMemberInput:
     properties:
       roleId:
@@ -940,6 +1135,8 @@ definitions:
     type: object
   tasks.TaskAssignee:
     properties:
+      completedAt:
+        type: string
       createdAt:
         type: string
       email:
@@ -1675,6 +1872,30 @@ paths:
       summary: Get current authenticated user
       tags:
       - Auth
+  /me/penalties:
+    get:
+      parameters:
+      - description: Page number
+        in: query
+        name: page
+        type: integer
+      - description: Items per page
+        in: query
+        name: pageSize
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/penalties.MyPenaltiesPage'
+      security:
+      - BearerAuth: []
+      summary: List caller's own penalties subject to evaluation visibility policy
+        (FR-EVL-11)
+      tags:
+      - Penalties
   /me/permissions:
     get:
       description: Returns the signed-in user's scoped role grants and deduplicated
@@ -1730,6 +1951,178 @@ paths:
       summary: List tasks assigned to the current user
       tags:
       - Tasks
+  /penalties:
+    get:
+      parameters:
+      - description: Filter by project UUID
+        in: query
+        name: projectId
+        type: string
+      - description: Filter by assignee user UUID
+        in: query
+        name: userId
+        type: string
+      - description: Filter by status (PROPOSED, APPLIED, WAIVED)
+        in: query
+        name: status
+        type: string
+      - description: Page number
+        in: query
+        name: page
+        type: integer
+      - description: Items per page
+        in: query
+        name: pageSize
+        type: integer
+      - description: Sort column (createdAt, updatedAt, daysLate, amount, status)
+        in: query
+        name: sort
+        type: string
+      - description: Sort direction (asc, desc)
+        in: query
+        name: dir
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/penalties.ScoreAdjustmentsPage'
+      security:
+      - BearerAuth: []
+      summary: List scoped late-submission penalties (evaluator only)
+      tags:
+      - Penalties
+  /penalties/{id}/apply:
+    post:
+      parameters:
+      - description: Score Adjustment UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/penalties.ScoreAdjustment'
+      security:
+      - BearerAuth: []
+      summary: Apply a proposed late-submission penalty (evaluator only)
+      tags:
+      - Penalties
+  /penalties/{id}/waive:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Score Adjustment UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Written waive reason
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/penalties.WaivePenaltyInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/penalties.ScoreAdjustment'
+      security:
+      - BearerAuth: []
+      summary: Waive a late-submission penalty with a written reason (evaluator only)
+      tags:
+      - Penalties
+  /penalty-policies:
+    get:
+      parameters:
+      - description: Page number
+        in: query
+        name: page
+        type: integer
+      - description: Items per page
+        in: query
+        name: pageSize
+        type: integer
+      - description: Sort column (name, createdAt, updatedAt, active)
+        in: query
+        name: sort
+        type: string
+      - description: Sort direction (asc, desc)
+        in: query
+        name: dir
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/penalties.PenaltyPoliciesPage'
+      security:
+      - BearerAuth: []
+      summary: List late-submission penalty policies (admin only)
+      tags:
+      - Penalties
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Penalty policy payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/penalties.CreatePolicyInput'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/penalties.PenaltyPolicy'
+      security:
+      - BearerAuth: []
+      summary: Create late-submission penalty policy (admin only)
+      tags:
+      - Penalties
+  /penalty-policies/{id}:
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: Policy UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Policy update payload (version required)
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/penalties.UpdatePolicyInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/penalties.PenaltyPolicy'
+      security:
+      - BearerAuth: []
+      summary: Update late-submission penalty policy (admin only)
+      tags:
+      - Penalties
   /programs:
     get:
       parameters:
