@@ -48,6 +48,7 @@ type TaskAssignee struct {
 	Status      string     `json:"status"`
 	Progress    int        `json:"progress"`
 	Source      string     `json:"source"`
+	CompletedAt *time.Time `json:"completedAt,omitempty"`
 	WithdrawnAt *time.Time `json:"withdrawnAt,omitempty"`
 	CreatedAt   time.Time  `json:"createdAt"`
 	UpdatedAt   time.Time  `json:"updatedAt"`

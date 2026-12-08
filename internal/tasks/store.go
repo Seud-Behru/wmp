@@ -632,8 +632,8 @@ func (s *PostgresStore) UpdateTask(ctx context.Context, orgID, actorID, taskID s
 	}
 
 	if err := appendTaskHistoryTx(ctx, tx, orgID, taskID, actorID, "updated", map[string]any{
-		"before": map[string]any{"title": curTitle, "status": curStatus, "priority": curPriority},
-		"after":  map[string]any{"title": title, "status": status, "priority": priority},
+		"before": map[string]any{"title": curTitle, "status": curStatus, "priority": curPriority, "dueDate": curDue},
+		"after":  map[string]any{"title": title, "status": status, "priority": priority, "dueDate": ed},
 	}, now); err != nil {
 		return nil, err
 	}
@@ -786,7 +786,10 @@ func (s *PostgresStore) UpdateAssigneeStatus(ctx context.Context, orgID, actorID
 
 	if _, err := tx.Exec(ctx, `
 		UPDATE task_assignees
-		SET status = $3, progress = $4, updated_at = $5
+		SET status = $3,
+		    progress = $4,
+		    completed_at = CASE WHEN $3 = 'DONE' THEN COALESCE(completed_at, $5) ELSE NULL END,
+		    updated_at = $5
 		WHERE task_id = $1::uuid AND user_id = $2::uuid
 	`, taskID, targetUserID, status, progress, now); err != nil {
 		return nil, err
@@ -1079,7 +1082,7 @@ func (s *PostgresStore) ListHistory(ctx context.Context, orgID, taskID string, l
 func (s *PostgresStore) listTaskAssignees(ctx context.Context, taskID string) ([]TaskAssignee, error) {
 	rows, err := s.pool.Query(ctx, `
 		SELECT ta.task_id::text, ta.org_id::text, ta.user_id::text, u.email, u.full_name,
-		       ta.status, ta.progress, ta.source, ta.withdrawn_at, ta.created_at, ta.updated_at
+		       ta.status, ta.progress, ta.source, ta.completed_at, ta.withdrawn_at, ta.created_at, ta.updated_at
 		FROM task_assignees ta
 		JOIN users u ON u.id = ta.user_id
 		WHERE ta.task_id = $1::uuid
@@ -1092,7 +1095,7 @@ func (s *PostgresStore) listTaskAssignees(ctx context.Context, taskID string) ([
 	var out []TaskAssignee
 	for rows.Next() {
 		var a TaskAssignee
-		if err := rows.Scan(&a.TaskID, &a.OrgID, &a.UserID, &a.Email, &a.FullName, &a.Status, &a.Progress, &a.Source, &a.WithdrawnAt, &a.CreatedAt, &a.UpdatedAt); err != nil {
+		if err := rows.Scan(&a.TaskID, &a.OrgID, &a.UserID, &a.Email, &a.FullName, &a.Status, &a.Progress, &a.Source, &a.CompletedAt, &a.WithdrawnAt, &a.CreatedAt, &a.UpdatedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, a)

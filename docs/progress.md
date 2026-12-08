@@ -21,5 +21,6 @@
 | `FR-TSK-01..06, 08, 10, 13, 14, 17, 18` | M4 | tested | `TestTaskServiceValidationAndOptimisticConcurrency`, `TestTasksIntegrationConcurrencyCompletionRulesLateJoinersAndHierarchy` |
 | `BR-02..04, BR-11` | M4 | tested | `TestComputeOverallTaskStatusTableDriven`, `TestComputeAssigneeProgressMeanTableDriven`, `TestComputeSubtaskWeightedProgressTableDriven`, `TestIsTaskOverdueAddisAbabaTimezone`, `TestTasksIntegrationConcurrencyCompletionRulesLateJoinersAndHierarchy` |
 | `AT-01..03` | M4 | tested | `TestTasksIntegrationConcurrencyCompletionRulesLateJoinersAndHierarchy` |
+| `PENALTY-01` (Migration `008` + `completed_at`) | Penalty Step 1 | implemented (DB tests pending Step 4) | — |
 | `FR-LOG-01..06`, `BR-05` | M5 | not started | — |
 | `FR-AUD-01..03`, `FR-COL-01, 02`, `FR-DSH-01, 04` | M6 | not started | — |
