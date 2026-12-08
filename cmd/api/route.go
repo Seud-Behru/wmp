@@ -17,6 +17,7 @@ import (
 	"wmp/internal/projects"
 	"wmp/internal/rbac"
 	"wmp/internal/tasks"
+	"wmp/internal/worklogs"
 )
 
 // RouterDeps bundles dependencies needed by HTTP routes and middleware.
@@ -31,6 +32,7 @@ type RouterDeps struct {
 	ProjectsHandler  *projects.Handler
 	TasksHandler     *tasks.Handler
 	PenaltiesHandler *penalties.Handler
+	WorkLogsHandler  *worklogs.Handler
 }
 
 // newRouter wires all routes, Swagger UI, and the middleware chain in one organized location.
@@ -45,6 +47,7 @@ func newRouter(deps RouterDeps) http.Handler {
 	registerProjectRoutes(mux, deps.AuthHandler, deps.RBACService, deps.ProjectsHandler)
 	registerTaskRoutes(mux, deps.AuthHandler, deps.RBACService, deps.TasksHandler)
 	registerPenaltyRoutes(mux, deps.AuthHandler, deps.RBACService, deps.PenaltiesHandler)
+	registerWorkLogRoutes(mux, deps.AuthHandler, deps.RBACService, deps.WorkLogsHandler)
 
 	var handler http.Handler = mux
 	handler = helpers.CORS(deps.Config.CORSOrigins)(handler)
@@ -243,6 +246,29 @@ func registerPenaltyRoutes(mux *http.ServeMux, authH *auth.Handler, rbacSvc *rba
 
 	// /me/penalties enforces FR-EVL-11 visibility policy (HIDDEN by default) inside the service.
 	mux.Handle("GET /api/v1/me/penalties", authH.RequireAuth(http.HandlerFunc(penH.ListMyPenalties)))
+}
+
+func registerWorkLogRoutes(mux *http.ServeMux, authH *auth.Handler, rbacSvc *rbac.Service, wlH *worklogs.Handler) {
+	if authH == nil || rbacSvc == nil || wlH == nil {
+		return
+	}
+	guard := func(action, resource, scope string, fn http.HandlerFunc) http.Handler {
+		return authH.RequireAuth(rbac.RequirePermission(rbacSvc, action, resource, scope)(fn))
+	}
+
+	mux.Handle("GET /api/v1/work-logs", guard("read", "work_logs", rbac.ScopeOwn, wlH.ListWorkLogs))
+	mux.Handle("POST /api/v1/work-logs", guard("create", "work_logs", rbac.ScopeOwn, wlH.CreateWorkLog))
+	mux.Handle("PATCH /api/v1/work-logs/{id}", guard("update", "work_logs", rbac.ScopeOwn, wlH.UpdateWorkLog))
+	mux.Handle("GET /api/v1/me/work-logs", guard("read", "work_logs", rbac.ScopeOwn, wlH.ListMyWorkLogs))
+	mux.Handle("GET /api/v1/me/missing-logs", guard("read", "work_logs", rbac.ScopeOwn, wlH.ListMyMissingLogs))
+
+	mux.Handle("GET /api/v1/time-entries", guard("read", "work_logs", rbac.ScopeOwn, wlH.ListTimeEntries))
+	mux.Handle("POST /api/v1/time-entries", guard("create", "work_logs", rbac.ScopeOwn, wlH.CreateTimeEntry))
+	mux.Handle("PATCH /api/v1/time-entries/{id}", guard("update", "work_logs", rbac.ScopeOwn, wlH.UpdateTimeEntry))
+
+	mux.Handle("GET /api/v1/work-periods", guard("read", "work_logs", rbac.ScopeOwn, wlH.ListWorkPeriods))
+	mux.Handle("POST /api/v1/work-periods", guard("update", "work_logs", rbac.ScopeDepartment, wlH.CreateWorkPeriod))
+	mux.Handle("PATCH /api/v1/work-periods/{id}", guard("update", "work_logs", rbac.ScopeDepartment, wlH.UpdateWorkPeriod))
 }
 
 func healthHandler() http.HandlerFunc {

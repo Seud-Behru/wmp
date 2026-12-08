@@ -21,6 +21,7 @@ import (
 	"wmp/internal/projects"
 	"wmp/internal/rbac"
 	"wmp/internal/tasks"
+	"wmp/internal/worklogs"
 )
 
 // @title                       Work Management Platform (WMP) API
@@ -103,6 +104,10 @@ func main() {
 	penalties.StartNightlyScheduler(ctx, penSvc, logger)
 	penHandler := penalties.NewHandler(penSvc, logger)
 
+	wlStore := worklogs.NewPostgresStore(pool)
+	wlSvc := worklogs.NewService(wlStore, rbacSvc, aud)
+	wlHandler := worklogs.NewHandler(wlSvc, logger)
+
 	handler := newRouter(RouterDeps{
 		Config:           cfg,
 		Logger:           logger,
@@ -114,6 +119,7 @@ func main() {
 		ProjectsHandler:  projHandler,
 		TasksHandler:     taskHandler,
 		PenaltiesHandler: penHandler,
+		WorkLogsHandler:  wlHandler,
 	})
 
 	srv := &http.Server{

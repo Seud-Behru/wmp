@@ -1240,6 +1240,246 @@ definitions:
       version:
         type: integer
     type: object
+  worklogs.CreateTimeEntryInput:
+    properties:
+      billable:
+        type: boolean
+      note:
+        type: string
+      taskId:
+        type: string
+    type: object
+  worklogs.CreateWorkLogInput:
+    properties:
+      activity:
+        type: string
+      blockers:
+        type: string
+      hours:
+        type: number
+      links:
+        items:
+          type: string
+        type: array
+      logDate:
+        type: string
+      status:
+        type: string
+      taskId:
+        type: string
+    type: object
+  worklogs.CreateWorkPeriodInput:
+    properties:
+      endDate:
+        type: string
+      name:
+        type: string
+      startDate:
+        type: string
+    type: object
+  worklogs.MissingLogDay:
+    properties:
+      assignedTasks:
+        items:
+          $ref: '#/definitions/worklogs.MissingTaskRef'
+        type: array
+      date:
+        type: string
+    type: object
+  worklogs.MissingLogsResponse:
+    properties:
+      days:
+        items:
+          $ref: '#/definitions/worklogs.MissingLogDay'
+        type: array
+      from:
+        type: string
+      to:
+        type: string
+      total:
+        type: integer
+    type: object
+  worklogs.MissingTaskRef:
+    properties:
+      dueDate:
+        type: string
+      taskId:
+        type: string
+      taskKey:
+        type: string
+      taskTitle:
+        type: string
+    type: object
+  worklogs.TimeEntriesPage:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/worklogs.TimeEntry'
+        type: array
+      page:
+        type: integer
+      pageSize:
+        type: integer
+      total:
+        type: integer
+    type: object
+  worklogs.TimeEntry:
+    properties:
+      billable:
+        type: boolean
+      createdAt:
+        type: string
+      durationMinutes:
+        type: integer
+      endedAt:
+        type: string
+      id:
+        type: string
+      note:
+        type: string
+      orgId:
+        type: string
+      startedAt:
+        type: string
+      taskId:
+        type: string
+      taskKey:
+        type: string
+      updatedAt:
+        type: string
+      userId:
+        type: string
+      version:
+        type: integer
+    type: object
+  worklogs.UpdateTimeEntryInput:
+    properties:
+      billable:
+        type: boolean
+      note:
+        type: string
+      stop:
+        type: boolean
+      version:
+        type: integer
+    type: object
+  worklogs.UpdateWorkLogInput:
+    properties:
+      activity:
+        type: string
+      blockers:
+        type: string
+      hours:
+        type: number
+      links:
+        items:
+          type: string
+        type: array
+      status:
+        type: string
+      version:
+        type: integer
+    type: object
+  worklogs.UpdateWorkPeriodInput:
+    properties:
+      reopenReason:
+        type: string
+      status:
+        type: string
+      version:
+        type: integer
+    type: object
+  worklogs.WorkLog:
+    properties:
+      activity:
+        type: string
+      blockers:
+        type: string
+      createdAt:
+        type: string
+      hours:
+        type: number
+      id:
+        type: string
+      links:
+        items:
+          type: string
+        type: array
+      logDate:
+        description: YYYY-MM-DD
+        type: string
+      orgId:
+        type: string
+      status:
+        type: string
+      taskId:
+        type: string
+      taskKey:
+        type: string
+      taskTitle:
+        type: string
+      updatedAt:
+        type: string
+      userId:
+        type: string
+      userName:
+        type: string
+      version:
+        type: integer
+    type: object
+  worklogs.WorkLogsPage:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/worklogs.WorkLog'
+        type: array
+      page:
+        type: integer
+      pageSize:
+        type: integer
+      total:
+        type: integer
+    type: object
+  worklogs.WorkPeriod:
+    properties:
+      createdAt:
+        type: string
+      endDate:
+        type: string
+      id:
+        type: string
+      lockedAt:
+        type: string
+      lockedBy:
+        type: string
+      name:
+        type: string
+      orgId:
+        type: string
+      reopenReason:
+        type: string
+      startDate:
+        type: string
+      status:
+        type: string
+      updatedAt:
+        type: string
+      version:
+        type: integer
+    type: object
+  worklogs.WorkPeriodsPage:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/worklogs.WorkPeriod'
+        type: array
+      page:
+        type: integer
+      pageSize:
+        type: integer
+      total:
+        type: integer
+    type: object
 info:
   contact: {}
   description: 'Backend REST API for WMP (SRS-WMP-001): Registration, Email OTP Verification,
@@ -1872,6 +2112,29 @@ paths:
       summary: Get current authenticated user
       tags:
       - Auth
+  /me/missing-logs:
+    get:
+      parameters:
+      - description: Start date (YYYY-MM-DD)
+        in: query
+        name: from
+        type: string
+      - description: End date (YYYY-MM-DD)
+        in: query
+        name: to
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/worklogs.MissingLogsResponse'
+      security:
+      - BearerAuth: []
+      summary: Detect missing daily work logs on working days (FR-LOG-05)
+      tags:
+      - WorkLogs
   /me/penalties:
     get:
       parameters:
@@ -1951,6 +2214,41 @@ paths:
       summary: List tasks assigned to the current user
       tags:
       - Tasks
+  /me/work-logs:
+    get:
+      parameters:
+      - description: Filter by task UUID
+        in: query
+        name: taskId
+        type: string
+      - description: Start date (YYYY-MM-DD)
+        in: query
+        name: from
+        type: string
+      - description: End date (YYYY-MM-DD)
+        in: query
+        name: to
+        type: string
+      - description: Page number
+        in: query
+        name: page
+        type: integer
+      - description: Items per page
+        in: query
+        name: pageSize
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/worklogs.WorkLogsPage'
+      security:
+      - BearerAuth: []
+      summary: List caller's own work logs
+      tags:
+      - WorkLogs
   /penalties:
     get:
       parameters:
@@ -3366,6 +3664,87 @@ paths:
       summary: Remove member from team
       tags:
       - Organization
+  /time-entries:
+    get:
+      parameters:
+      - description: Filter by task UUID
+        in: query
+        name: taskId
+        type: string
+      - description: Filter by user UUID
+        in: query
+        name: userId
+        type: string
+      - description: Page number
+        in: query
+        name: page
+        type: integer
+      - description: Items per page
+        in: query
+        name: pageSize
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/worklogs.TimeEntriesPage'
+      security:
+      - BearerAuth: []
+      summary: List scoped time entries
+      tags:
+      - WorkLogs
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Time entry start payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/worklogs.CreateTimeEntryInput'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/worklogs.TimeEntry'
+      security:
+      - BearerAuth: []
+      summary: Start a timer time entry for an assigned task
+      tags:
+      - WorkLogs
+  /time-entries/{id}:
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: Time Entry UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Time entry update payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/worklogs.UpdateTimeEntryInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/worklogs.TimeEntry'
+      security:
+      - BearerAuth: []
+      summary: Stop or update a time entry
+      tags:
+      - WorkLogs
   /users:
     get:
       description: Lists organization users respecting RBAC visibility rules (guests
@@ -3578,6 +3957,176 @@ paths:
       summary: Remove a user role assignment
       tags:
       - RBAC
+  /work-logs:
+    get:
+      parameters:
+      - description: Filter by task UUID
+        in: query
+        name: taskId
+        type: string
+      - description: Filter by user UUID
+        in: query
+        name: userId
+        type: string
+      - description: Start date (YYYY-MM-DD)
+        in: query
+        name: from
+        type: string
+      - description: End date (YYYY-MM-DD)
+        in: query
+        name: to
+        type: string
+      - description: Page number
+        in: query
+        name: page
+        type: integer
+      - description: Items per page
+        in: query
+        name: pageSize
+        type: integer
+      - description: Sort column (logDate, hours, status, createdAt)
+        in: query
+        name: sort
+        type: string
+      - description: Sort direction (asc, desc)
+        in: query
+        name: dir
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/worklogs.WorkLogsPage'
+      security:
+      - BearerAuth: []
+      summary: List scoped work logs
+      tags:
+      - WorkLogs
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Work log payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/worklogs.CreateWorkLogInput'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/worklogs.WorkLog'
+      security:
+      - BearerAuth: []
+      summary: Create daily work log (assign-only BR-05, 0.25h steps, <=24h/day)
+      tags:
+      - WorkLogs
+  /work-logs/{id}:
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: Work Log UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Work log update payload (version required)
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/worklogs.UpdateWorkLogInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/worklogs.WorkLog'
+      security:
+      - BearerAuth: []
+      summary: Update existing work log within edit window and open work period
+      tags:
+      - WorkLogs
+  /work-periods:
+    get:
+      parameters:
+      - description: Page number
+        in: query
+        name: page
+        type: integer
+      - description: Items per page
+        in: query
+        name: pageSize
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/worklogs.WorkPeriodsPage'
+      security:
+      - BearerAuth: []
+      summary: List work periods (OPEN, IN_REVIEW, FINALIZED)
+      tags:
+      - WorkLogs
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Work period payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/worklogs.CreateWorkPeriodInput'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/worklogs.WorkPeriod'
+      security:
+      - BearerAuth: []
+      summary: Create lockable work period
+      tags:
+      - WorkLogs
+  /work-periods/{id}:
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: Work Period UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Work period state transition
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/worklogs.UpdateWorkPeriodInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/worklogs.WorkPeriod'
+      security:
+      - BearerAuth: []
+      summary: Finalize or reopen a work period (reopen requires written reason)
+      tags:
+      - WorkLogs
 securityDefinitions:
   BearerAuth:
     description: Provide "Bearer <access_token>" (or use httpOnly cookies set on sign-in).

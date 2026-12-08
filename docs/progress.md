@@ -25,5 +25,6 @@
 | `PENALTY-02` (Models & PostgreSQL store) | Penalty Step 2 | tested | `TestPenaltiesIntegrationEndToEndRulesViewsSecurityAndAudit` |
 | `PENALTY-03` (Service, scheduler & tasks hook) | Penalty Step 3 | tested | `TestComputeDaysLateAndGracePeriodTableDriven`, `TestComputePenaltyAmountTableDriven`, `TestMaskPenaltyForUserVisibilityTableDriven`, `TestPenaltyServiceValidationAndAudit` |
 | `PENALTY-04` (Routes, Swagger & full test suite) | Penalty Step 4 | tested | `TestSystemAndSwaggerRoutes`, `TestPenaltyServiceValidationAndAudit`, `TestPenaltiesIntegrationEndToEndRulesViewsSecurityAndAudit` |
-| `FR-LOG-01..06`, `BR-05` | M5 | not started | — |
+| `FR-LOG-01..06`, `BR-05` | M5 | tested | `TestQuarterHourAndLogDateValidationTableDriven`, `TestComputeMissingWorkDaysTableDriven`, `TestWorkLogsServiceValidationAndAudit`, `TestWorkLogsIntegrationConstraintsCapsPeriodsAndCrossOrg` |
+| `AT-04`, `AT-09..11` | M5 | tested | `TestWorkLogsIntegrationConstraintsCapsPeriodsAndCrossOrg` |
 | `FR-AUD-01..03`, `FR-COL-01, 02`, `FR-DSH-01, 04` | M6 | not started | — |
