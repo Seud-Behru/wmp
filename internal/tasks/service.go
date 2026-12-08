@@ -11,13 +11,19 @@ import (
 	"wmp/internal/rbac"
 )
 
+// PenaltySyncHook lets the penalties module recalculate PROPOSED adjustments on task/assignee updates.
+type PenaltySyncHook interface {
+	SyncTaskPenalties(ctx context.Context, orgID, taskID, actorID string) error
+}
+
 // Service enforces task creation, assignment resolution, roll-up progress, overdue calculation, and concurrency rules.
 type Service struct {
-	store Store
-	rbac  *rbac.Service
-	audit audit.Recorder
-	nowFn func() time.Time
-	loc   *time.Location
+	store       Store
+	rbac        *rbac.Service
+	audit       audit.Recorder
+	penaltyHook PenaltySyncHook
+	nowFn       func() time.Time
+	loc         *time.Location
 }
 
 func NewService(store Store, rbacSvc *rbac.Service, aud audit.Recorder) *Service {
@@ -37,6 +43,11 @@ func NewService(store Store, rbacSvc *rbac.Service, aud audit.Recorder) *Service
 // SetClock overrides the service clock for deterministic overdue/concurrency unit tests.
 func (s *Service) SetClock(fn func() time.Time) {
 	s.nowFn = fn
+}
+
+// SetPenaltySyncHook wires late-submission penalty recalculation without circular imports.
+func (s *Service) SetPenaltySyncHook(hook PenaltySyncHook) {
+	s.penaltyHook = hook
 }
 
 func (s *Service) ListTasks(ctx context.Context, orgID, viewerID, projectID, status, priority string, lp helpers.ListParams) (helpers.PagedResult[Task], error) {
@@ -224,6 +235,9 @@ func (s *Service) UpdateTask(ctx context.Context, orgID, actorID, taskID string,
 	}
 	after.IsOverdue = IsTaskOverdue(after.Status, after.DueDate, s.nowFn(), s.loc)
 	s.recordAudit(ctx, orgID, actorID, meta, "tasks.task_updated", "task", taskID, before, after)
+	if s.penaltyHook != nil {
+		_ = s.penaltyHook.SyncTaskPenalties(ctx, orgID, taskID, actorID)
+	}
 	return after, nil
 }
 
@@ -324,6 +338,9 @@ func (s *Service) UpdateAssigneeProgress(ctx context.Context, orgID, actorID, ta
 		"userId": targetUserID,
 		"status": updated.Status,
 	})
+	if s.penaltyHook != nil {
+		_ = s.penaltyHook.SyncTaskPenalties(ctx, orgID, taskID, actorID)
+	}
 	return updated, nil
 }
 
