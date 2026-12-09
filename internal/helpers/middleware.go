@@ -85,12 +85,17 @@ func Recover(logger *slog.Logger) func(http.Handler) http.Handler {
 	}
 }
 
-// BodyLimit caps incoming request body sizes to defend against memory exhaustion (NFR-SEC-04).
+// BodyLimit caps incoming request body sizes to defend against memory exhaustion (NFR-SEC-04),
+// allowing up to 11 MiB exclusively for multipart workbook uploads at POST /api/v1/imports.
 func BodyLimit(maxBytes int64) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.Body != nil {
-				r.Body = http.MaxBytesReader(w, r.Body, maxBytes)
+				limit := maxBytes
+				if r.Method == http.MethodPost && r.URL.Path == "/api/v1/imports" && limit < (11<<20) {
+					limit = 11 << 20
+				}
+				r.Body = http.MaxBytesReader(w, r.Body, limit)
 			}
 			next.ServeHTTP(w, r)
 		})
