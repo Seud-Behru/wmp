@@ -28,6 +28,9 @@ type Config struct {
 	SMTPUseTLS      bool
 	DefaultOrgName  string
 	DefaultTimezone string
+	WorkerMode      string
+	SwaggerEnabled  bool
+	LogLevel        string
 }
 
 // Load reads an optional .env file (without overriding existing env vars) and fails fast if required secrets are missing.
@@ -72,6 +75,9 @@ func LoadFromEnv() (*Config, error) {
 		SMTPUseTLS:      getEnvBool("SMTP_TLS", false),
 		DefaultOrgName:  getEnv("DEFAULT_ORG_NAME", "Simbatech Trading PLC"),
 		DefaultTimezone: getEnv("DEFAULT_TIMEZONE", "Africa/Addis_Ababa"),
+		WorkerMode:      strings.ToLower(strings.TrimSpace(getEnv("WORKER_MODE", "embedded"))),
+		SwaggerEnabled:  getEnvBool("SWAGGER_ENABLED", !isProd),
+		LogLevel:        strings.ToLower(strings.TrimSpace(getEnv("LOG_LEVEL", "info"))),
 	}, nil
 }
 

@@ -11,14 +11,24 @@ import (
 	"wmp/internal/rbac"
 )
 
+// BlockedNotifyHook alerts team leads when a work log reports BLOCKED.
+type BlockedNotifyHook interface {
+	NotifyBlockedWorkLog(ctx context.Context, orgID, taskID, actorID string) error
+}
+
 // Service enforces FR-LOG-01..06, BR-05, daily 24h caps, 0.25h steps, edit/backfill windows,
 // work-period locks, and missing-log detection.
 type Service struct {
-	store Store
-	rbac  *rbac.Service
-	audit audit.Recorder
-	nowFn func() time.Time
-	loc   *time.Location
+	store      Store
+	rbac       *rbac.Service
+	audit      audit.Recorder
+	notifyHook BlockedNotifyHook
+	nowFn      func() time.Time
+	loc        *time.Location
+}
+
+func (s *Service) SetNotifyHook(hook BlockedNotifyHook) {
+	s.notifyHook = hook
 }
 
 func NewService(store Store, rbacSvc *rbac.Service, aud audit.Recorder) *Service {
@@ -116,6 +126,9 @@ func (s *Service) CreateWorkLog(ctx context.Context, orgID, actorID string, in C
 	}
 	if wl.Status == "BLOCKED" {
 		_ = s.store.AlertTeamLeadOnBlocked(ctx, orgID, wl.TaskID, actorID)
+		if s.notifyHook != nil {
+			_ = s.notifyHook.NotifyBlockedWorkLog(ctx, orgID, wl.TaskID, actorID)
+		}
 	}
 	s.recordAudit(ctx, orgID, actorID, meta, "worklogs.created", "work_log", wl.ID, nil, wl)
 	return wl, nil
@@ -172,6 +185,9 @@ func (s *Service) UpdateWorkLog(ctx context.Context, orgID, actorID, id string, 
 	}
 	if after.Status == "BLOCKED" && before.Status != "BLOCKED" {
 		_ = s.store.AlertTeamLeadOnBlocked(ctx, orgID, after.TaskID, actorID)
+		if s.notifyHook != nil {
+			_ = s.notifyHook.NotifyBlockedWorkLog(ctx, orgID, after.TaskID, actorID)
+		}
 	}
 	s.recordAudit(ctx, orgID, actorID, meta, "worklogs.updated", "work_log", id, before, after)
 	return after, nil

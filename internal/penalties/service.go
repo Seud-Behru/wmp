@@ -12,14 +12,27 @@ import (
 	"wmp/internal/rbac"
 )
 
+// NotificationHook dispatches due-soon, overdue, and proposed-penalty alerts via transactional outbox
+// without leaking confidential totals.
+type NotificationHook interface {
+	NotifyDueSoon(ctx context.Context, orgID, userID, taskID, taskKey, taskTitle, dueDate string) error
+	NotifyOverdue(ctx context.Context, orgID, userID, taskID, taskKey, taskTitle, dueDate string) error
+	NotifyPenaltyProposed(ctx context.Context, orgID, evaluatorID, projectID string, count int) error
+}
+
 // Service enforces late-submission penalty policies, exemptions, nightly evaluation,
 // evaluator apply/waive workflows, confidentiality masking, notifications, and audit logging.
 type Service struct {
-	store Store
-	rbac  *rbac.Service
-	audit audit.Recorder
-	nowFn func() time.Time
-	loc   *time.Location
+	store      Store
+	rbac       *rbac.Service
+	audit      audit.Recorder
+	notifyHook NotificationHook
+	nowFn      func() time.Time
+	loc        *time.Location
+}
+
+func (s *Service) SetNotificationHook(hook NotificationHook) {
+	s.notifyHook = hook
 }
 
 func NewService(store Store, rbacSvc *rbac.Service, aud audit.Recorder) *Service {
@@ -287,19 +300,26 @@ func (s *Service) evaluateOrg(ctx context.Context, orgID, taskFilter string, act
 
 		// Rule 10: Single pre-late reminder when task is due within 24h before cutoff (without confidential totals)
 		if policy != nil && policy.Active && c.AssigneeStatus != "DONE" && IsWithinDueSoonWindow(c.DueDate, policy.GraceHours, now, loc) {
-			sent, err := s.store.CreateDueSoonReminderIfNotSent(
-				ctx,
-				c.OrgID,
-				c.UserID,
-				c.TaskID,
-				"Task due soon reminder",
-				fmt.Sprintf("Task %s (%s) is due on %s. Please complete it before the deadline.", c.TaskKey, c.TaskTitle, c.DueDate),
-			)
-			if err != nil {
-				return res, err
-			}
-			if sent {
+			if s.notifyHook != nil {
+				if err := s.notifyHook.NotifyDueSoon(ctx, c.OrgID, c.UserID, c.TaskID, c.TaskKey, c.TaskTitle, c.DueDate); err != nil {
+					return res, err
+				}
 				res.RemindersSent++
+			} else {
+				sent, err := s.store.CreateDueSoonReminderIfNotSent(
+					ctx,
+					c.OrgID,
+					c.UserID,
+					c.TaskID,
+					"Task due soon reminder",
+					fmt.Sprintf("Task %s (%s) is due on %s. Please complete it before the deadline.", c.TaskKey, c.TaskTitle, c.DueDate),
+				)
+				if err != nil {
+					return res, err
+				}
+				if sent {
+					res.RemindersSent++
+				}
 			}
 		}
 
@@ -382,6 +402,9 @@ func (s *Service) evaluateOrg(ctx context.Context, orgID, taskFilter string, act
 			s.recordAudit(ctx, c.OrgID, actorID, meta, "penalties.penalty_proposed", "score_adjustment", after.ID, nil, after)
 			if amount > 0 {
 				proposedByProject[c.ProjectID]++
+				if isProvisional && s.notifyHook != nil {
+					_ = s.notifyHook.NotifyOverdue(ctx, c.OrgID, c.UserID, c.TaskID, c.TaskKey, c.TaskTitle, c.DueDate)
+				}
 			}
 		} else {
 			res.ProposedUpdated++
@@ -396,14 +419,20 @@ func (s *Service) evaluateOrg(ctx context.Context, orgID, taskFilter string, act
 			return res, err
 		}
 		for _, evID := range evaluators {
-			err := s.store.CreateEvaluatorNotice(
-				ctx, orgID, evID,
-				"Pending late penalties for review",
-				fmt.Sprintf("%d new late-submission penalty proposal(s) await evaluation review.", count),
-				"project", projID,
-			)
-			if err != nil {
-				return res, err
+			if s.notifyHook != nil {
+				if err := s.notifyHook.NotifyPenaltyProposed(ctx, orgID, evID, projID, count); err != nil {
+					return res, err
+				}
+			} else {
+				err := s.store.CreateEvaluatorNotice(
+					ctx, orgID, evID,
+					"Pending late penalties for review",
+					fmt.Sprintf("%d new late-submission penalty proposal(s) await evaluation review.", count),
+					"project", projID,
+				)
+				if err != nil {
+					return res, err
+				}
 			}
 			res.EvaluatorNotices++
 		}

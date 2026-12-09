@@ -13,11 +13,20 @@ import (
 
 var mentionEmailRe = regexp.MustCompile(`@([a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,})`)
 
+type MentionNotifyHook interface {
+	NotifyMentionEmail(ctx context.Context, orgID, recipientID, taskID string) error
+}
+
 type Service struct {
-	store Store
-	rbac  *rbac.Service
-	audit audit.Recorder
-	nowFn func() time.Time
+	store      Store
+	rbac       *rbac.Service
+	audit      audit.Recorder
+	notifyHook MentionNotifyHook
+	nowFn      func() time.Time
+}
+
+func (s *Service) SetNotifyHook(hook MentionNotifyHook) {
+	s.notifyHook = hook
 }
 
 func NewService(store Store, rbacSvc *rbac.Service, aud audit.Recorder) *Service {
@@ -68,6 +77,13 @@ func (s *Service) CreateComment(ctx context.Context, orgID, actorID, taskID stri
 		return nil, err
 	}
 	s.recordAudit(ctx, orgID, actorID, meta, "collaboration.comment_created", "task_comment", c.ID, nil, c)
+	if s.notifyHook != nil {
+		for _, uid := range mentions {
+			if uid != actorID {
+				_ = s.notifyHook.NotifyMentionEmail(ctx, orgID, uid, taskID)
+			}
+		}
+	}
 	return c, nil
 }
 

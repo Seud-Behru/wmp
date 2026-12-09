@@ -16,12 +16,18 @@ type PenaltySyncHook interface {
 	SyncTaskPenalties(ctx context.Context, orgID, taskID, actorID string) error
 }
 
+// NotifyHook delivers task assignment events into the transactional notifications/outbox pipeline.
+type NotifyHook interface {
+	NotifyTaskAssigned(ctx context.Context, orgID, recipientID, taskID, taskKey, taskTitle string) error
+}
+
 // Service enforces task creation, assignment resolution, roll-up progress, overdue calculation, and concurrency rules.
 type Service struct {
 	store       Store
 	rbac        *rbac.Service
 	audit       audit.Recorder
 	penaltyHook PenaltySyncHook
+	notifyHook  NotifyHook
 	nowFn       func() time.Time
 	loc         *time.Location
 }
@@ -48,6 +54,11 @@ func (s *Service) SetClock(fn func() time.Time) {
 // SetPenaltySyncHook wires late-submission penalty recalculation without circular imports.
 func (s *Service) SetPenaltySyncHook(hook PenaltySyncHook) {
 	s.penaltyHook = hook
+}
+
+// SetNotifyHook wires assignment notifications without circular imports.
+func (s *Service) SetNotifyHook(hook NotifyHook) {
+	s.notifyHook = hook
 }
 
 func (s *Service) ListTasks(ctx context.Context, orgID, viewerID, projectID, status, priority string, lp helpers.ListParams) (helpers.PagedResult[Task], error) {
@@ -169,6 +180,13 @@ func (s *Service) CreateTask(ctx context.Context, orgID, actorID string, in Crea
 	}
 	tk.IsOverdue = IsTaskOverdue(tk.Status, tk.DueDate, s.nowFn(), s.loc)
 	s.recordAudit(ctx, orgID, actorID, meta, "tasks.task_created", "task", tk.ID, nil, tk)
+	if s.notifyHook != nil {
+		for _, uid := range resolvedUsers {
+			if uid != actorID {
+				_ = s.notifyHook.NotifyTaskAssigned(ctx, orgID, uid, tk.ID, tk.Key, tk.Title)
+			}
+		}
+	}
 	return tk, nil
 }
 
@@ -291,6 +309,13 @@ func (s *Service) AssignTask(ctx context.Context, orgID, actorID, taskID string,
 		"mode":  mode,
 		"count": len(assignees),
 	})
+	if s.notifyHook != nil {
+		for _, a := range assignees {
+			if a.WithdrawnAt == nil && a.UserID != actorID {
+				_ = s.notifyHook.NotifyTaskAssigned(ctx, orgID, a.UserID, tk.ID, tk.Key, tk.Title)
+			}
+		}
+	}
 	return assignees, nil
 }
 
