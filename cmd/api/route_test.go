@@ -18,6 +18,7 @@ func testRouter() http.Handler {
 		AccessTokenTTL:  15 * time.Minute,
 		RefreshTokenTTL: 7 * 24 * time.Hour,
 		CORSOrigins:     []string{"http://localhost:3000"},
+		SwaggerEnabled:  true,
 	}
 	logger := slog.New(slog.NewJSONHandler(&strings.Builder{}, nil))
 	return newRouter(RouterDeps{
@@ -111,6 +112,12 @@ func TestSystemAndSwaggerRoutes(t *testing.T) {
 		}
 		if !strings.Contains(rec.Body.String(), "/dashboards/me") {
 			t.Fatalf("expected /dashboards/me documented in %s", path)
+		}
+		if !strings.Contains(rec.Body.String(), "/me/notifications") {
+			t.Fatalf("expected /me/notifications documented in %s", path)
+		}
+		if !strings.Contains(rec.Body.String(), "/me/notification-prefs") {
+			t.Fatalf("expected /me/notification-prefs documented in %s", path)
 		}
 	}
 }

@@ -297,6 +297,92 @@ definitions:
       title:
         type: string
     type: object
+  notifications.NotificationItem:
+    properties:
+      body:
+        type: string
+      channel:
+        type: string
+      createdAt:
+        type: string
+      entityId:
+        type: string
+      entityType:
+        type: string
+      eventType:
+        type: string
+      id:
+        type: string
+      isSecurity:
+        type: boolean
+      kind:
+        type: string
+      metadata:
+        type: object
+      orgId:
+        type: string
+      readAt:
+        type: string
+      title:
+        type: string
+      userId:
+        type: string
+    type: object
+  notifications.NotificationPref:
+    properties:
+      channel:
+        type: string
+      digestFrequency:
+        type: string
+      enabled:
+        type: boolean
+      eventType:
+        type: string
+      id:
+        type: string
+      orgId:
+        type: string
+      quietEnd:
+        description: HH:MM
+        type: string
+      quietStart:
+        description: HH:MM
+        type: string
+      updatedAt:
+        type: string
+      userId:
+        type: string
+    type: object
+  notifications.NotificationsPage:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/notifications.NotificationItem'
+        type: array
+      page:
+        type: integer
+      pageSize:
+        type: integer
+      total:
+        type: integer
+      unreadCount:
+        type: integer
+    type: object
+  notifications.UpsertPrefInput:
+    properties:
+      channel:
+        type: string
+      digestFrequency:
+        type: string
+      enabled:
+        type: boolean
+      eventType:
+        type: string
+      quietEnd:
+        type: string
+      quietStart:
+        type: string
+    type: object
   org.AddMemberInput:
     properties:
       userId:
@@ -2442,6 +2528,109 @@ paths:
       summary: Detect missing daily work logs on working days (FR-LOG-05)
       tags:
       - WorkLogs
+  /me/notification-prefs:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/notifications.NotificationPref'
+            type: array
+      security:
+      - BearerAuth: []
+      summary: List caller's notification preferences per channel and event
+      tags:
+      - Notifications
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Notification preference payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/notifications.UpsertPrefInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/notifications.NotificationPref'
+      security:
+      - BearerAuth: []
+      summary: Set notification preference for an event and channel (security notices
+        locked ON)
+      tags:
+      - Notifications
+  /me/notifications:
+    get:
+      parameters:
+      - description: Return only unread notifications
+        in: query
+        name: unreadOnly
+        type: boolean
+      - description: Page number
+        in: query
+        name: page
+        type: integer
+      - description: Items per page
+        in: query
+        name: pageSize
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/notifications.NotificationsPage'
+      security:
+      - BearerAuth: []
+      summary: List caller's in-app notifications with unread count
+      tags:
+      - Notifications
+  /me/notifications/{id}/read:
+    patch:
+      parameters:
+      - description: Notification UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/notifications.NotificationItem'
+      security:
+      - BearerAuth: []
+      summary: Mark a notification as read
+      tags:
+      - Notifications
+  /me/notifications/read-all:
+    post:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              format: int64
+              type: integer
+            type: object
+      security:
+      - BearerAuth: []
+      summary: Mark all caller notifications as read
+      tags:
+      - Notifications
   /me/penalties:
     get:
       parameters:

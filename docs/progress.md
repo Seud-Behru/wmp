@@ -29,3 +29,4 @@
 | `AT-04`, `AT-09..11` | M5 | tested | `TestWorkLogsIntegrationConstraintsCapsPeriodsAndCrossOrg` |
 | `FR-AUD-01..03`, `FR-COL-01, 02`, `FR-DSH-01, 04` | M6 | tested | `TestParseMentionEmailsTableDriven`, `TestCollaborationServiceValidationAndAudit`, `TestDashboardsKPIHelpersTableDriven`, `TestCollaborationAndAuditIntegration`, `TestDashboardsIntegrationPersonalAndProjectKPIs` |
 | `AT-23` | M6 | tested | `TestCollaborationAndAuditIntegration` |
+| `FR-NTF-01..07`, `BR-12` | M7 | tested | `TestComputeBackoffAndQuietHoursTableDriven`, `TestNotificationPrefsSecurityLockedAndWorkerRetry`, `TestNotificationsOutboxWorkerPrefsAndHooksIntegration` |

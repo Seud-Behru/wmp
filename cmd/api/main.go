@@ -18,6 +18,7 @@ import (
 	"wmp/internal/config"
 	"wmp/internal/dashboards"
 	"wmp/internal/mailer"
+	"wmp/internal/notifications"
 	"wmp/internal/org"
 	"wmp/internal/penalties"
 	"wmp/internal/projects"
@@ -132,6 +133,19 @@ func main() {
 	dashSvc := dashboards.NewService(dashStore, rbacSvc)
 	dashHandler := dashboards.NewHandler(dashSvc, logger)
 
+	notifStore := notifications.NewPostgresStore(pool)
+	notifSvc := notifications.NewService(notifStore, aud)
+	notifBridge := notifications.NewEventBridge(notifSvc)
+	taskSvc.SetNotifyHook(notifBridge)
+	collabSvc.SetNotifyHook(notifBridge)
+	penSvc.SetNotificationHook(notifBridge)
+	wlSvc.SetNotifyHook(notifBridge)
+	if cfg.WorkerMode == "embedded" || cfg.WorkerMode == "" {
+		notifWorker := notifications.NewWorker("api-embedded", notifStore, notifSvc, smtpMailer, logger)
+		notifWorker.Start(ctx)
+	}
+	notifHandler := notifications.NewHandler(notifSvc, logger)
+
 	handler := newRouter(RouterDeps{
 		Config:               cfg,
 		Logger:               logger,
@@ -147,6 +161,7 @@ func main() {
 		AuditHandler:         auditHandler,
 		CollaborationHandler: collabHandler,
 		DashboardsHandler:    dashHandler,
+		NotificationsHandler: notifHandler,
 	})
 
 	srv := &http.Server{

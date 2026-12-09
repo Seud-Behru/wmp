@@ -15,6 +15,7 @@ import (
 	"wmp/internal/config"
 	"wmp/internal/dashboards"
 	"wmp/internal/helpers"
+	"wmp/internal/notifications"
 	"wmp/internal/org"
 	"wmp/internal/penalties"
 	"wmp/internal/projects"
@@ -39,6 +40,7 @@ type RouterDeps struct {
 	AuditHandler         *audit.Handler
 	CollaborationHandler *collaboration.Handler
 	DashboardsHandler    *dashboards.Handler
+	NotificationsHandler *notifications.Handler
 }
 
 // newRouter wires all routes, Swagger UI, and the middleware chain in one organized location.
@@ -46,7 +48,9 @@ func newRouter(deps RouterDeps) http.Handler {
 	mux := http.NewServeMux()
 
 	registerSystemRoutes(mux, deps)
-	registerSwaggerRoutes(mux)
+	if deps.Config == nil || deps.Config.SwaggerEnabled {
+		registerSwaggerRoutes(mux)
+	}
 	registerAuthRoutes(mux, deps.AuthHandler)
 	registerRBACRoutes(mux, deps.AuthHandler, deps.RBACService, deps.RBACHandler)
 	registerOrgRoutes(mux, deps.AuthHandler, deps.RBACService, deps.OrgHandler)
@@ -55,6 +59,7 @@ func newRouter(deps RouterDeps) http.Handler {
 	registerPenaltyRoutes(mux, deps.AuthHandler, deps.RBACService, deps.PenaltiesHandler)
 	registerWorkLogRoutes(mux, deps.AuthHandler, deps.RBACService, deps.WorkLogsHandler)
 	registerAuditCollabDashboardRoutes(mux, deps.AuthHandler, deps.RBACService, deps.AuditHandler, deps.CollaborationHandler, deps.DashboardsHandler)
+	registerNotificationRoutes(mux, deps.AuthHandler, deps.NotificationsHandler)
 
 	var handler http.Handler = mux
 	handler = helpers.CORS(deps.Config.CORSOrigins)(handler)
@@ -298,6 +303,17 @@ func registerAuditCollabDashboardRoutes(mux *http.ServeMux, authH *auth.Handler,
 		mux.Handle("GET /api/v1/dashboards/me", guard("read", "reports", rbac.ScopeOwn, dashH.GetMyDashboard))
 		mux.Handle("GET /api/v1/dashboards/projects/{id}", guard("read", "reports", rbac.ScopeOwn, dashH.GetProjectDashboard))
 	}
+}
+
+func registerNotificationRoutes(mux *http.ServeMux, authH *auth.Handler, notifH *notifications.Handler) {
+	if authH == nil || notifH == nil {
+		return
+	}
+	mux.Handle("GET /api/v1/me/notifications", authH.RequireAuth(http.HandlerFunc(notifH.ListMyNotifications)))
+	mux.Handle("PATCH /api/v1/me/notifications/{id}/read", authH.RequireAuth(http.HandlerFunc(notifH.MarkRead)))
+	mux.Handle("POST /api/v1/me/notifications/read-all", authH.RequireAuth(http.HandlerFunc(notifH.MarkAllRead)))
+	mux.Handle("GET /api/v1/me/notification-prefs", authH.RequireAuth(http.HandlerFunc(notifH.ListPrefs)))
+	mux.Handle("PUT /api/v1/me/notification-prefs", authH.RequireAuth(http.HandlerFunc(notifH.UpsertPref)))
 }
 
 func healthHandler() http.HandlerFunc {
