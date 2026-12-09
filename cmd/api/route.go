@@ -15,6 +15,7 @@ import (
 	"wmp/internal/config"
 	"wmp/internal/dashboards"
 	"wmp/internal/helpers"
+	"wmp/internal/imports"
 	"wmp/internal/notifications"
 	"wmp/internal/org"
 	"wmp/internal/penalties"
@@ -41,6 +42,7 @@ type RouterDeps struct {
 	CollaborationHandler *collaboration.Handler
 	DashboardsHandler    *dashboards.Handler
 	NotificationsHandler *notifications.Handler
+	ImportsHandler       *imports.Handler
 }
 
 // newRouter wires all routes, Swagger UI, and the middleware chain in one organized location.
@@ -60,6 +62,7 @@ func newRouter(deps RouterDeps) http.Handler {
 	registerWorkLogRoutes(mux, deps.AuthHandler, deps.RBACService, deps.WorkLogsHandler)
 	registerAuditCollabDashboardRoutes(mux, deps.AuthHandler, deps.RBACService, deps.AuditHandler, deps.CollaborationHandler, deps.DashboardsHandler)
 	registerNotificationRoutes(mux, deps.AuthHandler, deps.NotificationsHandler)
+	registerImportRoutes(mux, deps.AuthHandler, deps.RBACService, deps.ImportsHandler)
 
 	var handler http.Handler = mux
 	handler = helpers.CORS(deps.Config.CORSOrigins)(handler)
@@ -314,6 +317,20 @@ func registerNotificationRoutes(mux *http.ServeMux, authH *auth.Handler, notifH 
 	mux.Handle("POST /api/v1/me/notifications/read-all", authH.RequireAuth(http.HandlerFunc(notifH.MarkAllRead)))
 	mux.Handle("GET /api/v1/me/notification-prefs", authH.RequireAuth(http.HandlerFunc(notifH.ListPrefs)))
 	mux.Handle("PUT /api/v1/me/notification-prefs", authH.RequireAuth(http.HandlerFunc(notifH.UpsertPref)))
+}
+
+func registerImportRoutes(mux *http.ServeMux, authH *auth.Handler, rbacSvc *rbac.Service, impH *imports.Handler) {
+	if authH == nil || rbacSvc == nil || impH == nil {
+		return
+	}
+	guard := func(action, resource, scope string, fn http.HandlerFunc) http.Handler {
+		return authH.RequireAuth(rbac.RequirePermission(rbacSvc, action, resource, scope)(fn))
+	}
+
+	mux.Handle("POST /api/v1/imports", guard("create", "imports", rbac.ScopeOrganization, impH.Upload))
+	mux.Handle("GET /api/v1/imports/{id}", guard("read", "imports", rbac.ScopeOrganization, impH.GetBatch))
+	mux.Handle("POST /api/v1/imports/{id}/commit", guard("create", "imports", rbac.ScopeOrganization, impH.Commit))
+	mux.Handle("POST /api/v1/imports/{id}/rollback", guard("create", "imports", rbac.ScopeOrganization, impH.Rollback))
 }
 
 func healthHandler() http.HandlerFunc {

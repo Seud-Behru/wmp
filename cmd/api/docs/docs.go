@@ -1102,6 +1102,147 @@ const docTemplate = `{
                 }
             }
         },
+        "/imports": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "multipart/form-data"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Imports"
+                ],
+                "summary": "Upload Cohort 1 Excel workbook (.xlsx) for validation and dry-run report (admin only)",
+                "parameters": [
+                    {
+                        "type": "file",
+                        "description": "Excel workbook (.xlsx, max 10 MiB)",
+                        "name": "file",
+                        "in": "formData",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional JSON map of logical sheet names to workbook sheet names",
+                        "name": "mapping",
+                        "in": "formData"
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/imports.ImportBatch"
+                        }
+                    }
+                }
+            }
+        },
+        "/imports/{id}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Imports"
+                ],
+                "summary": "Get import dry-run or reconciliation report (admin only)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Import Batch UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/imports.ImportBatch"
+                        }
+                    }
+                }
+            }
+        },
+        "/imports/{id}/commit": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Imports"
+                ],
+                "summary": "Commit a validated dry-run import batch in a single transaction (admin only)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Import Batch UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/imports.ImportBatch"
+                        }
+                    }
+                }
+            }
+        },
+        "/imports/{id}/rollback": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Imports"
+                ],
+                "summary": "Roll back untouched records created by an import batch (admin only)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Import Batch UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/imports.ImportBatch"
+                        }
+                    }
+                }
+            }
+        },
         "/me": {
             "get": {
                 "security": [
@@ -5117,6 +5258,137 @@ const docTemplate = `{
                 },
                 "title": {
                     "type": "string"
+                }
+            }
+        },
+        "imports.ImportBatch": {
+            "type": "object",
+            "properties": {
+                "committedAt": {
+                    "type": "string"
+                },
+                "createdAt": {
+                    "type": "string"
+                },
+                "fileSha256": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "mappingConfig": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "orgId": {
+                    "type": "string"
+                },
+                "reconciliationReport": {
+                    "$ref": "#/definitions/imports.ReconciliationReport"
+                },
+                "rolledBackAt": {
+                    "type": "string"
+                },
+                "sourceFilename": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "uploadedBy": {
+                    "type": "string"
+                },
+                "validationReport": {
+                    "$ref": "#/definitions/imports.ValidationReport"
+                }
+            }
+        },
+        "imports.ReconciliationReport": {
+            "type": "object",
+            "properties": {
+                "committedCounts": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                },
+                "committedDailyScoreSum": {
+                    "type": "number"
+                },
+                "committedHoursSum": {
+                    "type": "number"
+                },
+                "committedWeek1GroupAverage": {
+                    "type": "number"
+                },
+                "matched": {
+                    "type": "boolean"
+                },
+                "reusedCounts": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                },
+                "sourceCounts": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                },
+                "sourceDailyScoreSum": {
+                    "type": "number"
+                },
+                "sourceHoursSum": {
+                    "type": "number"
+                },
+                "sourceWeek1GroupAverage": {
+                    "type": "number"
+                }
+            }
+        },
+        "imports.ValidationIssue": {
+            "type": "object",
+            "properties": {
+                "field": {
+                    "type": "string"
+                },
+                "message": {
+                    "type": "string"
+                },
+                "row": {
+                    "type": "integer"
+                },
+                "sheet": {
+                    "type": "string"
+                }
+            }
+        },
+        "imports.ValidationReport": {
+            "type": "object",
+            "properties": {
+                "errors": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/imports.ValidationIssue"
+                    }
+                },
+                "rowCounts": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                },
+                "valid": {
+                    "type": "boolean"
+                },
+                "warnings": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/imports.ValidationIssue"
+                    }
                 }
             }
         },

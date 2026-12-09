@@ -297,6 +297,92 @@ definitions:
       title:
         type: string
     type: object
+  imports.ImportBatch:
+    properties:
+      committedAt:
+        type: string
+      createdAt:
+        type: string
+      fileSha256:
+        type: string
+      id:
+        type: string
+      mappingConfig:
+        additionalProperties:
+          type: string
+        type: object
+      orgId:
+        type: string
+      reconciliationReport:
+        $ref: '#/definitions/imports.ReconciliationReport'
+      rolledBackAt:
+        type: string
+      sourceFilename:
+        type: string
+      status:
+        type: string
+      uploadedBy:
+        type: string
+      validationReport:
+        $ref: '#/definitions/imports.ValidationReport'
+    type: object
+  imports.ReconciliationReport:
+    properties:
+      committedCounts:
+        additionalProperties:
+          type: integer
+        type: object
+      committedDailyScoreSum:
+        type: number
+      committedHoursSum:
+        type: number
+      committedWeek1GroupAverage:
+        type: number
+      matched:
+        type: boolean
+      reusedCounts:
+        additionalProperties:
+          type: integer
+        type: object
+      sourceCounts:
+        additionalProperties:
+          type: integer
+        type: object
+      sourceDailyScoreSum:
+        type: number
+      sourceHoursSum:
+        type: number
+      sourceWeek1GroupAverage:
+        type: number
+    type: object
+  imports.ValidationIssue:
+    properties:
+      field:
+        type: string
+      message:
+        type: string
+      row:
+        type: integer
+      sheet:
+        type: string
+    type: object
+  imports.ValidationReport:
+    properties:
+      errors:
+        items:
+          $ref: '#/definitions/imports.ValidationIssue'
+        type: array
+      rowCounts:
+        additionalProperties:
+          type: integer
+        type: object
+      valid:
+        type: boolean
+      warnings:
+        items:
+          $ref: '#/definitions/imports.ValidationIssue'
+        type: array
+    type: object
   notifications.NotificationItem:
     properties:
       body:
@@ -2485,6 +2571,94 @@ paths:
       summary: Remove member from group
       tags:
       - Organization
+  /imports:
+    post:
+      consumes:
+      - multipart/form-data
+      parameters:
+      - description: Excel workbook (.xlsx, max 10 MiB)
+        in: formData
+        name: file
+        required: true
+        type: file
+      - description: Optional JSON map of logical sheet names to workbook sheet names
+        in: formData
+        name: mapping
+        type: string
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/imports.ImportBatch'
+      security:
+      - BearerAuth: []
+      summary: Upload Cohort 1 Excel workbook (.xlsx) for validation and dry-run report
+        (admin only)
+      tags:
+      - Imports
+  /imports/{id}:
+    get:
+      parameters:
+      - description: Import Batch UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/imports.ImportBatch'
+      security:
+      - BearerAuth: []
+      summary: Get import dry-run or reconciliation report (admin only)
+      tags:
+      - Imports
+  /imports/{id}/commit:
+    post:
+      parameters:
+      - description: Import Batch UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/imports.ImportBatch'
+      security:
+      - BearerAuth: []
+      summary: Commit a validated dry-run import batch in a single transaction (admin
+        only)
+      tags:
+      - Imports
+  /imports/{id}/rollback:
+    post:
+      parameters:
+      - description: Import Batch UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/imports.ImportBatch'
+      security:
+      - BearerAuth: []
+      summary: Roll back untouched records created by an import batch (admin only)
+      tags:
+      - Imports
   /me:
     get:
       description: Returns the profile of the caller identified by the verified JWT

@@ -119,5 +119,8 @@ func TestSystemAndSwaggerRoutes(t *testing.T) {
 		if !strings.Contains(rec.Body.String(), "/me/notification-prefs") {
 			t.Fatalf("expected /me/notification-prefs documented in %s", path)
 		}
+		if !strings.Contains(rec.Body.String(), "/imports") {
+			t.Fatalf("expected /imports documented in %s", path)
+		}
 	}
 }

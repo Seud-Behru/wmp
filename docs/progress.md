@@ -30,3 +30,4 @@
 | `FR-AUD-01..03`, `FR-COL-01, 02`, `FR-DSH-01, 04` | M6 | tested | `TestParseMentionEmailsTableDriven`, `TestCollaborationServiceValidationAndAudit`, `TestDashboardsKPIHelpersTableDriven`, `TestCollaborationAndAuditIntegration`, `TestDashboardsIntegrationPersonalAndProjectKPIs` |
 | `AT-23` | M6 | tested | `TestCollaborationAndAuditIntegration` |
 | `FR-NTF-01..07`, `BR-12` | M7 | tested | `TestComputeBackoffAndQuietHoursTableDriven`, `TestNotificationPrefsSecurityLockedAndWorkerRetry`, `TestNotificationsOutboxWorkerPrefsAndHooksIntegration` |
+| `FR-IMP-01, 02, 04, 05`, `FR-EVL-14`, `AT-22` | M8 | tested | `TestParseRealCohort1TrackerWorkbook`, `TestParseWorkbookValidationCasesTableDriven`, `TestImportsDryRunCommitIdempotencyRollbackAndCrossOrg` |
