@@ -26,6 +26,9 @@ type Config struct {
 	SMTPPassword    string
 	SMTPFrom        string
 	SMTPUseTLS      bool
+	MailProvider    string
+	MailAPIKey      string
+	MailFromName    string
 	DefaultOrgName  string
 	DefaultTimezone string
 	WorkerMode      string
@@ -57,6 +60,15 @@ func LoadFromEnv() (*Config, error) {
 	env := getEnv("APP_ENV", "development")
 	isProd := strings.EqualFold(env, "production")
 
+	mailProvider := strings.ToLower(strings.TrimSpace(getEnv("MAIL_PROVIDER", "smtp")))
+	mailAPIKey := strings.TrimSpace(os.Getenv("MAIL_API_KEY"))
+	if mailProvider == "brevo" && mailAPIKey == "" {
+		return nil, fmt.Errorf("MAIL_API_KEY is required when MAIL_PROVIDER=brevo")
+	}
+	if mailProvider != "smtp" && mailProvider != "brevo" {
+		return nil, fmt.Errorf("MAIL_PROVIDER must be smtp or brevo")
+	}
+
 	return &Config{
 		Env:             env,
 		Addr:            resolveListenAddr(),
@@ -73,6 +85,9 @@ func LoadFromEnv() (*Config, error) {
 		SMTPPassword:    os.Getenv("SMTP_PASSWORD"),
 		SMTPFrom:        getEnv("SMTP_FROM", "no-reply@wmp.local"),
 		SMTPUseTLS:      getEnvBool("SMTP_TLS", false),
+		MailProvider:    mailProvider,
+		MailAPIKey:      mailAPIKey,
+		MailFromName:    getEnv("MAIL_FROM_NAME", "WMP"),
 		DefaultOrgName:  getEnv("DEFAULT_ORG_NAME", "Simbatech Trading PLC"),
 		DefaultTimezone: getEnv("DEFAULT_TIMEZONE", "Africa/Addis_Ababa"),
 		WorkerMode:      strings.ToLower(strings.TrimSpace(getEnv("WORKER_MODE", "embedded"))),
