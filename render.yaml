@@ -69,6 +69,12 @@ services:
         sync: false
       - key: SMTP_TLS
         value: "true"
+      - key: MAIL_PROVIDER
+        value: brevo
+      - key: MAIL_API_KEY
+        sync: false
+      - key: MAIL_FROM_NAME
+        value: WMP
 
   # ---------------------------------------------------------------------------
   # Background worker (outbox + penalty scheduler)
@@ -129,3 +135,18 @@ services:
           name: wmp-api
           type: web
           envVarKey: SMTP_TLS
+      - key: MAIL_PROVIDER
+        fromService:
+          name: wmp-api
+          type: web
+          envVarKey: MAIL_PROVIDER
+      - key: MAIL_API_KEY
+        fromService:
+          name: wmp-api
+          type: web
+          envVarKey: MAIL_API_KEY
+      - key: MAIL_FROM_NAME
+        fromService:
+          name: wmp-api
+          type: web
+          envVarKey: MAIL_FROM_NAME
