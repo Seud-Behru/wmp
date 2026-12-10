@@ -33,3 +33,4 @@
 | `FR-IMP-01, 02, 04, 05`, `FR-EVL-14`, `AT-22` | M8 | tested | `TestParseRealCohort1TrackerWorkbook`, `TestParseWorkbookValidationCasesTableDriven`, `TestImportsDryRunCommitIdempotencyRollbackAndCrossOrg` |
 | `SRS-5 / SRS-13` Packaging | M9 | delivered | Dockerfile, docker-compose.prod.yml, Caddyfile, CI workflow, migrate.sh / backup.sh / restore.sh |
 | `SRS-5 / SRS-12` Hardening & docs | M10 | delivered | Security headers, rate limits, body limits (existing); runbook.md, architecture.md, README production section |
+| `NFR` Email on SMTP-blocked hosts | Ops | delivered | `BrevoMailer` HTTPS provider (`MAIL_PROVIDER=brevo`); unit tests with httptest |

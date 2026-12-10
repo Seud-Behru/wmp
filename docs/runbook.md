@@ -16,7 +16,8 @@ Windows: use `scripts/migrate.ps1` and PowerShell examples in `README.md`.
 1. Set secrets in `.env` (never commit):
    - `POSTGRES_PASSWORD`, `JWT_SECRET` (32+ chars)
    - `APP_DOMAIN`, `CORS_ORIGINS` (exact frontend origin)
-   - `SMTP_*` real credentials, `COOKIE_SECURE=true` is forced in compose
+   - Email: local/self-host may use `MAIL_PROVIDER=smtp` + `SMTP_*`; **Render free requires `MAIL_PROVIDER=brevo` + `MAIL_API_KEY`** (SMTP ports blocked)
+   - `COOKIE_SECURE=true` is forced in compose
 2. Build & start:
    ```bash
    docker compose -f docker-compose.prod.yml up -d --build
@@ -54,7 +55,7 @@ Then verify `/ready` and sample queries before any promotion.
 |---------|-------|
 | `/ready` 503 | DB connectivity, migrations applied, pool limits |
 | Auth 429 | Rate limiter on auth/OTP routes; wait or inspect client IP |
-| Emails not sent | Worker logs, SMTP credentials, Mailpit in dev |
+| Emails not sent | Worker logs; on Render free set `MAIL_PROVIDER=brevo` + `MAIL_API_KEY`; local: Mailpit |
 | Import fails | File ≤ 10 MiB, `.xlsx` MIME, OWNER/ADMIN role |
 
 ## Rollback

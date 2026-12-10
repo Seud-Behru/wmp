@@ -43,14 +43,9 @@ func main() {
 	}
 	cancel()
 
-	smtpMailer := &mailer.SMTPMailer{
-		Host:     cfg.SMTPHost,
-		Port:     cfg.SMTPPort,
-		User:     cfg.SMTPUser,
-		Password: cfg.SMTPPassword,
-		From:     cfg.SMTPFrom,
-		UseTLS:   cfg.SMTPUseTLS,
-	}
+	transport := mailer.New(cfg)
+	asyncMailer := mailer.NewAsyncMailer(transport, logger, 128)
+	defer asyncMailer.Close()
 
 	aud := &audit.Store{DB: pool, Logger: logger}
 	rbacSvc := rbac.NewService(rbac.NewPostgresStore(pool), aud)
@@ -64,7 +59,7 @@ func main() {
 	penalties.StartNightlyScheduler(ctx, penSvc, logger)
 
 	hostname, _ := os.Hostname()
-	worker := notifications.NewWorker("worker-"+hostname, notifStore, notifSvc, smtpMailer, logger)
+	worker := notifications.NewWorker("worker-"+hostname, notifStore, notifSvc, asyncMailer, logger)
 	worker.Start(ctx)
 
 	logger.Info("wmp_worker_started", "env", cfg.Env)
