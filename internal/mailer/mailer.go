@@ -1,14 +1,21 @@
 package mailer
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"log/slog"
+	"net/http"
 	"net/smtp"
 	"strings"
 	"sync"
 	"time"
+
+	"wmp/internal/config"
 )
 
 // Message represents an outbound email delivered by Mailer.
@@ -21,6 +28,38 @@ type Message struct {
 // Mailer abstracts email transport so business logic stays decoupled from SMTP.
 type Mailer interface {
 	Send(ctx context.Context, msg Message) error
+}
+
+const (
+	ProviderSMTP  = "smtp"
+	ProviderBrevo = "brevo"
+
+	defaultBrevoEndpoint = "https://api.brevo.com/v3/smtp/email"
+	maxBrevoResponseBody = 8 << 10 // 8 KiB
+	brevoRequestTimeout  = 10 * time.Second
+)
+
+// New selects the configured transport (smtp | brevo) so api and worker cannot drift apart.
+func New(cfg *config.Config) Mailer {
+	switch strings.ToLower(strings.TrimSpace(cfg.MailProvider)) {
+	case ProviderBrevo:
+		return &BrevoMailer{
+			APIKey:   cfg.MailAPIKey,
+			From:     cfg.SMTPFrom,
+			FromName: cfg.MailFromName,
+			Endpoint: defaultBrevoEndpoint,
+			Client:   &http.Client{Timeout: brevoRequestTimeout},
+		}
+	default:
+		return &SMTPMailer{
+			Host:     cfg.SMTPHost,
+			Port:     cfg.SMTPPort,
+			User:     cfg.SMTPUser,
+			Password: cfg.SMTPPassword,
+			From:     cfg.SMTPFrom,
+			UseTLS:   cfg.SMTPUseTLS,
+		}
+	}
 }
 
 // SMTPMailer sends email over SMTP (Mailpit in development, company SMTP in production).
@@ -101,6 +140,89 @@ func buildPlainMIME(from string, msg Message) []byte {
 	b.WriteString("Content-Type: text/plain; charset=UTF-8\r\n\r\n")
 	b.WriteString(msg.TextBody)
 	return []byte(b.String())
+}
+
+// BrevoMailer delivers transactional email over HTTPS via Brevo's REST API
+// (POST https://api.brevo.com/v3/smtp/email, header api-key). Used when hosts block SMTP ports.
+type BrevoMailer struct {
+	APIKey   string
+	From     string
+	FromName string
+	Endpoint string
+	Client   *http.Client
+}
+
+type brevoSender struct {
+	Name  string `json:"name,omitempty"`
+	Email string `json:"email"`
+}
+
+type brevoTo struct {
+	Email string `json:"email"`
+}
+
+type brevoRequest struct {
+	Sender      brevoSender `json:"sender"`
+	To          []brevoTo   `json:"to"`
+	Subject     string      `json:"subject"`
+	TextContent string      `json:"textContent"`
+}
+
+// Send posts a transactional plain-text email to Brevo. Errors never include the API key,
+// recipient address, or message body (OTP codes must not appear in logs or error strings).
+func (m *BrevoMailer) Send(ctx context.Context, msg Message) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	endpoint := m.Endpoint
+	if endpoint == "" {
+		endpoint = defaultBrevoEndpoint
+	}
+	client := m.Client
+	if client == nil {
+		client = &http.Client{Timeout: brevoRequestTimeout}
+	}
+
+	payload := brevoRequest{
+		Sender:      brevoSender{Name: m.FromName, Email: m.From},
+		To:          []brevoTo{{Email: msg.To}},
+		Subject:     msg.Subject,
+		TextContent: msg.TextBody,
+	}
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return fmt.Errorf("brevo: marshal request failed")
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
+	if err != nil {
+		return fmt.Errorf("brevo: build request failed")
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("api-key", m.APIKey)
+
+	resp, err := client.Do(req)
+	if err != nil {
+		if ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return fmt.Errorf("brevo: request canceled or timed out")
+		}
+		// Client.Timeout surfaces as a plain net error without ctx cancellation.
+		if strings.Contains(strings.ToLower(err.Error()), "timeout") || strings.Contains(strings.ToLower(err.Error()), "deadline") {
+			return fmt.Errorf("brevo: request canceled or timed out")
+		}
+		return fmt.Errorf("brevo: transport error")
+	}
+	defer resp.Body.Close()
+
+	limited := io.LimitReader(resp.Body, maxBrevoResponseBody)
+	_, _ = io.ReadAll(limited)
+
+	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
+		return nil
+	}
+	// Safe status-only error: no key, recipient, subject, or body content.
+	return fmt.Errorf("brevo: provider returned status %d", resp.StatusCode)
 }
 
 // AsyncMailer dispatches emails on a background worker with bounded retries so SMTP latency or
