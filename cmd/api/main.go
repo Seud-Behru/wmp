@@ -69,15 +69,8 @@ func main() {
 	}
 	defer pool.Close()
 
-	smtpMailer := &mailer.SMTPMailer{
-		Host:     cfg.SMTPHost,
-		Port:     cfg.SMTPPort,
-		User:     cfg.SMTPUser,
-		Password: cfg.SMTPPassword,
-		From:     cfg.SMTPFrom,
-		UseTLS:   cfg.SMTPUseTLS,
-	}
-	asyncMailer := mailer.NewAsyncMailer(smtpMailer, logger, 128)
+	transport := mailer.New(cfg)
+	asyncMailer := mailer.NewAsyncMailer(transport, logger, 128)
 	defer asyncMailer.Close()
 
 	aud := &audit.Store{DB: pool, Logger: logger}
@@ -142,7 +135,7 @@ func main() {
 	penSvc.SetNotificationHook(notifBridge)
 	wlSvc.SetNotifyHook(notifBridge)
 	if cfg.WorkerMode == "embedded" || cfg.WorkerMode == "" {
-		notifWorker := notifications.NewWorker("api-embedded", notifStore, notifSvc, smtpMailer, logger)
+		notifWorker := notifications.NewWorker("api-embedded", notifStore, notifSvc, asyncMailer, logger)
 		notifWorker.Start(ctx)
 	}
 	notifHandler := notifications.NewHandler(notifSvc, logger)
