@@ -1,4 +1,4 @@
-# WMP Part 2 Implementation Progress
+# WMP Part 2 / Part 3 Implementation Progress
 
 | SRS ID | Milestone | Status | Test Name |
 |---|---|---|---|
@@ -31,3 +31,5 @@
 | `AT-23` | M6 | tested | `TestCollaborationAndAuditIntegration` |
 | `FR-NTF-01..07`, `BR-12` | M7 | tested | `TestComputeBackoffAndQuietHoursTableDriven`, `TestNotificationPrefsSecurityLockedAndWorkerRetry`, `TestNotificationsOutboxWorkerPrefsAndHooksIntegration` |
 | `FR-IMP-01, 02, 04, 05`, `FR-EVL-14`, `AT-22` | M8 | tested | `TestParseRealCohort1TrackerWorkbook`, `TestParseWorkbookValidationCasesTableDriven`, `TestImportsDryRunCommitIdempotencyRollbackAndCrossOrg` |
+| `SRS-5 / SRS-13` Packaging | M9 | delivered | Dockerfile, docker-compose.prod.yml, Caddyfile, CI workflow, migrate.sh / backup.sh / restore.sh |
+| `SRS-5 / SRS-12` Hardening & docs | M10 | delivered | Security headers, rate limits, body limits (existing); runbook.md, architecture.md, README production section |
