@@ -21,7 +21,7 @@ Go 1.27 + PostgreSQL modular-monolith backend implementing **SRS-WMP-001**.
 3. Run migrations:
    ```bash
    ./scripts/migrate.sh up          # Linux/macOS
-   .\scripts\migrate.ps1 -Direction up   # Windows
+   .\\scripts\\migrate.ps1 -Direction up   # Windows
    ```
 4. Start the API (embedded worker by default):
    ```bash
@@ -60,8 +60,21 @@ Integration tests run automatically when PostgreSQL is on `127.0.0.1:5433` (and 
 ## Seed (RBAC roles)
 
 ```bash
-.\scripts\seed.ps1   # or go run ./cmd/seed
+.\\scripts\\seed.ps1   # or go run ./cmd/seed
 ```
+
+## Email on Render (and other SMTP-blocked hosts)
+
+Render's free plan blocks outbound SMTP (ports 25, 465, 587). Set:
+
+```bash
+MAIL_PROVIDER=brevo
+MAIL_API_KEY=xkeysib-...          # from Brevo dashboard
+MAIL_FROM_NAME=WMP
+SMTP_FROM=no-reply@your-verified-domain.com
+```
+
+Local development keeps the default `MAIL_PROVIDER=smtp` against Mailpit.
 
 ## Deploy to Render
 
@@ -70,7 +83,7 @@ Full steps: **[docs/render-deploy.md](docs/render-deploy.md)**.
 Short version:
 1. Push `main` (includes `render.yaml`).
 2. Render Dashboard → **New** → **Blueprint** → select this repo.
-3. Set `CORS_ORIGINS` + SMTP secrets on **wmp-api**.
+3. Set `CORS_ORIGINS` + `MAIL_PROVIDER=brevo` + `MAIL_API_KEY` + `SMTP_FROM` on **wmp-api**.
 4. Check `https://<service>.onrender.com/health` and `/ready`.
 
 ## Production (self-hosted Docker)
