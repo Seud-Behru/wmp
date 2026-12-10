@@ -52,14 +52,11 @@ services:
       - key: JWT_SECRET
         generateValue: true
       - key: APP_BASE_URL
-        fromService:
-          name: wmp-api
-          type: web
-          property: host
-          # Will be https://wmp-api.onrender.com — override with custom domain later
+        sync: false
+        # Set after first deploy, e.g. https://wmp-api.onrender.com
       - key: CORS_ORIGINS
         sync: false
-        # Set in dashboard to your frontend origin(s), e.g. https://wmp-front-end-five.vercel.app
+        # Frontend origin(s), e.g. https://wmp-front-end-five.vercel.app
       - key: SMTP_HOST
         sync: false
       - key: SMTP_PORT
