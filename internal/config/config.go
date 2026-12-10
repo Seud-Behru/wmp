@@ -59,7 +59,7 @@ func LoadFromEnv() (*Config, error) {
 
 	return &Config{
 		Env:             env,
-		Addr:            getEnv("HTTP_ADDR", ":8080"),
+		Addr:            resolveListenAddr(),
 		AppBaseURL:      strings.TrimRight(getEnv("APP_BASE_URL", "http://localhost:8080"), "/"),
 		DatabaseURL:     dbURL,
 		JWTSecret:       jwtSecret,
@@ -79,6 +79,20 @@ func LoadFromEnv() (*Config, error) {
 		SwaggerEnabled:  getEnvBool("SWAGGER_ENABLED", !isProd),
 		LogLevel:        strings.ToLower(strings.TrimSpace(getEnv("LOG_LEVEL", "info"))),
 	}, nil
+}
+
+// resolveListenAddr prefers explicit HTTP_ADDR, then platform PORT (Render/Heroku), else :8080.
+func resolveListenAddr() string {
+	if v := strings.TrimSpace(os.Getenv("HTTP_ADDR")); v != "" {
+		return v
+	}
+	if port := strings.TrimSpace(os.Getenv("PORT")); port != "" {
+		if strings.HasPrefix(port, ":") {
+			return port
+		}
+		return ":" + port
+	}
+	return ":8080"
 }
 
 func (c *Config) IsDevelopment() bool {

@@ -1,16 +1,16 @@
 # Work Management Platform (WMP) — Backend
 
-Go 1.27 + PostgreSQL 18 modular-monolith backend implementing **SRS-WMP-001**.
+Go 1.27 + PostgreSQL modular-monolith backend implementing **SRS-WMP-001**.
 
 ## Prerequisites
 
 - Go 1.27+
-- Docker (PostgreSQL 18 on host port `5433`, Mailpit on `1025`/`8025`)
+- Docker (PostgreSQL on host port `5433`, Mailpit on `1025`/`8025`)
 - PowerShell (Windows) or Bash (Linux/macOS)
 
 ## Setup & Run (local)
 
-1. Start PostgreSQL 18 and Mailpit:
+1. Start PostgreSQL and Mailpit:
    ```bash
    docker compose up -d
    ```
@@ -63,19 +63,27 @@ Integration tests run automatically when PostgreSQL is on `127.0.0.1:5433` (and 
 .\scripts\seed.ps1   # or go run ./cmd/seed
 ```
 
-## Production
+## Deploy to Render
+
+Full steps: **[docs/render-deploy.md](docs/render-deploy.md)**.
+
+Short version:
+1. Push `main` (includes `render.yaml`).
+2. Render Dashboard → **New** → **Blueprint** → select this repo.
+3. Set `CORS_ORIGINS` + SMTP secrets on **wmp-api**.
+4. Check `https://<service>.onrender.com/health` and `/ready`.
+
+## Production (self-hosted Docker)
 
 See **[docs/runbook.md](docs/runbook.md)** and **[docs/architecture.md](docs/architecture.md)**.
 
-Quick start:
 ```bash
-# Set POSTGRES_PASSWORD, JWT_SECRET, APP_DOMAIN, CORS_ORIGINS, SMTP_* in .env
 docker compose -f docker-compose.prod.yml up -d --build
 DATABASE_URL=postgres://wmp:...@db:5432/wmp?sslmode=disable ./scripts/migrate.sh up
 curl -fsS https://$APP_DOMAIN/ready
 ```
 
-Images publish to `ghcr.io/seud-behru/wmp` via `.github/workflows/ci.yml`.
+Images can also publish to `ghcr.io/seud-behru/wmp` via `.github/workflows/ci.yml`.
 
 ## Example auth flow (PowerShell)
 
