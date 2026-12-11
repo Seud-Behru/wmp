@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"strings"
+	"time"
 
 	"wmp/internal/helpers"
 )
@@ -33,7 +34,11 @@ func (h *Handler) RequireAuth(next http.Handler) http.Handler {
 			return
 		}
 
-		claims, err := VerifyAccessToken(h.cfg.JWTSecret, raw, h.svc.nowFn)
+		nowFn := func() time.Time { return time.Now().UTC() }
+		if h != nil && h.svc != nil && h.svc.nowFn != nil {
+			nowFn = h.svc.nowFn
+		}
+		claims, err := VerifyAccessToken(h.cfg.JWTSecret, raw, nowFn)
 		if err != nil {
 			writeAppError(w, err)
 			return
