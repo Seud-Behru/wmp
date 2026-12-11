@@ -367,11 +367,12 @@ func TestPenaltiesIntegrationEndToEndRulesViewsSecurityAndAudit(t *testing.T) {
 	}
 	taskSvc.SetClock(func() time.Time { return time.Date(2026, 12, 8, 9, 0, 0, 0, eat) })
 	penSvc.SetClock(func() time.Time { return time.Date(2026, 12, 8, 9, 0, 0, 0, eat) })
-	if _, err := taskSvc.UpdateAssigneeProgress(ctx, org1ID, mem1ID, tReopen.ID, mem1ID, tasks.UpdateAssigneeStatusInput{Status: &doneSt}, tasks.RequestMeta{}); err != nil {
+	updatedReopen, err := taskSvc.UpdateAssigneeProgress(ctx, org1ID, mem1ID, tReopen.ID, mem1ID, tasks.UpdateAssigneeStatusInput{Status: &doneSt}, tasks.RequestMeta{})
+	if err != nil {
 		t.Fatalf("complete tReopen late: %v", err)
 	}
 	futureDue := "2026-12-12"
-	if _, err := taskSvc.UpdateTask(ctx, org1ID, admin1ID, tReopen.ID, tasks.UpdateTaskInput{DueDate: &futureDue, Version: 1}, tasks.RequestMeta{}); err != nil {
+	if _, err := taskSvc.UpdateTask(ctx, org1ID, admin1ID, tReopen.ID, tasks.UpdateTaskInput{DueDate: &futureDue, Version: updatedReopen.Version}, tasks.RequestMeta{}); err != nil {
 		t.Fatalf("push tReopen due date: %v", err)
 	}
 	if _, err := taskSvc.UpdateAssigneeProgress(ctx, org1ID, mem1ID, tReopen.ID, mem1ID, tasks.UpdateAssigneeStatusInput{Status: &inProg}, tasks.RequestMeta{}); err != nil {
