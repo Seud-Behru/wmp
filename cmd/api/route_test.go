@@ -124,3 +124,44 @@ func TestSystemAndSwaggerRoutes(t *testing.T) {
 		}
 	}
 }
+
+func TestProductionDisablesSwaggerAndEnforcesStrictCORS(t *testing.T) {
+	cfg := &config.Config{
+		Env:            "production",
+		JWTSecret:      "test-secret-that-is-at-least-32-characters-long",
+		CORSOrigins:    []string{"https://wmp.example.com"},
+		SwaggerEnabled: false,
+	}
+	logger := slog.New(slog.NewJSONHandler(&strings.Builder{}, nil))
+	router := newRouter(RouterDeps{Config: cfg, Logger: logger})
+
+	for _, path := range []string{"/swagger/index.html", "/api/v1/openapi.json", "/api/v1/openapi.yaml"} {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("expected 404 when swagger disabled for %s, got %d", path, rec.Code)
+		}
+	}
+
+	// Disallowed origin must not get Access-Control-Allow-Origin
+	req := httptest.NewRequest(http.MethodGet, "/health", nil)
+	req.Header.Set("Origin", "https://evil.example.com")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "" {
+		t.Fatalf("expected empty ACAO for disallowed origin, got %q", got)
+	}
+
+	// Allowed origin gets exact ACAO + credentials + HSTS
+	req = httptest.NewRequest(http.MethodGet, "/health", nil)
+	req.Header.Set("Origin", "https://wmp.example.com")
+	rec = httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if got := rec.Header().Get("Access-Control-Allow-Origin"); got != "https://wmp.example.com" {
+		t.Fatalf("expected exact allowed origin header, got %q", got)
+	}
+	if rec.Header().Get("Strict-Transport-Security") == "" {
+		t.Fatalf("expected HSTS header in production mode")
+	}
+}

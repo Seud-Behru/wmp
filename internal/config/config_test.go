@@ -1,6 +1,9 @@
 package config
 
 import (
+	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -51,5 +54,41 @@ func TestLoadFromEnvBrevoRequiresAPIKey(t *testing.T) {
 	}
 	if cfg.MailProvider != "brevo" || cfg.MailAPIKey != "xkeysib-test" {
 		t.Fatalf("unexpected mail config: %+v", cfg.MailProvider)
+	}
+}
+
+func TestLoadFromEnvProductionAndSecretsFile(t *testing.T) {
+	dir := t.TempDir()
+	jwtPath := filepath.Join(dir, "jwt_secret")
+	if err := os.WriteFile(jwtPath, []byte("secret-from-mounted-docker-file-at-least-32-chars\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("DATABASE_URL", "postgres://wmp:secret@db:5432/wmp?sslmode=disable")
+	t.Setenv("JWT_SECRET", "")
+	t.Setenv("JWT_SECRET_FILE", jwtPath)
+	t.Setenv("APP_ENV", "production")
+	t.Setenv("CORS_ORIGINS", "*")
+	if _, err := LoadFromEnv(); err == nil || !strings.Contains(err.Error(), "CORS_ORIGINS") {
+		t.Fatalf("expected production wildcard CORS rejection, got %v", err)
+	}
+
+	t.Setenv("CORS_ORIGINS", "https://wmp.example.com")
+	t.Setenv("LOG_LEVEL", "warn")
+	cfg, err := LoadFromEnv()
+	if err != nil {
+		t.Fatalf("expected valid production config: %v", err)
+	}
+	if cfg.SwaggerEnabled {
+		t.Fatalf("expected SwaggerEnabled=false by default in production")
+	}
+	if !cfg.CookieSecure {
+		t.Fatalf("expected CookieSecure=true by default in production")
+	}
+	if cfg.SlogLevel() != slog.LevelWarn {
+		t.Fatalf("expected LevelWarn, got %v", cfg.SlogLevel())
+	}
+	if !strings.HasPrefix(cfg.JWTSecret, "secret-from-mounted-docker-file") {
+		t.Fatalf("expected JWT_SECRET loaded from file")
 	}
 }

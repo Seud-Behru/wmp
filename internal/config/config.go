@@ -3,7 +3,9 @@ package config
 import (
 	"bufio"
 	"fmt"
+	"log/slog"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -44,12 +46,18 @@ func Load() (*Config, error) {
 
 // LoadFromEnv validates required environment variables directly (useful for isolated unit tests).
 func LoadFromEnv() (*Config, error) {
-	dbURL := strings.TrimSpace(os.Getenv("DATABASE_URL"))
+	dbURL, err := readEnvOrFile("DATABASE_URL")
+	if err != nil {
+		return nil, err
+	}
 	if dbURL == "" {
 		return nil, fmt.Errorf("DATABASE_URL is required")
 	}
 
-	jwtSecret := os.Getenv("JWT_SECRET")
+	jwtSecret, err := readEnvOrFile("JWT_SECRET")
+	if err != nil {
+		return nil, err
+	}
 	if jwtSecret == "" {
 		return nil, fmt.Errorf("JWT_SECRET is required")
 	}
@@ -61,7 +69,10 @@ func LoadFromEnv() (*Config, error) {
 	isProd := strings.EqualFold(env, "production")
 
 	mailProvider := strings.ToLower(strings.TrimSpace(getEnv("MAIL_PROVIDER", "smtp")))
-	mailAPIKey := strings.TrimSpace(os.Getenv("MAIL_API_KEY"))
+	mailAPIKey, err := readEnvOrFile("MAIL_API_KEY")
+	if err != nil {
+		return nil, err
+	}
 	if mailProvider == "brevo" && mailAPIKey == "" {
 		return nil, fmt.Errorf("MAIL_API_KEY is required when MAIL_PROVIDER=brevo")
 	}
@@ -69,20 +80,44 @@ func LoadFromEnv() (*Config, error) {
 		return nil, fmt.Errorf("MAIL_PROVIDER must be smtp or brevo")
 	}
 
+	smtpPassword, err := readEnvOrFile("SMTP_PASSWORD")
+	if err != nil {
+		return nil, err
+	}
+
+	appBaseURL := strings.TrimRight(getEnv("APP_BASE_URL", "http://localhost:8080"), "/")
+	corsRaw := strings.TrimSpace(os.Getenv("CORS_ORIGINS"))
+	var corsOrigins []string
+	if corsRaw != "" {
+		corsOrigins = splitCSV(corsRaw)
+	} else if !isProd {
+		corsOrigins = []string{"http://localhost:3000", "http://localhost:5173"}
+	} else if appBaseURL != "" && !strings.Contains(appBaseURL, "localhost") && !strings.Contains(appBaseURL, "127.0.0.1") {
+		corsOrigins = []string{appBaseURL}
+	}
+	if isProd {
+		if len(corsOrigins) == 0 {
+			return nil, fmt.Errorf("CORS_ORIGINS must be set to explicit origin(s) in production")
+		}
+		if slices.Contains(corsOrigins, "*") {
+			return nil, fmt.Errorf("CORS_ORIGINS must not contain '*' in production")
+		}
+	}
+
 	return &Config{
 		Env:             env,
 		Addr:            resolveListenAddr(),
-		AppBaseURL:      strings.TrimRight(getEnv("APP_BASE_URL", "http://localhost:8080"), "/"),
+		AppBaseURL:      appBaseURL,
 		DatabaseURL:     dbURL,
 		JWTSecret:       jwtSecret,
 		AccessTokenTTL:  getEnvDuration("ACCESS_TOKEN_TTL", 15*time.Minute),
 		RefreshTokenTTL: getEnvDuration("REFRESH_TOKEN_TTL", 7*24*time.Hour),
 		CookieSecure:    getEnvBool("COOKIE_SECURE", isProd),
-		CORSOrigins:     splitCSV(getEnv("CORS_ORIGINS", "http://localhost:3000,http://localhost:5173")),
+		CORSOrigins:     corsOrigins,
 		SMTPHost:        getEnv("SMTP_HOST", "127.0.0.1"),
 		SMTPPort:        getEnvInt("SMTP_PORT", 1025),
 		SMTPUser:        os.Getenv("SMTP_USER"),
-		SMTPPassword:    os.Getenv("SMTP_PASSWORD"),
+		SMTPPassword:    smtpPassword,
 		SMTPFrom:        getEnv("SMTP_FROM", "no-reply@wmp.local"),
 		SMTPUseTLS:      getEnvBool("SMTP_TLS", false),
 		MailProvider:    mailProvider,
@@ -114,12 +149,38 @@ func (c *Config) IsDevelopment() bool {
 	return !strings.EqualFold(c.Env, "production")
 }
 
+// SlogLevel maps LOG_LEVEL configuration to slog.Level (defaults to LevelInfo).
+func (c *Config) SlogLevel() slog.Level {
+	switch strings.ToLower(strings.TrimSpace(c.LogLevel)) {
+	case "debug":
+		return slog.LevelDebug
+	case "warn", "warning":
+		return slog.LevelWarn
+	case "error":
+		return slog.LevelError
+	default:
+		return slog.LevelInfo
+	}
+}
+
+// readEnvOrFile supports Docker secrets via <KEY>_FILE while preserving plain environment variables.
+func readEnvOrFile(key string) (string, error) {
+	if filePath := strings.TrimSpace(os.Getenv(key + "_FILE")); filePath != "" {
+		raw, err := os.ReadFile(filePath)
+		if err != nil {
+			return "", fmt.Errorf("read %s_FILE: %w", key, err)
+		}
+		return strings.TrimSpace(string(raw)), nil
+	}
+	return strings.TrimSpace(os.Getenv(key)), nil
+}
+
 func loadDotEnv(path string) error {
 	f, err := os.Open(path)
 	if err != nil {
 		return err
 	}
-	defer f.Close()
+	defer func() { _ = f.Close() }()
 
 	scanner := bufio.NewScanner(f)
 	for scanner.Scan() {
