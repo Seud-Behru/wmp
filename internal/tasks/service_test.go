@@ -339,3 +339,56 @@ func TestTaskServiceValidationAndOptimisticConcurrency(t *testing.T) {
 		t.Fatal("expected 422 for invalid view")
 	}
 }
+
+func TestTasksAssignmentAndStatusEdgeCasesTableDriven(t *testing.T) {
+	ctx := context.Background()
+	orgID := "00000000-0000-0000-0000-000000000001"
+	actorID := "00000000-0000-0000-0000-000000000002"
+	projID := "00000000-0000-0000-0000-000000000003"
+	taskID := "00000000-0000-0000-0000-000000000004"
+
+	st := &stubStore{
+		projRef:   &ProjectRef{ID: projID, Key: "WMP", CompletionRule: "ALL_DONE", Visibility: "COMPANY"},
+		canAccess: true,
+		task:      &Task{ID: taskID, OrgID: orgID, ProjectID: projID, Status: "TODO", Version: 1},
+	}
+	svc := NewService(st, nil, nil)
+
+	// BR-03: AssignTask with empty selection -> 422
+	if _, err := svc.AssignTask(ctx, orgID, actorID, taskID, AssignTaskInput{Mode: "SELECTED"}, RequestMeta{}); err == nil {
+		t.Fatal("expected 422 when ResolveAssigneeUserIDs returns empty")
+	} else if ae, ok := AsAppError(err); !ok || ae.HTTPStatus != 422 {
+		t.Fatalf("expected 422 for empty assignee selection, got %v", err)
+	}
+
+	// BR-04: UpdateAssigneeProgress validates status and 0..100 progress
+	badSt := "INVALID_STATUS"
+	if _, err := svc.UpdateAssigneeProgress(ctx, orgID, actorID, taskID, actorID, UpdateAssigneeStatusInput{Status: &badSt}, RequestMeta{}); err == nil {
+		t.Fatal("expected 422 for invalid assignee status")
+	}
+	badProg := 105
+	if _, err := svc.UpdateAssigneeProgress(ctx, orgID, actorID, taskID, actorID, UpdateAssigneeStatusInput{Progress: &badProg}, RequestMeta{}); err == nil {
+		t.Fatal("expected 422 for progress > 100")
+	}
+
+	// Private project denies non-member access (FR-RBAC-05 / AT-08)
+	st.canAccess = false
+	if _, err := svc.GetTask(ctx, orgID, actorID, taskID); err == nil {
+		t.Fatal("expected 403 when project access denied")
+	} else if ae, ok := AsAppError(err); !ok || ae.HTTPStatus != 403 {
+		t.Fatalf("expected 403 on inaccessible project, got %v", err)
+	}
+
+	// Invalid status / priority on CreateTask -> 422
+	st.canAccess = true
+	if _, err := svc.CreateTask(ctx, orgID, actorID, CreateTaskInput{
+		ProjectID: projID, Title: "Valid Task", Priority: "EXTREME",
+	}, RequestMeta{}); err == nil {
+		t.Fatal("expected 422 for invalid priority")
+	}
+	if _, err := svc.CreateTask(ctx, orgID, actorID, CreateTaskInput{
+		ProjectID: projID, Title: "Valid Task", Status: "ARCHIVED",
+	}, RequestMeta{}); err == nil {
+		t.Fatal("expected 422 for invalid status")
+	}
+}

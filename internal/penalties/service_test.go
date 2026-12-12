@@ -336,3 +336,68 @@ func TestPenaltyServiceValidationAndAudit(t *testing.T) {
 		t.Fatal("expected past cutoff not in pre-late due-soon window")
 	}
 }
+
+type jobStubStore struct {
+	stubStore
+	policy      *PenaltyPolicy
+	candidates  []EvaluationCandidate
+	exemption   string
+	upsertCalls int
+}
+
+func (j *jobStubStore) ListOrganizationIDs(_ context.Context) ([]string, error) {
+	return []string{"00000000-0000-0000-0000-000000000001"}, nil
+}
+func (j *jobStubStore) ListEvaluationCandidates(_ context.Context, _, _ string) ([]EvaluationCandidate, error) {
+	return j.candidates, nil
+}
+func (j *jobStubStore) ResolvePolicyForTask(_ context.Context, _, _, _ string, _ *string) (*PenaltyPolicy, error) {
+	return j.policy, nil
+}
+func (j *jobStubStore) FindExemptionReason(_ context.Context, _, _, _, _ string, _ int, _ string, _ time.Time) (string, error) {
+	return j.exemption, nil
+}
+func (j *jobStubStore) UpsertProposedAdjustment(_ context.Context, orgID, taskID, userID string, _ *string, _ *string, daysLate int, amount float64, _ bool, exemption *string, _ time.Time) (*ScoreAdjustment, *ScoreAdjustment, bool, error) {
+	j.upsertCalls++
+	adj := &ScoreAdjustment{
+		ID: "adj-1", OrgID: orgID, TaskID: taskID, UserID: userID,
+		DaysLate: daysLate, Amount: amount, Status: StatusProposed, ExemptionReason: exemption,
+	}
+	return nil, adj, true, nil
+}
+
+func TestNightlyPenaltyJobExemptionsAndScoringFloor(t *testing.T) {
+	ctx := context.Background()
+	orgID := "00000000-0000-0000-0000-000000000001"
+	eat := time.FixedZone("EAT", 3*3600)
+	due := "2026-12-07"
+	comp := time.Date(2026, 12, 10, 12, 0, 0, 0, eat) // 3 days late
+	rawScore := 4.0
+
+	aud := &recordingAudit{}
+	st := &jobStubStore{
+		policy: &PenaltyPolicy{
+			ID: "pol-1", OrgID: orgID, Mode: ModeFixedPerDay, Amount: 2, MaxPenalty: 5, Active: true,
+		},
+		candidates: []EvaluationCandidate{
+			{OrgID: orgID, OrgTimezone: "Africa/Addis_Ababa", TaskID: "t1", TaskKey: "WMP-1", TaskTitle: "Task", ProjectID: "p1", UserID: "u1", DueDate: due, AssigneeStatus: "DONE", CompletedAt: &comp, RawTaskScore: &rawScore},
+		},
+		exemption: "APPROVED_EXTENSION",
+	}
+	svc := NewService(st, nil, aud)
+	svc.SetClock(func() time.Time { return comp })
+
+	res, err := svc.RunPenaltyJobForOrg(ctx, orgID)
+	if err != nil {
+		t.Fatalf("RunPenaltyJobForOrg: %v", err)
+	}
+	if st.upsertCalls != 1 || res.ExemptCount != 1 {
+		t.Fatalf("expected 1 exempt upsert proposal, got calls=%d res=%+v", st.upsertCalls, res)
+	}
+
+	// Score penalty cap enforcement: 3 days * 2 = 6 capped at MaxPenalty 5
+	capped := ComputePenaltyAmount(st.policy, 3, rawScore)
+	if capped != 5 {
+		t.Fatalf("expected capped penalty 5, got %.2f", capped)
+	}
+}

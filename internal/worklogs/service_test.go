@@ -200,3 +200,76 @@ func TestWorkLogsServiceValidationAndAudit(t *testing.T) {
 		t.Fatal("expected 422 when reopening finalized period without reason")
 	}
 }
+
+type nonAssigneeStore struct {
+	stubStore
+	notAssigned bool
+	finalized   bool
+}
+
+func (n *nonAssigneeStore) IsActiveAssignee(_ context.Context, _, _, _ string) (bool, error) {
+	return !n.notAssigned, nil
+}
+func (n *nonAssigneeStore) IsDateFinalized(_ context.Context, _, _ string) (bool, error) {
+	return n.finalized, nil
+}
+func (n *nonAssigneeStore) CreateWorkLog(ctx context.Context, orgID, userID string, in CreateWorkLogInput, now time.Time) (*WorkLog, error) {
+	if n.notAssigned {
+		return nil, ErrNotAssigned
+	}
+	if n.finalized {
+		return nil, ErrPeriodFinalized
+	}
+	return n.stubStore.CreateWorkLog(ctx, orgID, userID, in, now)
+}
+
+func TestWorkLogsBR05BR06EdgeCasesTableDriven(t *testing.T) {
+	ctx := context.Background()
+	orgID := "00000000-0000-0000-0000-000000000001"
+	userID := "00000000-0000-0000-0000-000000000002"
+	otherID := "00000000-0000-0000-0000-000000000099"
+	taskID := "00000000-0000-0000-0000-000000000003"
+	eat := time.FixedZone("EAT", 3*3600)
+
+	st := &nonAssigneeStore{notAssigned: true}
+	svc := NewService(st, nil, &recordingAudit{})
+	svc.SetClock(func() time.Time { return time.Date(2026, 12, 8, 12, 0, 0, 0, eat) })
+
+	// BR-05 / AT-04: Non-assignee rejected with 422 NOT_ASSIGNED before SQL
+	if _, err := svc.CreateWorkLog(ctx, orgID, userID, CreateWorkLogInput{
+		TaskID: taskID, LogDate: "2026-12-08", Activity: "Attempting log without assignment to task", Hours: 1.0, Status: "IN_PROGRESS",
+	}, RequestMeta{}); err == nil {
+		t.Fatal("expected 422 NOT_ASSIGNED")
+	} else if ae, ok := AsAppError(err); !ok || ae.HTTPStatus != 422 || ae.Code != "NOT_ASSIGNED" {
+		t.Fatalf("expected 422 NOT_ASSIGNED, got %v", err)
+	}
+
+	// AT-11: Finalized period blocks new work logs
+	st.notAssigned = false
+	st.finalized = true
+	if _, err := svc.CreateWorkLog(ctx, orgID, userID, CreateWorkLogInput{
+		TaskID: taskID, LogDate: "2026-12-08", Activity: "Attempting log inside finalized period window", Hours: 1.0, Status: "IN_PROGRESS",
+	}, RequestMeta{}); err == nil {
+		t.Fatal("expected 422/409 for finalized period")
+	}
+
+	// Cross-user update without department permission -> 403
+	st.finalized = false
+	st.beforeLog = &WorkLog{ID: "wl-1", OrgID: orgID, TaskID: taskID, UserID: otherID, LogDate: "2026-12-08", Version: 1}
+	act := "Editing peer work log without permission"
+	if _, err := svc.UpdateWorkLog(ctx, orgID, userID, "wl-1", UpdateWorkLogInput{Activity: &act, Version: 1}, RequestMeta{}); err == nil {
+		t.Fatal("expected 403 updating another user's work log")
+	}
+
+	// Missing logs rejects > 90 day query range -> 422
+	if _, err := svc.ListMyMissingLogs(ctx, orgID, userID, "2026-01-01", "2026-12-08"); err == nil {
+		t.Fatal("expected 422 for > 90 day missing-log range")
+	}
+
+	// CreateWorkPeriod validates endDate >= startDate -> 422
+	if _, err := svc.CreateWorkPeriod(ctx, orgID, userID, CreateWorkPeriodInput{
+		Name: "Week 1", StartDate: "2026-12-10", EndDate: "2026-12-01",
+	}, RequestMeta{}); err == nil {
+		t.Fatal("expected 422 when endDate < startDate")
+	}
+}

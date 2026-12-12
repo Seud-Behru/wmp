@@ -109,3 +109,33 @@ func TestCanTableDrivenDenyByDefaultAndScopes(t *testing.T) {
 		})
 	}
 }
+
+func TestGetEffectivePermissionsPrecedenceAndEmptyDefaults(t *testing.T) {
+	ctx := context.Background()
+	org1 := "00000000-0000-0000-0000-000000000001"
+	st := &fakeStore{
+		grants: map[string][]GrantRow{
+			org1 + ":lead": {
+				{Resource: "tasks", Action: "read", ScopeType: ScopeTeam, PermScope: ScopeTeam},
+				{Resource: "tasks", Action: "read", ScopeType: ScopeOrganization, PermScope: ScopeDepartment},
+			},
+		},
+	}
+	svc := NewService(st, nil)
+
+	eff, err := svc.GetEffectivePermissions(ctx, org1, "lead")
+	if err != nil {
+		t.Fatalf("GetEffectivePermissions: %v", err)
+	}
+	if len(eff.Permissions) != 1 || eff.Permissions[0].Scope != ScopeDepartment {
+		t.Fatalf("expected broadest effective scope DEPARTMENT, got %+v", eff.Permissions)
+	}
+
+	emptyEff, err := svc.GetEffectivePermissions(ctx, org1, "nobody")
+	if err != nil {
+		t.Fatalf("GetEffectivePermissions empty: %v", err)
+	}
+	if emptyEff.Roles == nil || emptyEff.Permissions == nil {
+		t.Fatalf("expected non-nil empty slices for JSON marshaling")
+	}
+}
