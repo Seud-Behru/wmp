@@ -1,0 +1,21 @@
+version: "2"
+
+run:
+  timeout: 5m
+
+linters:
+  default: standard
+  settings:
+    errcheck:
+      exclude-functions:
+        - (io.Closer).Close
+        - (*os.File).Close
+        - (*net/http.Server).Close
+        - (net.Conn).Close
+        - (*net/smtp.Client).Close
+        - (*github.com/xuri/excelize/v2.File).Close
+        - os.RemoveAll
+        - os.Setenv
+  exclusions:
+    paths:
+      - cmd/api/docs
