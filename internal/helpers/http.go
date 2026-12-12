@@ -61,7 +61,10 @@ func DecodeJSON(w http.ResponseWriter, r *http.Request, dst any) error {
 		case errors.As(err, &maxBytesErr):
 			return fmt.Errorf("request body exceeds %d bytes", maxBytesErr.Limit)
 		default:
-			return err
+			if strings.HasPrefix(err.Error(), "json: unknown field ") {
+				return err
+			}
+			return fmt.Errorf("invalid JSON request body")
 		}
 	}
 	if err := dec.Decode(&struct{}{}); !errors.Is(err, io.EOF) {

@@ -64,7 +64,13 @@ func newRouter(deps RouterDeps) http.Handler {
 	registerNotificationRoutes(mux, deps.AuthHandler, deps.NotificationsHandler)
 	registerImportRoutes(mux, deps.AuthHandler, deps.RBACService, deps.ImportsHandler)
 
-	var handler http.Handler = mux
+	// Per-IP baseline rate limit across all /api/v1 endpoints (health/ready remain unthrottled for probes).
+	apiLimiter := helpers.NewRateLimiter(120, time.Minute)
+	rootMux := http.NewServeMux()
+	rootMux.Handle("/api/v1/", apiLimiter.Middleware("api_ip")(mux))
+	rootMux.Handle("/", mux)
+
+	var handler http.Handler = rootMux
 	handler = helpers.CORS(deps.Config.CORSOrigins)(handler)
 	handler = helpers.SecurityHeaders(!deps.Config.IsDevelopment())(handler)
 	handler = helpers.BodyLimit(1 << 20)(handler)
@@ -323,11 +329,12 @@ func registerImportRoutes(mux *http.ServeMux, authH *auth.Handler, rbacSvc *rbac
 	if authH == nil || rbacSvc == nil || impH == nil {
 		return
 	}
+	uploadRL := helpers.NewRateLimiter(10, time.Minute).Middleware("import_ip")
 	guard := func(action, resource, scope string, fn http.HandlerFunc) http.Handler {
 		return authH.RequireAuth(rbac.RequirePermission(rbacSvc, action, resource, scope)(fn))
 	}
 
-	mux.Handle("POST /api/v1/imports", guard("create", "imports", rbac.ScopeOrganization, impH.Upload))
+	mux.Handle("POST /api/v1/imports", uploadRL(guard("create", "imports", rbac.ScopeOrganization, impH.Upload)))
 	mux.Handle("GET /api/v1/imports/{id}", guard("read", "imports", rbac.ScopeOrganization, impH.GetBatch))
 	mux.Handle("POST /api/v1/imports/{id}/commit", guard("create", "imports", rbac.ScopeOrganization, impH.Commit))
 	mux.Handle("POST /api/v1/imports/{id}/rollback", guard("create", "imports", rbac.ScopeOrganization, impH.Rollback))

@@ -165,3 +165,35 @@ func TestProductionDisablesSwaggerAndEnforcesStrictCORS(t *testing.T) {
 		t.Fatalf("expected HSTS header in production mode")
 	}
 }
+
+func TestRouteGroupRateLimitsAndHealthExemption(t *testing.T) {
+	router := testRouter()
+
+	// Burn through the 120 req/min general /api/v1/ rate limit from a single IP
+	got429 := false
+	for i := 0; i < 125; i++ {
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/nonexistent", nil)
+		req.RemoteAddr = "198.51.100.77:54321"
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if rec.Code == http.StatusTooManyRequests {
+			got429 = true
+			if rec.Header().Get("Retry-After") == "" {
+				t.Fatalf("expected Retry-After header on 429")
+			}
+			break
+		}
+	}
+	if !got429 {
+		t.Fatalf("expected /api/v1/* rate limit to trigger 429 on burst")
+	}
+
+	// /health must remain unthrottled for load balancer / container healthchecks
+	req := httptest.NewRequest(http.MethodGet, "/health", nil)
+	req.RemoteAddr = "198.51.100.77:54321"
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected /health exempt from /api/v1/ rate limit, got %d", rec.Code)
+	}
+}
