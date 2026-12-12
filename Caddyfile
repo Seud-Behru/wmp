@@ -1,26 +1,17 @@
-{
-	email {$ACME_EMAIL:ops@example.com}
-}
-
 {$APP_DOMAIN:wmp.example.com} {
-	encode gzip zstd
+	encode zstd gzip
 
 	header {
-		Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
-		X-Content-Type-Options nosniff
-		X-Frame-Options DENY
-		Referrer-Policy no-referrer
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
 		-Server
 	}
 
 	reverse_proxy api:8080 {
-		header_up X-Forwarded-Proto {scheme}
-		header_up X-Forwarded-For {remote_host}
-		header_up X-Real-IP {remote_host}
-	}
-
-	log {
-		output stdout
-		format json
+		health_uri /ready
+		health_interval 15s
+		health_timeout 5s
 	}
 }

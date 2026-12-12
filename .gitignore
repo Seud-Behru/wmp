@@ -1,2 +1,6 @@
 .env
 *.exe
+*.dump
+*.dump.gpg
+backups/
+test-output.txt

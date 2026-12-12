@@ -1,0 +1,13 @@
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+*.exe
+*.test
+*.dump
+*.dump.gpg
+backups/
+test-output.txt
+docs/audit-*.md
+Intern_Training_Tracker.xlsx

@@ -1,107 +1,111 @@
-# Production-oriented stack (SRS 5 / 13).
-# DB has NO host port published. TLS is terminated by Caddy.
-#
-# Usage:
-#   cp .env.example .env   # set real secrets, APP_DOMAIN, CORS_ORIGINS, SMTP_*
-#   docker compose -f docker-compose.prod.yml up -d --build
-
 services:
   db:
     image: postgres:18
     restart: unless-stopped
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-wmp}
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER is required}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
       POSTGRES_DB: ${POSTGRES_DB:-wmp}
+    # Security: Postgres port is intentionally NOT published to the host in production.
     volumes:
-      - pgdata:/var/lib/postgresql/data
+      - pgdata_prod:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER:-wmp} -d $${POSTGRES_DB:-wmp}"]
-      interval: 10s
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB:-wmp}"]
+      interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 12
     networks:
-      - internal
+      - wmp_internal
 
-  api:
-    build:
-      context: .
-      dockerfile: Dockerfile
-      args:
-        VERSION: ${VERSION:-prod}
-        COMMIT: ${COMMIT:-local}
-    image: ${IMAGE_API:-ghcr.io/seud-behru/wmp:latest}
-    restart: unless-stopped
+  migrate:
+    image: migrate/migrate:v4.18.2
+    profiles: ["tools"]
+    volumes:
+      - ./migrations:/migrations:ro
+    command: ["-path", "/migrations", "-database", "${DATABASE_URL}", "up"]
     depends_on:
       db:
         condition: service_healthy
+    restart: "no"
+    networks:
+      - wmp_internal
+
+  api:
+    image: ${IMAGE_API:-ghcr.io/seud-behru/wmp:latest}
+    restart: unless-stopped
     environment:
       APP_ENV: production
       HTTP_ADDR: ":8080"
-      APP_BASE_URL: ${APP_BASE_URL:-https://${APP_DOMAIN:-wmp.example.com}}
-      DATABASE_URL: postgres://${POSTGRES_USER:-wmp}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-wmp}?sslmode=disable
+      APP_BASE_URL: https://${APP_DOMAIN:-wmp.example.com}
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
       ACCESS_TOKEN_TTL: ${ACCESS_TOKEN_TTL:-15m}
       REFRESH_TOKEN_TTL: ${REFRESH_TOKEN_TTL:-168h}
-      COOKIE_SECURE: "true"
-      CORS_ORIGINS: ${CORS_ORIGINS:?CORS_ORIGINS is required}
-      SMTP_HOST: ${SMTP_HOST:?SMTP_HOST is required}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      CORS_ORIGINS: ${CORS_ORIGINS:-https://wmp.example.com}
+      SWAGGER_ENABLED: ${SWAGGER_ENABLED:-false}
+      WORKER_MODE: external
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      MAIL_PROVIDER: ${MAIL_PROVIDER:-smtp}
+      MAIL_API_KEY: ${MAIL_API_KEY:-}
+      MAIL_FROM_NAME: ${MAIL_FROM_NAME:-WMP}
+      SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
-      SMTP_FROM: ${SMTP_FROM:-no-reply@${APP_DOMAIN:-wmp.example.com}}
+      SMTP_FROM: ${SMTP_FROM:-no-reply@wmp.example.com}
       SMTP_TLS: ${SMTP_TLS:-true}
-      WORKER_MODE: external
-      SWAGGER_ENABLED: "false"
-      LOG_LEVEL: ${LOG_LEVEL:-info}
       DEFAULT_ORG_NAME: ${DEFAULT_ORG_NAME:-Simbatech Trading PLC}
       DEFAULT_TIMEZONE: ${DEFAULT_TIMEZONE:-Africa/Addis_Ababa}
-    healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/ready"]
-      interval: 15s
-      timeout: 5s
-      retries: 5
-      start_period: 30s
-    networks:
-      - internal
-      - edge
-
-  worker:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    image: ${IMAGE_API:-ghcr.io/seud-behru/wmp:latest}
-    restart: unless-stopped
-    entrypoint: ["/app/wmp-worker"]
     depends_on:
       db:
         condition: service_healthy
-      api:
-        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:8080/ready"]
+      interval: 15s
+      timeout: 5s
+      start_period: 15s
+      retries: 5
+    networks:
+      - wmp_internal
+
+  worker:
+    image: ${IMAGE_API:-ghcr.io/seud-behru/wmp:latest}
+    restart: unless-stopped
+    command: ["/usr/local/bin/wmp-worker"]
     environment:
       APP_ENV: production
-      DATABASE_URL: postgres://${POSTGRES_USER:-wmp}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-wmp}?sslmode=disable
+      APP_BASE_URL: https://${APP_DOMAIN:-wmp.example.com}
+      DATABASE_URL: ${DATABASE_URL:?DATABASE_URL is required}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required}
-      SMTP_HOST: ${SMTP_HOST:?SMTP_HOST is required}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      MAIL_PROVIDER: ${MAIL_PROVIDER:-smtp}
+      MAIL_API_KEY: ${MAIL_API_KEY:-}
+      MAIL_FROM_NAME: ${MAIL_FROM_NAME:-WMP}
+      SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
-      SMTP_FROM: ${SMTP_FROM:-no-reply@${APP_DOMAIN:-wmp.example.com}}
+      SMTP_FROM: ${SMTP_FROM:-no-reply@wmp.example.com}
       SMTP_TLS: ${SMTP_TLS:-true}
-      WORKER_MODE: external
-      LOG_LEVEL: ${LOG_LEVEL:-info}
+      DEFAULT_ORG_NAME: ${DEFAULT_ORG_NAME:-Simbatech Trading PLC}
       DEFAULT_TIMEZONE: ${DEFAULT_TIMEZONE:-Africa/Addis_Ababa}
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      disable: true
     networks:
-      - internal
+      - wmp_internal
 
   caddy:
-    image: caddy:2.9-alpine
+    image: caddy:2-alpine
     restart: unless-stopped
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:-wmp.example.com}
     ports:
       - "80:80"
       - "443:443"
-    environment:
-      APP_DOMAIN: ${APP_DOMAIN:-wmp.example.com}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
@@ -110,15 +114,13 @@ services:
       api:
         condition: service_healthy
     networks:
-      - edge
+      - wmp_internal
 
 networks:
-  internal:
-    driver: bridge
-  edge:
+  wmp_internal:
     driver: bridge
 
 volumes:
-  pgdata:
+  pgdata_prod:
   caddy_data:
   caddy_config:
