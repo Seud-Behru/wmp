@@ -80,9 +80,46 @@ func (s *Service) GetEffectivePermissions(ctx context.Context, orgID, userID str
 	return &EffectivePermissions{
 		UserID:      userID,
 		OrgID:       orgID,
+		Role:        resolvePrimaryRole(roles),
 		Roles:       roles,
 		Permissions: perms,
 	}, nil
+}
+
+func resolvePrimaryRole(roles []UserRoleAssignment) string {
+	best := ""
+	bestRank := 0
+	for _, r := range roles {
+		name := strings.ToUpper(strings.TrimSpace(r.RoleName))
+		if rank := rolePrecedence(name); rank > bestRank {
+			bestRank = rank
+			best = name
+		} else if best == "" {
+			best = name
+		}
+	}
+	return best
+}
+
+func rolePrecedence(role string) int {
+	switch role {
+	case "ADMIN", "OWNER":
+		return 50
+	case "DEPARTMENT_HEAD", "MANAGER":
+		return 40
+	case "TEAM_LEADER", "TEAM_LEAD":
+		return 30
+	case "EMPLOYEE", "MEMBER":
+		return 20
+	case "INTERN":
+		return 15
+	case "VIEWER":
+		return 10
+	case "GUEST":
+		return 5
+	default:
+		return 1
+	}
 }
 
 func (s *Service) ListRoles(ctx context.Context, orgID string) ([]Role, error) {
@@ -201,7 +238,7 @@ func (s *Service) recordAudit(ctx context.Context, orgID, actorID, action, entit
 
 func normalizeScope(s string) string {
 	u := strings.ToUpper(strings.TrimSpace(s))
-	if u == "ORG" || u == "" {
+	if u == "ORG" || u == "ALL" || u == "" {
 		return ScopeOrganization
 	}
 	return u

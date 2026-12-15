@@ -84,6 +84,7 @@ type UserRoleAssignment struct {
 type EffectivePermissions struct {
 	UserID      string               `json:"userId"`
 	OrgID       string               `json:"orgId"`
+	Role        string               `json:"role"`
 	Roles       []UserRoleAssignment `json:"roles"`
 	Permissions []RolePermission     `json:"permissions"`
 }

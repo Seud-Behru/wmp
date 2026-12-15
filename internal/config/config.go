@@ -33,6 +33,9 @@ type Config struct {
 	MailFromName    string
 	DefaultOrgName  string
 	DefaultTimezone string
+	FrontendURL     string
+	InviteMinTTL    time.Duration
+	InviteMaxTTL    time.Duration
 	WorkerMode      string
 	SwaggerEnabled  bool
 	LogLevel        string
@@ -104,6 +107,15 @@ func LoadFromEnv() (*Config, error) {
 		}
 	}
 
+	frontendURL := strings.TrimRight(strings.TrimSpace(os.Getenv("FRONTEND_URL")), "/")
+	if frontendURL == "" {
+		if len(corsOrigins) > 0 && corsOrigins[0] != "*" {
+			frontendURL = strings.TrimRight(corsOrigins[0], "/")
+		} else {
+			frontendURL = "http://localhost:5173"
+		}
+	}
+
 	return &Config{
 		Env:             env,
 		Addr:            resolveListenAddr(),
@@ -125,6 +137,9 @@ func LoadFromEnv() (*Config, error) {
 		MailFromName:    getEnv("MAIL_FROM_NAME", "WMP"),
 		DefaultOrgName:  getEnv("DEFAULT_ORG_NAME", "Simbatech Trading PLC"),
 		DefaultTimezone: getEnv("DEFAULT_TIMEZONE", "Africa/Addis_Ababa"),
+		FrontendURL:     frontendURL,
+		InviteMinTTL:    getEnvDuration("INVITE_MIN_TTL", time.Hour),
+		InviteMaxTTL:    getEnvDuration("INVITE_MAX_TTL", 90*24*time.Hour),
 		WorkerMode:      strings.ToLower(strings.TrimSpace(getEnv("WORKER_MODE", "embedded"))),
 		SwaggerEnabled:  getEnvBool("SWAGGER_ENABLED", !isProd),
 		LogLevel:        strings.ToLower(strings.TrimSpace(getEnv("LOG_LEVEL", "info"))),

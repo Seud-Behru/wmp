@@ -116,8 +116,8 @@ func TestGetEffectivePermissionsPrecedenceAndEmptyDefaults(t *testing.T) {
 	st := &fakeStore{
 		grants: map[string][]GrantRow{
 			org1 + ":lead": {
-				{Resource: "tasks", Action: "read", ScopeType: ScopeTeam, PermScope: ScopeTeam},
-				{Resource: "tasks", Action: "read", ScopeType: ScopeOrganization, PermScope: ScopeDepartment},
+				{RoleName: "TEAM_LEADER", Resource: "tasks", Action: "read", ScopeType: ScopeTeam, PermScope: ScopeTeam},
+				{RoleName: "TEAM_LEADER", Resource: "tasks", Action: "read", ScopeType: ScopeOrganization, PermScope: ScopeDepartment},
 			},
 		},
 	}
