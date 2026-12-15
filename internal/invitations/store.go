@@ -329,22 +329,27 @@ func (s *PostgresStore) RevokeInvitation(ctx context.Context, orgID, id string, 
 
 func (s *PostgresStore) ValidateToken(ctx context.Context, tokenHash string, now time.Time) (*ValidateInvitationResponse, error) {
 	var res ValidateInvitationResponse
+	var inv Invitation
 	err := s.pool.QueryRow(ctx, `
-		SELECT i.email, i.role, d.name, t.name, i.expires_at
+		SELECT i.email, i.role, d.name, t.name, i.expires_at, i.accepted_at, i.revoked_at
 		FROM invitations i
 		JOIN departments d ON d.id = i.department_id
 		LEFT JOIN teams t ON t.id = i.team_id
 		WHERE i.token_hash = $1
-		  AND i.accepted_at IS NULL
-		  AND i.revoked_at IS NULL
-		  AND i.expires_at > $2
-	`, tokenHash, now).Scan(&res.Email, &res.Role, &res.DepartmentName, &res.TeamName, &res.ExpiresAt)
+	`, tokenHash).Scan(
+		&res.Email, &res.Role, &res.DepartmentName, &res.TeamName,
+		&inv.ExpiresAt, &inv.AcceptedAt, &inv.RevokedAt,
+	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
 	if err != nil {
 		return nil, fmt.Errorf("validate invitation token: %w", err)
 	}
+	if stateErr := invitationStateError(inv, now); stateErr != nil {
+		return nil, stateErr
+	}
+	res.ExpiresAt = inv.ExpiresAt
 	return &res, nil
 }
 
@@ -371,8 +376,8 @@ func (s *PostgresStore) AcceptInviteTx(ctx context.Context, tokenHash, fullName,
 	if err != nil {
 		return nil, nil, fmt.Errorf("lock invitation: %w", err)
 	}
-	if inv.AcceptedAt != nil || inv.RevokedAt != nil || !inv.ExpiresAt.After(now) {
-		return nil, nil, ErrNotFound
+	if stateErr := invitationStateError(inv, now); stateErr != nil {
+		return nil, nil, stateErr
 	}
 
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, inv.OrgID+":"+inv.Email); err != nil {

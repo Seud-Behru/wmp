@@ -149,6 +149,12 @@ const docTemplate = `{
                             "$ref": "#/definitions/helpers.ProblemDetail"
                         }
                     },
+                    "410": {
+                        "description": "Gone",
+                        "schema": {
+                            "$ref": "#/definitions/helpers.ProblemDetail"
+                        }
+                    },
                     "422": {
                         "description": "Unprocessable Entity",
                         "schema": {
@@ -1430,6 +1436,18 @@ const docTemplate = `{
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/helpers.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/helpers.ProblemDetail"
+                        }
+                    },
+                    "410": {
+                        "description": "Gone",
                         "schema": {
                             "$ref": "#/definitions/helpers.ProblemDetail"
                         }
@@ -7146,7 +7164,11 @@ const docTemplate = `{
                 "description": {
                     "type": "string"
                 },
+                "dueAt": {
+                    "type": "string"
+                },
                 "endDate": {
+                    "description": "Deprecated",
                     "type": "string"
                 },
                 "key": {
@@ -7158,7 +7180,11 @@ const docTemplate = `{
                 "ownerId": {
                     "type": "string"
                 },
+                "startAt": {
+                    "type": "string"
+                },
                 "startDate": {
+                    "description": "Deprecated",
                     "type": "string"
                 },
                 "status": {
@@ -7271,7 +7297,11 @@ const docTemplate = `{
                 "description": {
                     "type": "string"
                 },
+                "dueAt": {
+                    "type": "string"
+                },
                 "endDate": {
+                    "description": "Deprecated: read-only, use dueAt",
                     "type": "string"
                 },
                 "id": {
@@ -7292,7 +7322,11 @@ const docTemplate = `{
                 "percentComplete": {
                     "type": "number"
                 },
+                "startAt": {
+                    "type": "string"
+                },
                 "startDate": {
+                    "description": "Deprecated: read-only, use startAt",
                     "type": "string"
                 },
                 "status": {
@@ -7427,7 +7461,11 @@ const docTemplate = `{
                 "description": {
                     "type": "string"
                 },
+                "dueAt": {
+                    "type": "string"
+                },
                 "endDate": {
+                    "description": "Deprecated",
                     "type": "string"
                 },
                 "name": {
@@ -7436,7 +7474,11 @@ const docTemplate = `{
                 "ownerId": {
                     "type": "string"
                 },
+                "startAt": {
+                    "type": "string"
+                },
                 "startDate": {
+                    "description": "Deprecated",
                     "type": "string"
                 },
                 "status": {
@@ -7754,6 +7796,9 @@ const docTemplate = `{
                 "description": {
                     "type": "string"
                 },
+                "dueAt": {
+                    "type": "string"
+                },
                 "dueDate": {
                     "type": "string"
                 },
@@ -7770,6 +7815,9 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "projectId": {
+                    "type": "string"
+                },
+                "startAt": {
                     "type": "string"
                 },
                 "startDate": {
@@ -7808,6 +7856,9 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "description": {
+                    "type": "string"
+                },
+                "dueAt": {
                     "type": "string"
                 },
                 "dueDate": {
@@ -7853,6 +7904,9 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "sourceRefId": {
+                    "type": "string"
+                },
+                "startAt": {
                     "type": "string"
                 },
                 "startDate": {
@@ -8010,6 +8064,9 @@ const docTemplate = `{
                 "description": {
                     "type": "string"
                 },
+                "dueAt": {
+                    "type": "string"
+                },
                 "dueDate": {
                     "type": "string"
                 },
@@ -8020,6 +8077,9 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "priority": {
+                    "type": "string"
+                },
+                "startAt": {
                     "type": "string"
                 },
                 "startDate": {

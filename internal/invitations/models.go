@@ -28,10 +28,26 @@ type AppError struct {
 func (e *AppError) Error() string { return e.Code + ": " + e.Title }
 
 var (
-	ErrNotFound    = &AppError{HTTPStatus: http.StatusNotFound, Code: "NOT_FOUND", Title: "Invitation not found."}
-	ErrForbidden   = &AppError{HTTPStatus: http.StatusForbidden, Code: "FORBIDDEN", Title: "You do not have permission to perform this action."}
-	ErrRateLimited = &AppError{HTTPStatus: http.StatusTooManyRequests, Code: "RATE_LIMITED", Title: "Too many requests. Please try again shortly."}
+	ErrNotFound              = &AppError{HTTPStatus: http.StatusNotFound, Code: "NOT_FOUND", Title: "Invitation not found."}
+	ErrInviteRevoked         = &AppError{HTTPStatus: http.StatusGone, Code: "INVITE_REVOKED", Title: "This invitation has been revoked. Ask your admin for a new invitation."}
+	ErrInviteAlreadyAccepted = &AppError{HTTPStatus: http.StatusConflict, Code: "INVITE_ALREADY_ACCEPTED", Title: "This invitation has already been used. Ask your admin for a new invitation."}
+	ErrInviteExpired         = &AppError{HTTPStatus: http.StatusGone, Code: "INVITE_EXPIRED", Title: "This invitation has expired. Ask your admin for a new invitation."}
+	ErrForbidden             = &AppError{HTTPStatus: http.StatusForbidden, Code: "FORBIDDEN", Title: "You do not have permission to perform this action."}
+	ErrRateLimited           = &AppError{HTTPStatus: http.StatusTooManyRequests, Code: "RATE_LIMITED", Title: "Too many requests. Please try again shortly."}
 )
+
+func invitationStateError(inv Invitation, now time.Time) *AppError {
+	if inv.RevokedAt != nil {
+		return ErrInviteRevoked
+	}
+	if inv.AcceptedAt != nil {
+		return ErrInviteAlreadyAccepted
+	}
+	if !inv.ExpiresAt.After(now) {
+		return ErrInviteExpired
+	}
+	return nil
+}
 
 func NewValidationError(title string) *AppError {
 	return &AppError{HTTPStatus: http.StatusUnprocessableEntity, Code: "VALIDATION_ERROR", Title: title}

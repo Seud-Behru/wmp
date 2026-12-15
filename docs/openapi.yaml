@@ -1147,7 +1147,10 @@ definitions:
         type: string
       description:
         type: string
+      dueAt:
+        type: string
       endDate:
+        description: Deprecated
         type: string
       key:
         type: string
@@ -1155,7 +1158,10 @@ definitions:
         type: string
       ownerId:
         type: string
+      startAt:
+        type: string
       startDate:
+        description: Deprecated
         type: string
       status:
         type: string
@@ -1229,7 +1235,10 @@ definitions:
         type: string
       description:
         type: string
+      dueAt:
+        type: string
       endDate:
+        description: 'Deprecated: read-only, use dueAt'
         type: string
       id:
         type: string
@@ -1243,7 +1252,10 @@ definitions:
         type: string
       percentComplete:
         type: number
+      startAt:
+        type: string
       startDate:
+        description: 'Deprecated: read-only, use startAt'
         type: string
       status:
         type: string
@@ -1331,13 +1343,19 @@ definitions:
         type: string
       description:
         type: string
+      dueAt:
+        type: string
       endDate:
+        description: Deprecated
         type: string
       name:
         type: string
       ownerId:
         type: string
+      startAt:
+        type: string
       startDate:
+        description: Deprecated
         type: string
       status:
         type: string
@@ -1544,6 +1562,8 @@ definitions:
         $ref: '#/definitions/tasks.AssignTaskInput'
       description:
         type: string
+      dueAt:
+        type: string
       dueDate:
         type: string
       estimateHours:
@@ -1555,6 +1575,8 @@ definitions:
       priority:
         type: string
       projectId:
+        type: string
+      startAt:
         type: string
       startDate:
         type: string
@@ -1580,6 +1602,8 @@ definitions:
       depth:
         type: integer
       description:
+        type: string
+      dueAt:
         type: string
       dueDate:
         type: string
@@ -1610,6 +1634,8 @@ definitions:
       seq:
         type: integer
       sourceRefId:
+        type: string
+      startAt:
         type: string
       startDate:
         type: string
@@ -1712,6 +1738,8 @@ definitions:
     properties:
       description:
         type: string
+      dueAt:
+        type: string
       dueDate:
         type: string
       estimateHours:
@@ -1719,6 +1747,8 @@ definitions:
       milestoneId:
         type: string
       priority:
+        type: string
+      startAt:
         type: string
       startDate:
         type: string
@@ -2082,6 +2112,10 @@ paths:
             $ref: '#/definitions/helpers.ProblemDetail'
         "409":
           description: Conflict
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "410":
+          description: Gone
           schema:
             $ref: '#/definitions/helpers.ProblemDetail'
         "422":
@@ -2977,6 +3011,14 @@ paths:
             $ref: '#/definitions/invitations.ValidateInvitationResponse'
         "404":
           description: Not Found
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "410":
+          description: Gone
           schema:
             $ref: '#/definitions/helpers.ProblemDetail'
         "429":

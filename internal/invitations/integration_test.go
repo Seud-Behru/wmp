@@ -126,6 +126,34 @@ func TestInvitationsPostgresAndAuditIntegration(t *testing.T) {
 		mux.ServeHTTP(rec, req)
 		return rec
 	}
+	assertInviteProblem := func(rr *httptest.ResponseRecorder, status int, code string) {
+		t.Helper()
+		var problem struct {
+			Code   string `json:"code"`
+			Status int    `json:"status"`
+		}
+		if err := json.Unmarshal(rr.Body.Bytes(), &problem); err != nil {
+			t.Fatalf("decode problem response: %v; body=%s", err, rr.Body.String())
+		}
+		if rr.Code != status || problem.Status != status || problem.Code != code {
+			t.Fatalf("expected %s (%d), got HTTP %d: %s", code, status, rr.Code, rr.Body.String())
+		}
+	}
+	assertValidateError := func(token string, status int, code string) {
+		t.Helper()
+		path := "/api/v1/invitations/validate"
+		if token != "" {
+			path += "?token=" + url.QueryEscape(token)
+		}
+		assertInviteProblem(doReq(http.MethodGet, path, "", nil), status, code)
+	}
+	assertAcceptError := func(token string, status int, code string) {
+		t.Helper()
+		rr := doReq(http.MethodPost, "/api/v1/auth/accept-invite", "", map[string]any{
+			"token": token, "fullName": "Intern One", "password": "StrongPassword#2026", "confirmPassword": "StrongPassword#2026",
+		})
+		assertInviteProblem(rr, status, code)
+	}
 
 	// 1. Public /auth/register returns 403
 	if rr := doReq(http.MethodPost, "/api/v1/auth/register", "", map[string]any{"email": "x@y.com", "fullName": "Test", "password": "StrongPassword#2026"}); rr.Code != http.StatusForbidden {
@@ -140,6 +168,10 @@ func TestInvitationsPostgresAndAuditIntegration(t *testing.T) {
 	if rr.Code != http.StatusCreated {
 		t.Fatalf("create invitation failed: %d %s", rr.Code, rr.Body.String())
 	}
+	assertValidateError("", http.StatusNotFound, "NOT_FOUND")
+	assertAcceptError("", http.StatusNotFound, "NOT_FOUND")
+	assertValidateError("unknown-invitation-token", http.StatusNotFound, "NOT_FOUND")
+	assertAcceptError("unknown-invitation-token", http.StatusNotFound, "NOT_FOUND")
 	var created invitations.Invitation
 	_ = json.Unmarshal(rr.Body.Bytes(), &created)
 
@@ -169,6 +201,8 @@ func TestInvitationsPostgresAndAuditIntegration(t *testing.T) {
 
 	if rr := doReq(http.MethodGet, "/api/v1/invitations/validate?token="+url.QueryEscape(tok1), "", nil); rr.Code != http.StatusNotFound {
 		t.Fatalf("expected old token 404, got %d", rr.Code)
+	} else {
+		assertInviteProblem(rr, http.StatusNotFound, "NOT_FOUND")
 	}
 	if rr := doReq(http.MethodGet, "/api/v1/invitations/validate?token="+url.QueryEscape(tok2), "", nil); rr.Code != http.StatusOK {
 		t.Fatalf("expected valid token 200, got %d %s", rr.Code, rr.Body.String())
@@ -193,6 +227,46 @@ func TestInvitationsPostgresAndAuditIntegration(t *testing.T) {
 	if tokRes.AccessToken == "" || tokRes.User.Email != "newintern@inv.test" {
 		t.Fatalf("unexpected accept-invite tokens: %+v", tokRes)
 	}
+	assertValidateError(tok2, http.StatusConflict, "INVITE_ALREADY_ACCEPTED")
+	assertAcceptError(tok2, http.StatusConflict, "INVITE_ALREADY_ACCEPTED")
+
+	// Revoked tokens report the same explicit state through both endpoints.
+	revokedExpiresAt := time.Now().UTC().Add(48 * time.Hour).Format(time.RFC3339)
+	rr = doReq(http.MethodPost, "/api/v1/invitations", adminTok, map[string]any{
+		"email": "revoked@inv.test", "role": "EMPLOYEE", "departmentId": deptID, "expiresAt": revokedExpiresAt,
+	})
+	if rr.Code != http.StatusCreated {
+		t.Fatalf("create revoked-state invitation failed: %d %s", rr.Code, rr.Body.String())
+	}
+	revokedTok := extractTok()
+	var revoked invitations.Invitation
+	if err := json.Unmarshal(rr.Body.Bytes(), &revoked); err != nil {
+		t.Fatal(err)
+	}
+	if rr := doReq(http.MethodDelete, "/api/v1/invitations/"+revoked.ID, adminTok, nil); rr.Code != http.StatusOK {
+		t.Fatalf("revoke invitation failed: %d %s", rr.Code, rr.Body.String())
+	}
+	assertValidateError(revokedTok, http.StatusGone, "INVITE_REVOKED")
+	assertAcceptError(revokedTok, http.StatusGone, "INVITE_REVOKED")
+
+	// Expired tokens report the explicit expiry state through both endpoints.
+	expiredExpiresAt := time.Now().UTC().Add(48 * time.Hour).Format(time.RFC3339)
+	rr = doReq(http.MethodPost, "/api/v1/invitations", adminTok, map[string]any{
+		"email": "expired@inv.test", "role": "EMPLOYEE", "departmentId": deptID, "expiresAt": expiredExpiresAt,
+	})
+	if rr.Code != http.StatusCreated {
+		t.Fatalf("create expired-state invitation failed: %d %s", rr.Code, rr.Body.String())
+	}
+	expiredTok := extractTok()
+	var expired invitations.Invitation
+	if err := json.Unmarshal(rr.Body.Bytes(), &expired); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE invitations SET expires_at = now() - interval '1 second' WHERE id = $1::uuid`, expired.ID); err != nil {
+		t.Fatalf("expire invitation fixture: %v", err)
+	}
+	assertValidateError(expiredTok, http.StatusGone, "INVITE_EXPIRED")
+	assertAcceptError(expiredTok, http.StatusGone, "INVITE_EXPIRED")
 
 	// Verify GET /me/permissions returns INTERN role & permissions
 	rr = doReq(http.MethodGet, "/api/v1/me/permissions", tokRes.AccessToken, nil)

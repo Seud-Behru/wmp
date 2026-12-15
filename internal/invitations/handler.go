@@ -141,6 +141,8 @@ func (h *Handler) Revoke(w http.ResponseWriter, r *http.Request) {
 // @Param        token  query     string  true  "Raw invitation token"
 // @Success      200    {object}  ValidateInvitationResponse
 // @Failure      404    {object}  helpers.ProblemDetail
+// @Failure      409    {object}  helpers.ProblemDetail
+// @Failure      410    {object}  helpers.ProblemDetail
 // @Failure      429    {object}  helpers.ProblemDetail
 // @Router       /invitations/validate [get]
 func (h *Handler) Validate(w http.ResponseWriter, r *http.Request) {
@@ -162,6 +164,7 @@ func (h *Handler) Validate(w http.ResponseWriter, r *http.Request) {
 // @Failure      400      {object}  helpers.ProblemDetail
 // @Failure      404      {object}  helpers.ProblemDetail
 // @Failure      409      {object}  helpers.ProblemDetail
+// @Failure      410      {object}  helpers.ProblemDetail
 // @Failure      422      {object}  helpers.ProblemDetail
 // @Failure      429      {object}  helpers.ProblemDetail
 // @Router       /auth/accept-invite [post]

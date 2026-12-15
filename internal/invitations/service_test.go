@@ -214,7 +214,10 @@ func (s *fakeStore) ValidateToken(_ context.Context, tokenHash string, now time.
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, r := range s.invites {
-		if r.tokenHash == tokenHash && computeFakeStatus(r.inv, now) == StatusPending {
+		if r.tokenHash == tokenHash {
+			if stateErr := invitationStateError(r.inv, now); stateErr != nil {
+				return nil, stateErr
+			}
 			return &ValidateInvitationResponse{
 				Email: r.inv.Email, Role: r.inv.Role,
 				DepartmentName: r.inv.DepartmentName, TeamName: r.inv.TeamName, ExpiresAt: r.inv.ExpiresAt,
@@ -229,8 +232,8 @@ func (s *fakeStore) AcceptInviteTx(_ context.Context, tokenHash, fullName, passw
 	defer s.mu.Unlock()
 	for _, r := range s.invites {
 		if r.tokenHash == tokenHash {
-			if computeFakeStatus(r.inv, now) != StatusPending {
-				return nil, nil, ErrNotFound
+			if stateErr := invitationStateError(r.inv, now); stateErr != nil {
+				return nil, nil, stateErr
 			}
 			key := r.inv.OrgID + ":" + strings.ToLower(r.inv.Email)
 			if s.accounts[key] {
@@ -252,6 +255,14 @@ func (s *fakeStore) AcceptInviteTx(_ context.Context, tokenHash, fullName, passw
 		}
 	}
 	return nil, nil, ErrNotFound
+}
+
+func assertInviteError(t *testing.T, err error, code string, status int) {
+	t.Helper()
+	ae, ok := AsAppError(err)
+	if !ok || ae.Code != code || ae.HTTPStatus != status {
+		t.Fatalf("expected %s (%d), got %v", code, status, err)
+	}
 }
 
 func extractInviteToken(t *testing.T, fm *mailer.FakeMailer) string {
@@ -373,9 +384,8 @@ func TestInvitationsScopeRulesExpiryAndLifecycleTableDriven(t *testing.T) {
 	if _, err := svc.Resend(ctx, orgID, headID, invID, ResendInvitationInput{ExpiresAt: now.Add(72 * time.Hour)}, RequestMeta{}); err != nil {
 		t.Fatalf("Resend failed: %v", err)
 	}
-	if _, err := svc.ValidateToken(ctx, tok1); err != ErrNotFound {
-		t.Fatalf("expected old token 404 after resend, got %v", err)
-	}
+	_, oldTokenErr := svc.ValidateToken(ctx, tok1)
+	assertInviteError(t, oldTokenErr, "NOT_FOUND", 404)
 	tok2 := extractInviteToken(t, fm)
 
 	// Accept checks confirmPassword and password policy
@@ -385,21 +395,19 @@ func TestInvitationsScopeRulesExpiryAndLifecycleTableDriven(t *testing.T) {
 		t.Fatal("expected password mismatch error")
 	}
 
-	// Successful accept issues tokens and marks invite ACCEPTED; reusing token gives 404
+	// Successful accept issues tokens and marks invite ACCEPTED; reusing token is distinguished.
 	authRes, err := svc.AcceptInvite(ctx, AcceptInviteInput{
 		Token: tok2, FullName: "Abebe Bikila", Password: "StrongPassword#2026", ConfirmPassword: "StrongPassword#2026",
 	}, RequestMeta{IP: "127.0.0.1"})
 	if err != nil || authRes.AccessToken == "" || authRes.User.Email != "intern1@simbatech.et" {
 		t.Fatalf("AcceptInvite failed: %+v err=%v", authRes, err)
 	}
-	if _, err := svc.ValidateToken(ctx, tok2); err != ErrNotFound {
-		t.Fatalf("expected used token 404, got %v", err)
-	}
-	if _, err := svc.AcceptInvite(ctx, AcceptInviteInput{
+	_, validateUsedErr := svc.ValidateToken(ctx, tok2)
+	assertInviteError(t, validateUsedErr, "INVITE_ALREADY_ACCEPTED", 409)
+	_, acceptUsedErr := svc.AcceptInvite(ctx, AcceptInviteInput{
 		Token: tok2, FullName: "Abebe Bikila", Password: "StrongPassword#2026", ConfirmPassword: "StrongPassword#2026",
-	}, RequestMeta{IP: "127.0.0.1"}); err != ErrNotFound {
-		t.Fatalf("expected reused token accept 404, got %v", err)
-	}
+	}, RequestMeta{IP: "127.0.0.1"})
+	assertInviteError(t, acceptUsedErr, "INVITE_ALREADY_ACCEPTED", 409)
 
 	// Revoke & Expiry edge cases
 	invRevoke, err := svc.Create(ctx, orgID, adminID, CreateInvitationInput{
@@ -412,9 +420,12 @@ func TestInvitationsScopeRulesExpiryAndLifecycleTableDriven(t *testing.T) {
 	if _, err := svc.Revoke(ctx, orgID, adminID, invRevoke.ID, RequestMeta{}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.ValidateToken(ctx, tokRevoke); err != ErrNotFound {
-		t.Fatalf("expected revoked token 404, got %v", err)
-	}
+	_, validateRevokedErr := svc.ValidateToken(ctx, tokRevoke)
+	assertInviteError(t, validateRevokedErr, "INVITE_REVOKED", 410)
+	_, acceptRevokedErr := svc.AcceptInvite(ctx, AcceptInviteInput{
+		Token: tokRevoke, FullName: "Abebe Bikila", Password: "StrongPassword#2026", ConfirmPassword: "StrongPassword#2026",
+	}, RequestMeta{IP: "127.0.0.1"})
+	assertInviteError(t, acceptRevokedErr, "INVITE_REVOKED", 410)
 
 	// Expired token -> generic 404, AND allows creating a new invite for same email once expired
 	if _, err := svc.Create(ctx, orgID, adminID, CreateInvitationInput{
@@ -424,9 +435,18 @@ func TestInvitationsScopeRulesExpiryAndLifecycleTableDriven(t *testing.T) {
 	}
 	tokExp := extractInviteToken(t, fm)
 	now = now.Add(3 * time.Hour)
-	if _, err := svc.ValidateToken(ctx, tokExp); err != ErrNotFound {
-		t.Fatalf("expected expired token 404, got %v", err)
-	}
+	_, validateExpiredErr := svc.ValidateToken(ctx, tokExp)
+	assertInviteError(t, validateExpiredErr, "INVITE_EXPIRED", 410)
+	_, acceptExpiredErr := svc.AcceptInvite(ctx, AcceptInviteInput{
+		Token: tokExp, FullName: "Abebe Bikila", Password: "StrongPassword#2026", ConfirmPassword: "StrongPassword#2026",
+	}, RequestMeta{IP: "127.0.0.1"})
+	assertInviteError(t, acceptExpiredErr, "INVITE_EXPIRED", 410)
+	_, unknownValidateErr := svc.ValidateToken(ctx, "unknown-token")
+	assertInviteError(t, unknownValidateErr, "NOT_FOUND", 404)
+	_, unknownAcceptErr := svc.AcceptInvite(ctx, AcceptInviteInput{
+		Token: "unknown-token", FullName: "Abebe Bikila", Password: "StrongPassword#2026", ConfirmPassword: "StrongPassword#2026",
+	}, RequestMeta{IP: "127.0.0.1"})
+	assertInviteError(t, unknownAcceptErr, "NOT_FOUND", 404)
 	if _, err := svc.Create(ctx, orgID, adminID, CreateInvitationInput{
 		Email: "expiring@simbatech.et", Role: RoleEmployee, DepartmentID: deptA, ExpiresAt: now.Add(24 * time.Hour),
 	}, RequestMeta{}); err != nil {

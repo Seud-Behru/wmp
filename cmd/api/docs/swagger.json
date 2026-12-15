@@ -142,6 +142,12 @@
                             "$ref": "#/definitions/helpers.ProblemDetail"
                         }
                     },
+                    "410": {
+                        "description": "Gone",
+                        "schema": {
+                            "$ref": "#/definitions/helpers.ProblemDetail"
+                        }
+                    },
                     "422": {
                         "description": "Unprocessable Entity",
                         "schema": {
@@ -1423,6 +1429,18 @@
                     },
                     "404": {
                         "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/helpers.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/helpers.ProblemDetail"
+                        }
+                    },
+                    "410": {
+                        "description": "Gone",
                         "schema": {
                             "$ref": "#/definitions/helpers.ProblemDetail"
                         }
@@ -7139,7 +7157,11 @@
                 "description": {
                     "type": "string"
                 },
+                "dueAt": {
+                    "type": "string"
+                },
                 "endDate": {
+                    "description": "Deprecated",
                     "type": "string"
                 },
                 "key": {
@@ -7151,7 +7173,11 @@
                 "ownerId": {
                     "type": "string"
                 },
+                "startAt": {
+                    "type": "string"
+                },
                 "startDate": {
+                    "description": "Deprecated",
                     "type": "string"
                 },
                 "status": {
@@ -7264,7 +7290,11 @@
                 "description": {
                     "type": "string"
                 },
+                "dueAt": {
+                    "type": "string"
+                },
                 "endDate": {
+                    "description": "Deprecated: read-only, use dueAt",
                     "type": "string"
                 },
                 "id": {
@@ -7285,7 +7315,11 @@
                 "percentComplete": {
                     "type": "number"
                 },
+                "startAt": {
+                    "type": "string"
+                },
                 "startDate": {
+                    "description": "Deprecated: read-only, use startAt",
                     "type": "string"
                 },
                 "status": {
@@ -7420,7 +7454,11 @@
                 "description": {
                     "type": "string"
                 },
+                "dueAt": {
+                    "type": "string"
+                },
                 "endDate": {
+                    "description": "Deprecated",
                     "type": "string"
                 },
                 "name": {
@@ -7429,7 +7467,11 @@
                 "ownerId": {
                     "type": "string"
                 },
+                "startAt": {
+                    "type": "string"
+                },
                 "startDate": {
+                    "description": "Deprecated",
                     "type": "string"
                 },
                 "status": {
@@ -7747,6 +7789,9 @@
                 "description": {
                     "type": "string"
                 },
+                "dueAt": {
+                    "type": "string"
+                },
                 "dueDate": {
                     "type": "string"
                 },
@@ -7763,6 +7808,9 @@
                     "type": "string"
                 },
                 "projectId": {
+                    "type": "string"
+                },
+                "startAt": {
                     "type": "string"
                 },
                 "startDate": {
@@ -7801,6 +7849,9 @@
                     "type": "integer"
                 },
                 "description": {
+                    "type": "string"
+                },
+                "dueAt": {
                     "type": "string"
                 },
                 "dueDate": {
@@ -7846,6 +7897,9 @@
                     "type": "integer"
                 },
                 "sourceRefId": {
+                    "type": "string"
+                },
+                "startAt": {
                     "type": "string"
                 },
                 "startDate": {
@@ -8003,6 +8057,9 @@
                 "description": {
                     "type": "string"
                 },
+                "dueAt": {
+                    "type": "string"
+                },
                 "dueDate": {
                     "type": "string"
                 },
@@ -8013,6 +8070,9 @@
                     "type": "string"
                 },
                 "priority": {
+                    "type": "string"
+                },
+                "startAt": {
                     "type": "string"
                 },
                 "startDate": {
