@@ -1,0 +1,219 @@
+package invitations_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"wmp/internal/audit"
+	"wmp/internal/auth"
+	"wmp/internal/config"
+	"wmp/internal/invitations"
+	"wmp/internal/mailer"
+	"wmp/internal/rbac"
+)
+
+func connectPostgres(t *testing.T) *pgxpool.Pool {
+	t.Helper()
+	dsn := os.Getenv("TEST_DATABASE_URL")
+	if dsn == "" {
+		dsn = os.Getenv("DATABASE_URL")
+	}
+	if dsn == "" {
+		dsn = "postgres://wmp:simba-tech@127.0.0.1:5433/wmp?sslmode=disable"
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	pool, err := pgxpool.New(ctx, dsn)
+	if err != nil {
+		t.Skipf("skipping postgres integration test: %v", err)
+	}
+	if err := pool.Ping(ctx); err != nil {
+		pool.Close()
+		t.Skipf("skipping postgres integration test (unreachable): %v", err)
+	}
+	return pool
+}
+
+func TestInvitationsPostgresAndAuditIntegration(t *testing.T) {
+	pool := connectPostgres(t)
+	defer pool.Close()
+
+	ctx := context.Background()
+	var orgID, deptID, teamID, adminID string
+	if err := pool.QueryRow(ctx, `INSERT INTO organizations (name) VALUES ($1) RETURNING id::text`, fmt.Sprintf("Inv Org %d", time.Now().UnixNano())).Scan(&orgID); err != nil {
+		t.Fatalf("insert org: %v", err)
+	}
+	t.Cleanup(func() {
+		cctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		_, _ = pool.Exec(cctx, `DELETE FROM audit_log WHERE org_id = $1::uuid`, orgID)
+		_, _ = pool.Exec(cctx, `DELETE FROM invitations WHERE org_id = $1::uuid`, orgID)
+		_, _ = pool.Exec(cctx, `DELETE FROM refresh_tokens WHERE org_id = $1::uuid`, orgID)
+		_, _ = pool.Exec(cctx, `DELETE FROM team_members WHERE org_id = $1::uuid`, orgID)
+		_, _ = pool.Exec(cctx, `DELETE FROM department_members WHERE org_id = $1::uuid`, orgID)
+		_, _ = pool.Exec(cctx, `DELETE FROM teams WHERE org_id = $1::uuid`, orgID)
+		_, _ = pool.Exec(cctx, `DELETE FROM departments WHERE org_id = $1::uuid`, orgID)
+		_, _ = pool.Exec(cctx, `DELETE FROM user_roles WHERE org_id = $1::uuid`, orgID)
+		_, _ = pool.Exec(cctx, `DELETE FROM users WHERE org_id = $1::uuid`, orgID)
+		_, _ = pool.Exec(cctx, `DELETE FROM organizations WHERE id = $1::uuid`, orgID)
+	})
+
+	if err := pool.QueryRow(ctx, `INSERT INTO users (org_id, email, full_name, status, email_verified_at) VALUES ($1::uuid, 'admin@inv.test', 'Admin', 'ACTIVE', now()) RETURNING id::text`, orgID).Scan(&adminID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO user_roles (org_id, user_id, role_id, scope_type) SELECT $1::uuid, $2::uuid, id, 'ORGANIZATION' FROM roles WHERE is_system = true AND name = 'ADMIN'`, orgID, adminID); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `INSERT INTO departments (org_id, name) VALUES ($1::uuid, 'Engineering') RETURNING id::text`, orgID).Scan(&deptID); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `INSERT INTO teams (org_id, department_id, name) VALUES ($1::uuid, $2::uuid, 'Platform') RETURNING id::text`, orgID, deptID).Scan(&teamID); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := &config.Config{
+		Env: "test", JWTSecret: "inv-integration-secret-at-least-32-chars",
+		AccessTokenTTL: 15 * time.Minute, RefreshTokenTTL: 7 * 24 * time.Hour,
+		FrontendURL: "https://app.simbatech.et", InviteMinTTL: time.Hour, InviteMaxTTL: 90 * 24 * time.Hour,
+	}
+	logger := slog.New(slog.NewJSONHandler(&strings.Builder{}, nil))
+	fm := &mailer.FakeMailer{}
+	aud := &audit.Store{DB: pool, Logger: logger}
+	authSvc := auth.NewService(auth.NewPostgresStore(pool), fm, aud, cfg)
+	authH := auth.NewHandler(authSvc, cfg, logger)
+	rbacSvc := rbac.NewService(rbac.NewPostgresStore(pool), aud)
+	rbacH := rbac.NewHandler(rbacSvc, logger)
+	invSvc := invitations.NewService(invitations.NewPostgresStore(pool), authSvc, fm, aud, cfg, logger)
+	invH := invitations.NewHandler(invSvc, authH, logger)
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/v1/auth/register", authH.Register)
+	mux.HandleFunc("GET /api/v1/invitations/validate", invH.Validate)
+	mux.HandleFunc("POST /api/v1/auth/accept-invite", invH.AcceptInvite)
+	mux.Handle("GET /api/v1/me/permissions", authH.RequireAuth(http.HandlerFunc(rbacH.MePermissions)))
+	mux.Handle("POST /api/v1/invitations", authH.RequireAuth(rbac.RequirePermission(rbacSvc, "create", "invitations", rbac.ScopeDepartment)(http.HandlerFunc(invH.Create))))
+	mux.Handle("GET /api/v1/invitations", authH.RequireAuth(rbac.RequirePermission(rbacSvc, "read", "invitations", rbac.ScopeDepartment)(http.HandlerFunc(invH.List))))
+	mux.Handle("POST /api/v1/invitations/{id}/resend", authH.RequireAuth(rbac.RequirePermission(rbacSvc, "update", "invitations", rbac.ScopeDepartment)(http.HandlerFunc(invH.Resend))))
+	mux.Handle("DELETE /api/v1/invitations/{id}", authH.RequireAuth(rbac.RequirePermission(rbacSvc, "delete", "invitations", rbac.ScopeDepartment)(http.HandlerFunc(invH.Revoke))))
+
+	adminTok, err := auth.SignAccessToken(cfg.JWTSecret, adminID, orgID, time.Now().UTC(), 15*time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	doReq := func(method, path, tok string, body any) *httptest.ResponseRecorder {
+		var buf bytes.Buffer
+		if body != nil {
+			_ = json.NewEncoder(&buf).Encode(body)
+		}
+		req := httptest.NewRequest(method, path, &buf)
+		req.Header.Set("Content-Type", "application/json")
+		if tok != "" {
+			req.Header.Set("Authorization", "Bearer "+tok)
+		}
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		return rec
+	}
+
+	// 1. Public /auth/register returns 403
+	if rr := doReq(http.MethodPost, "/api/v1/auth/register", "", map[string]any{"email": "x@y.com", "fullName": "Test", "password": "StrongPassword#2026"}); rr.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 on /auth/register, got %d", rr.Code)
+	}
+
+	// 2. Create invitation
+	exp1 := time.Now().UTC().Add(48 * time.Hour).Format(time.RFC3339)
+	rr := doReq(http.MethodPost, "/api/v1/invitations", adminTok, map[string]any{
+		"email": "newintern@inv.test", "role": "INTERN", "departmentId": deptID, "teamId": teamID, "expiresAt": exp1,
+	})
+	if rr.Code != http.StatusCreated {
+		t.Fatalf("create invitation failed: %d %s", rr.Code, rr.Body.String())
+	}
+	var created invitations.Invitation
+	_ = json.Unmarshal(rr.Body.Bytes(), &created)
+
+	// 3. Extract token, resend, confirm old token invalid and new token validates
+	extractTok := func() string {
+		msg, ok := fm.Last()
+		if !ok {
+			t.Fatal("expected invite email")
+		}
+		body := msg.TextBody
+		for _, line := range strings.Split(body, "\n") {
+			if strings.Contains(line, "/accept-invite?token=") {
+				u, _ := url.Parse(strings.TrimSpace(line))
+				return u.Query().Get("token")
+			}
+		}
+		t.Fatalf("no token in email: %s", body)
+		return ""
+	}
+	tok1 := extractTok()
+
+	exp2 := time.Now().UTC().Add(72 * time.Hour).Format(time.RFC3339)
+	if rr := doReq(http.MethodPost, "/api/v1/invitations/"+created.ID+"/resend", adminTok, map[string]any{"expiresAt": exp2}); rr.Code != http.StatusOK {
+		t.Fatalf("resend failed: %d %s", rr.Code, rr.Body.String())
+	}
+	tok2 := extractTok()
+
+	if rr := doReq(http.MethodGet, "/api/v1/invitations/validate?token="+url.QueryEscape(tok1), "", nil); rr.Code != http.StatusNotFound {
+		t.Fatalf("expected old token 404, got %d", rr.Code)
+	}
+	if rr := doReq(http.MethodGet, "/api/v1/invitations/validate?token="+url.QueryEscape(tok2), "", nil); rr.Code != http.StatusOK {
+		t.Fatalf("expected valid token 200, got %d %s", rr.Code, rr.Body.String())
+	}
+
+	// 4. Reject unknown field email in accept-invite
+	if rr := doReq(http.MethodPost, "/api/v1/auth/accept-invite", "", map[string]any{
+		"token": tok2, "email": "spoof@evil.test", "fullName": "Intern One", "password": "StrongPassword#2026", "confirmPassword": "StrongPassword#2026",
+	}); rr.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 rejecting email field on accept-invite, got %d", rr.Code)
+	}
+
+	// 5. Accept invite creates ACTIVE user, role, dept/team memberships, and session
+	rr = doReq(http.MethodPost, "/api/v1/auth/accept-invite", "", map[string]any{
+		"token": tok2, "fullName": "Intern One", "password": "StrongPassword#2026", "confirmPassword": "StrongPassword#2026",
+	})
+	if rr.Code != http.StatusOK {
+		t.Fatalf("accept-invite failed: %d %s", rr.Code, rr.Body.String())
+	}
+	var tokRes auth.AuthTokensResponse
+	_ = json.Unmarshal(rr.Body.Bytes(), &tokRes)
+	if tokRes.AccessToken == "" || tokRes.User.Email != "newintern@inv.test" {
+		t.Fatalf("unexpected accept-invite tokens: %+v", tokRes)
+	}
+
+	// Verify GET /me/permissions returns INTERN role & permissions
+	rr = doReq(http.MethodGet, "/api/v1/me/permissions", tokRes.AccessToken, nil)
+	if rr.Code != http.StatusOK {
+		t.Fatalf("GET /me/permissions failed: %d %s", rr.Code, rr.Body.String())
+	}
+	var perms rbac.EffectivePermissions
+	_ = json.Unmarshal(rr.Body.Bytes(), &perms)
+	if perms.Role != "INTERN" || len(perms.Permissions) == 0 {
+		t.Fatalf("expected INTERN role & permissions, got %+v", perms)
+	}
+
+	// Verify GET /invitations?status=ACCEPTED shows accepted invite
+	rr = doReq(http.MethodGet, "/api/v1/invitations?status=ACCEPTED", adminTok, nil)
+	if rr.Code != http.StatusOK || !strings.Contains(rr.Body.String(), "newintern@inv.test") {
+		t.Fatalf("expected ACCEPTED invitation in list, got %d %s", rr.Code, rr.Body.String())
+	}
+
+	// Verify audit_log rows exist for create, resend, accept
+	var auditCnt int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM audit_log WHERE org_id = $1::uuid AND entity = 'invitation'`, orgID).Scan(&auditCnt); err != nil || auditCnt < 3 {
+		t.Fatalf("expected >= 3 invitation audit rows, got %d (err=%v)", auditCnt, err)
+	}
+}

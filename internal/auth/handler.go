@@ -40,29 +40,16 @@ func (h *Handler) OTPIPRateLimit() func(http.Handler) http.Handler {
 }
 
 // Register godoc
-// @Summary      Register a new user account
-// @Description  Creates an INVITED user and emails a 6-digit verification OTP. Always returns a neutral 201 message so email existence is never disclosed.
+// @Summary      Public registration disabled (invitation required)
+// @Description  Self-registration is disabled; new users must join via an administrator or department head invitation.
 // @Tags         Auth
 // @Accept       json
 // @Produce      json
-// @Param        request  body      RegisterInput    true  "Registration details"
-// @Success      201      {object}  MessageResponse
-// @Failure      400      {object}  helpers.ProblemDetail
-// @Failure      422      {object}  helpers.ProblemDetail
-// @Failure      429      {object}  helpers.ProblemDetail
+// @Param        request  body      RegisterInput    false  "Unused"
+// @Failure      403      {object}  helpers.ProblemDetail
 // @Router       /auth/register [post]
 func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
-	var in RegisterInput
-	if err := helpers.DecodeJSON(w, r, &in); err != nil {
-		helpers.WriteProblem(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
-		return
-	}
-	res, err := h.svc.Register(r.Context(), in, metaFromRequest(r))
-	if err != nil {
-		h.handleError(w, r, err)
-		return
-	}
-	_ = helpers.WriteJSON(w, http.StatusCreated, res)
+	helpers.WriteProblem(w, ErrInvitationRequired.HTTPStatus, ErrInvitationRequired.Code, ErrInvitationRequired.Title)
 }
 
 // VerifyOTP godoc
@@ -141,7 +128,7 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 		h.handleError(w, r, err)
 		return
 	}
-	h.setAuthCookies(w, res)
+	h.SetAuthCookies(w, res)
 	_ = helpers.WriteJSON(w, http.StatusOK, res)
 }
 
@@ -165,7 +152,7 @@ func (h *Handler) Refresh(w http.ResponseWriter, r *http.Request) {
 		h.handleError(w, r, err)
 		return
 	}
-	h.setAuthCookies(w, res)
+	h.SetAuthCookies(w, res)
 	_ = helpers.WriteJSON(w, http.StatusOK, res)
 }
 
@@ -265,7 +252,8 @@ func (h *Handler) ResetPassword(w http.ResponseWriter, r *http.Request) {
 	_ = helpers.WriteJSON(w, http.StatusOK, res)
 }
 
-func (h *Handler) setAuthCookies(w http.ResponseWriter, res *AuthTokensResponse) {
+// SetAuthCookies writes the access and rotating refresh cookies using the server cookie policy.
+func (h *Handler) SetAuthCookies(w http.ResponseWriter, res *AuthTokensResponse) {
 	if res == nil {
 		return
 	}

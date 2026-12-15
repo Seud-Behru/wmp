@@ -139,12 +139,37 @@ func TestAuthEndToEndPostgresAndMailpit(t *testing.T) {
 	mux.Handle("GET /api/v1/me", h.RequireAuth(http.HandlerFunc(h.Me)))
 	root := helpers.RequestID(mux)
 
-	// 1. Register -> email arrives in Mailpit
+	// 1. Public /auth/register is disabled -> 403 invitation required
 	regBody := fmt.Sprintf(`{"email":%q,"fullName":"Integration Intern","password":"StrongPassword#2026"}`, email)
 	rec := httptest.NewRecorder()
 	root.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/v1/auth/register", bytes.NewBufferString(regBody)))
-	if rec.Code != http.StatusCreated {
-		t.Fatalf("expected 201 on register, got %d: %s", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "invitation required") {
+		t.Fatalf("expected 403 invitation required on /auth/register, got %d: %s", rec.Code, rec.Body.String())
+	}
+
+	// Seed an INVITED user + VERIFY_EMAIL OTP and trigger resend via Mailpit to test E2E OTP + login flow
+	orgID, err := store.EnsureDefaultOrg(context.Background(), cfg.DefaultOrgName, cfg.DefaultTimezone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pwHash, err := HashPassword("StrongPassword#2026")
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldCode, err := GenerateOTPCode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	past := time.Now().UTC().Add(-2 * time.Minute)
+	if err := store.CreateUserWithOTP(context.Background(), &User{
+		OrgID: orgID, Email: email, FullName: "Integration Intern", PasswordHash: pwHash, Status: UserStatusInvited,
+	}, &OTPCode{
+		OrgID: orgID, Purpose: PurposeVerifyEmail, CodeHash: HashSecret(oldCode), ExpiresAt: past.Add(10 * time.Minute), CreatedAt: past,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.ResendOTP(context.Background(), ResendOTPInput{Email: email}, RequestMeta{IP: "127.0.0.1"}); err != nil {
+		t.Fatal(err)
 	}
 
 	otpCode := fetchCodeFromMailpit(t, email)

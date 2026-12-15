@@ -19,6 +19,7 @@ import (
 	"wmp/internal/config"
 	"wmp/internal/dashboards"
 	"wmp/internal/imports"
+	"wmp/internal/invitations"
 	"wmp/internal/mailer"
 	"wmp/internal/notifications"
 	"wmp/internal/org"
@@ -146,6 +147,10 @@ func main() {
 	impSvc := imports.NewService(impStore, aud)
 	impHandler := imports.NewHandler(impSvc, logger)
 
+	invStore := invitations.NewPostgresStore(pool)
+	invSvc := invitations.NewService(invStore, authSvc, asyncMailer, aud, cfg, logger)
+	invHandler := invitations.NewHandler(invSvc, authHandler, logger)
+
 	handler := newRouter(RouterDeps{
 		Config:               cfg,
 		Logger:               logger,
@@ -163,6 +168,7 @@ func main() {
 		DashboardsHandler:    dashHandler,
 		NotificationsHandler: notifHandler,
 		ImportsHandler:       impHandler,
+		InvitationsHandler:   invHandler,
 	})
 
 	srv := &http.Server{

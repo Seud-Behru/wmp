@@ -57,77 +57,24 @@ func (s *Service) SetClock(fn func() time.Time) {
 	s.resendLimiter = helpers.NewRateLimiterWithClock(1, otpResendCooldown, fn)
 }
 
-// Register creates an INVITED user and emails a 6-digit verification OTP while hiding whether the email exists.
-func (s *Service) Register(ctx context.Context, in RegisterInput, meta RequestMeta) (*MessageResponse, error) {
-	email := NormalizeEmail(in.Email)
-	if !ValidateEmail(email) {
-		return nil, NewValidationError("A valid email address is required.")
-	}
-	fullName := strings.TrimSpace(in.FullName)
-	if len(fullName) < 2 || len(fullName) > 120 {
-		return nil, NewValidationError("Full name must be between 2 and 120 characters.")
-	}
-	if msg := ValidatePassword(in.Password); msg != "" {
-		return nil, NewValidationError(msg)
-	}
+// Register is disabled because onboarding is strictly invitation-only.
+func (s *Service) Register(_ context.Context, _ RegisterInput, _ RequestMeta) (*MessageResponse, error) {
+	return nil, ErrInvitationRequired
+}
 
-	orgID, err := s.store.EnsureDefaultOrg(ctx, s.cfg.DefaultOrgName, s.cfg.DefaultTimezone)
-	if err != nil {
-		return nil, fmt.Errorf("resolve org: %w", err)
-	}
-
-	existing, err := s.store.GetUserByEmail(ctx, orgID, email)
-	if err == nil && existing != nil {
-		// Run bcrypt work so duplicate registration timing matches fresh registration and does not leak existence.
-		VerifyDummyPassword(in.Password)
-		return &MessageResponse{Message: neutralRegisterMsg}, nil
-	}
-	if err != nil && !errors.Is(err, ErrNotFound) {
-		return nil, fmt.Errorf("check existing user: %w", err)
-	}
-
-	pwHash, err := HashPassword(in.Password)
-	if err != nil {
-		return nil, fmt.Errorf("hash password: %w", err)
-	}
-
-	code, err := GenerateOTPCode()
+// BuildTokenResponse signs a 15-minute access JWT for an already-persisted session.
+func (s *Service) BuildTokenResponse(user *User, rawRefresh string, now time.Time) (*AuthTokensResponse, error) {
+	accessToken, err := SignAccessToken(s.cfg.JWTSecret, user.ID, user.OrgID, now, s.cfg.AccessTokenTTL)
 	if err != nil {
 		return nil, err
 	}
-
-	now := s.nowFn().UTC()
-	user := &User{
-		OrgID:        orgID,
-		Email:        email,
-		FullName:     fullName,
-		PasswordHash: pwHash,
-		Status:       UserStatusInvited,
-	}
-	otp := &OTPCode{
-		OrgID:     orgID,
-		Purpose:   PurposeVerifyEmail,
-		CodeHash:  HashSecret(code),
-		ExpiresAt: now.Add(verifyOTPTTL),
-		CreatedAt: now,
-	}
-
-	if err := s.store.CreateUserWithOTP(ctx, user, otp); err != nil {
-		if errors.Is(err, ErrNotFound) {
-			// Concurrent duplicate insert raced: return neutral 201 without leaking.
-			return &MessageResponse{Message: neutralRegisterMsg}, nil
-		}
-		return nil, fmt.Errorf("register user: %w", err)
-	}
-
-	s.sendEmailBestEffort(ctx, mailer.Message{
-		To:       email,
-		Subject:  "Verify your WMP email address",
-		TextBody: fmt.Sprintf("Welcome to WMP.\n\nYour 6-digit verification code is: %s\nIt expires in 10 minutes.\n", code),
-	})
-
-	s.recordAudit(ctx, &orgID, &user.ID, meta, "auth.register", "user", &user.ID)
-	return &MessageResponse{Message: neutralRegisterMsg}, nil
+	return &AuthTokensResponse{
+		AccessToken:  accessToken,
+		TokenType:    "Bearer",
+		ExpiresIn:    int(s.cfg.AccessTokenTTL.Seconds()),
+		RefreshToken: rawRefresh,
+		User:         toUserProfile(user),
+	}, nil
 }
 
 // VerifyOTP validates a 6-digit VERIFY_EMAIL OTP and activates the user inside a transaction.

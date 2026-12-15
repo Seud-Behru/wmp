@@ -321,6 +321,40 @@ func mustExtractCode(t *testing.T, fm *mailer.FakeMailer) string {
 	return m[1]
 }
 
+func seedUserWithOTP(t *testing.T, svc *Service, store *fakeStore, email, fullName, password string) string {
+	t.Helper()
+	if msg := ValidatePassword(password); msg != "" {
+		t.Fatalf("seedUserWithOTP invalid password: %s", msg)
+	}
+	pwHash, err := HashPassword(password)
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, err := GenerateOTPCode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := svc.nowFn().UTC()
+	u := &User{
+		OrgID:        store.orgID,
+		Email:        NormalizeEmail(email),
+		FullName:     fullName,
+		PasswordHash: pwHash,
+		Status:       UserStatusInvited,
+	}
+	otp := &OTPCode{
+		OrgID:     store.orgID,
+		Purpose:   PurposeVerifyEmail,
+		CodeHash:  HashSecret(code),
+		ExpiresAt: now.Add(verifyOTPTTL),
+		CreatedAt: now,
+	}
+	if err := store.CreateUserWithOTP(context.Background(), u, otp); err != nil {
+		t.Fatal(err)
+	}
+	return code
+}
+
 func TestPasswordPolicyTableDriven(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -336,62 +370,37 @@ func TestPasswordPolicyTableDriven(t *testing.T) {
 		{"valid strong password", "WmpIntern#2026", false},
 	}
 
-	svc := NewService(newFakeStore(), &mailer.FakeMailer{}, &fakeAudit{}, testCfg())
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := svc.Register(context.Background(), RegisterInput{
-				Email:    "teferi@simbatech.et",
-				FullName: "Teferi Tesfaye",
-				Password: tc.password,
-			}, RequestMeta{IP: "127.0.0.1"})
-			if tc.wantErr && err == nil {
+			msg := ValidatePassword(tc.password)
+			if tc.wantErr && msg == "" {
 				t.Fatalf("expected validation error for %q", tc.password)
 			}
-			if !tc.wantErr && err != nil {
-				t.Fatalf("expected valid password, got %v", err)
+			if !tc.wantErr && msg != "" {
+				t.Fatalf("expected valid password, got %s", msg)
 			}
 		})
 	}
 }
 
-func TestRegisterDuplicateNeutralAndLoginBeforeVerify(t *testing.T) {
+func TestRegisterDisabledRequiresInvitationAndLoginBeforeVerify(t *testing.T) {
 	store := newFakeStore()
 	fm := &mailer.FakeMailer{}
 	aud := &fakeAudit{}
 	svc := NewService(store, fm, aud, testCfg())
 	ctx := context.Background()
 
-	// 1. Register user
-	res, err := svc.Register(ctx, RegisterInput{
+	if _, err := svc.Register(ctx, RegisterInput{
 		Email:    "hana@simbatech.et",
 		FullName: "Hana Bekele",
 		Password: "StrongPassword#9",
-	}, RequestMeta{IP: "127.0.0.1"})
-	if err != nil {
-		t.Fatalf("register failed: %v", err)
-	}
-	if res.Message == "" {
-		t.Fatal("expected neutral register message")
+	}, RequestMeta{IP: "127.0.0.1"}); err != ErrInvitationRequired {
+		t.Fatalf("expected ErrInvitationRequired, got %v", err)
 	}
 
-	// 2. Duplicate registration returns identical neutral message and does NOT overwrite password or add duplicate user
-	dupRes, err := svc.Register(ctx, RegisterInput{
-		Email:    "HANA@simbatech.et",
-		FullName: "Attacker",
-		Password: "AnotherStrongPassword#9",
-	}, RequestMeta{IP: "127.0.0.1"})
-	if err != nil {
-		t.Fatalf("duplicate register returned error: %v", err)
-	}
-	if dupRes.Message != res.Message {
-		t.Fatalf("duplicate register leaked existence: got %q want %q", dupRes.Message, res.Message)
-	}
-	if len(store.users) != 1 {
-		t.Fatalf("expected 1 user in store, got %d", len(store.users))
-	}
-
-	// 3. Login before verification returns identical invalid credentials error
-	_, err = svc.Login(ctx, LoginInput{Email: "hana@simbatech.et", Password: "StrongPassword#9"}, RequestMeta{})
+	// Unverified (INVITED) user still receives identical ErrInvalidCredentials before OTP verification.
+	_ = seedUserWithOTP(t, svc, store, "hana@simbatech.et", "Hana Bekele", "StrongPassword#9")
+	_, err := svc.Login(ctx, LoginInput{Email: "hana@simbatech.et", Password: "StrongPassword#9"}, RequestMeta{})
 	if err != ErrInvalidCredentials {
 		t.Fatalf("expected ErrInvalidCredentials before verify, got %v", err)
 	}
@@ -407,14 +416,7 @@ func TestOTPVerifyWrongExpiredReusedMaxAttemptsAndResendCooldown(t *testing.T) {
 	now := time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)
 	svc.SetClock(func() time.Time { return now })
 
-	if _, err := svc.Register(ctx, RegisterInput{
-		Email:    "otp@simbatech.et",
-		FullName: "OTP Tester",
-		Password: "StrongPassword#9",
-	}, RequestMeta{}); err != nil {
-		t.Fatal(err)
-	}
-	firstCode := mustExtractCode(t, fm)
+	firstCode := seedUserWithOTP(t, svc, store, "otp@simbatech.et", "OTP Tester", "StrongPassword#9")
 
 	// 1. Resend within 60s fails with cooldown
 	now = now.Add(30 * time.Second)
@@ -480,8 +482,8 @@ func TestLockoutRotationReuseLogoutAndResetPassword(t *testing.T) {
 	now := time.Date(2026, 12, 4, 11, 0, 0, 0, time.UTC)
 	svc.SetClock(func() time.Time { return now })
 
-	_, _ = svc.Register(ctx, RegisterInput{Email: "bob@simbatech.et", FullName: "Bob", Password: "StrongPassword#9"}, RequestMeta{})
-	_, _ = svc.VerifyOTP(ctx, VerifyOTPInput{Email: "bob@simbatech.et", Code: mustExtractCode(t, fm)}, RequestMeta{})
+	code := seedUserWithOTP(t, svc, store, "bob@simbatech.et", "Bob", "StrongPassword#9")
+	_, _ = svc.VerifyOTP(ctx, VerifyOTPInput{Email: "bob@simbatech.et", Code: code}, RequestMeta{})
 
 	// 5 failed logins lock account for 15 minutes
 	for i := 1; i <= 4; i++ {

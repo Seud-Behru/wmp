@@ -16,6 +16,7 @@ import (
 	"wmp/internal/dashboards"
 	"wmp/internal/helpers"
 	"wmp/internal/imports"
+	"wmp/internal/invitations"
 	"wmp/internal/notifications"
 	"wmp/internal/org"
 	"wmp/internal/penalties"
@@ -43,6 +44,7 @@ type RouterDeps struct {
 	DashboardsHandler    *dashboards.Handler
 	NotificationsHandler *notifications.Handler
 	ImportsHandler       *imports.Handler
+	InvitationsHandler   *invitations.Handler
 }
 
 // newRouter wires all routes, Swagger UI, and the middleware chain in one organized location.
@@ -63,6 +65,7 @@ func newRouter(deps RouterDeps) http.Handler {
 	registerAuditCollabDashboardRoutes(mux, deps.AuthHandler, deps.RBACService, deps.AuditHandler, deps.CollaborationHandler, deps.DashboardsHandler)
 	registerNotificationRoutes(mux, deps.AuthHandler, deps.NotificationsHandler)
 	registerImportRoutes(mux, deps.AuthHandler, deps.RBACService, deps.ImportsHandler)
+	registerInvitationRoutes(mux, deps.AuthHandler, deps.RBACService, deps.InvitationsHandler)
 
 	// Per-IP baseline rate limit across all /api/v1 endpoints (health/ready remain unthrottled for probes).
 	apiLimiter := helpers.NewRateLimiter(120, time.Minute)
@@ -338,6 +341,24 @@ func registerImportRoutes(mux *http.ServeMux, authH *auth.Handler, rbacSvc *rbac
 	mux.Handle("GET /api/v1/imports/{id}", guard("read", "imports", rbac.ScopeOrganization, impH.GetBatch))
 	mux.Handle("POST /api/v1/imports/{id}/commit", guard("create", "imports", rbac.ScopeOrganization, impH.Commit))
 	mux.Handle("POST /api/v1/imports/{id}/rollback", guard("create", "imports", rbac.ScopeOrganization, impH.Rollback))
+}
+
+func registerInvitationRoutes(mux *http.ServeMux, authH *auth.Handler, rbacSvc *rbac.Service, invH *invitations.Handler) {
+	if authH == nil || rbacSvc == nil || invH == nil {
+		return
+	}
+	pubRL := invH.PublicIPRateLimit()
+	guard := func(action, resource, scope string, fn http.HandlerFunc) http.Handler {
+		return authH.RequireAuth(rbac.RequirePermission(rbacSvc, action, resource, scope)(fn))
+	}
+
+	mux.Handle("GET /api/v1/invitations/validate", pubRL(http.HandlerFunc(invH.Validate)))
+	mux.Handle("POST /api/v1/auth/accept-invite", pubRL(http.HandlerFunc(invH.AcceptInvite)))
+
+	mux.Handle("POST /api/v1/invitations", guard("create", "invitations", rbac.ScopeDepartment, invH.Create))
+	mux.Handle("GET /api/v1/invitations", guard("read", "invitations", rbac.ScopeDepartment, invH.List))
+	mux.Handle("POST /api/v1/invitations/{id}/resend", guard("update", "invitations", rbac.ScopeDepartment, invH.Resend))
+	mux.Handle("DELETE /api/v1/invitations/{id}", guard("delete", "invitations", rbac.ScopeDepartment, invH.Revoke))
 }
 
 func healthHandler() http.HandlerFunc {

@@ -122,6 +122,9 @@ func TestSystemAndSwaggerRoutes(t *testing.T) {
 		if !strings.Contains(rec.Body.String(), "/imports") {
 			t.Fatalf("expected /imports documented in %s", path)
 		}
+		if !strings.Contains(rec.Body.String(), "/invitations") || !strings.Contains(rec.Body.String(), "/auth/accept-invite") {
+			t.Fatalf("expected invitation routes documented in %s", path)
+		}
 	}
 }
 

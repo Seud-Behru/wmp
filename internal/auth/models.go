@@ -40,6 +40,7 @@ var (
 	ErrInvalidToken       = &AppError{HTTPStatus: http.StatusUnauthorized, Code: "INVALID_TOKEN", Title: "Authentication token is invalid."}
 	ErrTokenExpired       = &AppError{HTTPStatus: http.StatusUnauthorized, Code: "TOKEN_EXPIRED", Title: "Authentication token has expired."}
 	ErrTokenReuse         = &AppError{HTTPStatus: http.StatusUnauthorized, Code: "TOKEN_REUSE_DETECTED", Title: "Refresh token reuse detected; session family revoked."}
+	ErrInvitationRequired = &AppError{HTTPStatus: http.StatusForbidden, Code: "INVITATION_REQUIRED", Title: "invitation required"}
 	ErrNotFound           = &AppError{HTTPStatus: http.StatusNotFound, Code: "NOT_FOUND", Title: "Resource not found."}
 )
 
