@@ -11,9 +11,10 @@ import (
 	"wmp/internal/rbac"
 )
 
-// BlockedNotifyHook alerts team leads when a work log reports BLOCKED.
+// BlockedNotifyHook alerts team leads when a work log reports BLOCKED and notifies interns on review.
 type BlockedNotifyHook interface {
 	NotifyBlockedWorkLog(ctx context.Context, orgID, taskID, actorID string) error
+	NotifyWorkLogReviewed(ctx context.Context, orgID, recipientID, workLogID, decision, note string) error
 }
 
 // Service enforces FR-LOG-01..06, BR-05, daily 24h caps, 0.25h steps, edit/backfill windows,
@@ -120,7 +121,16 @@ func (s *Service) CreateWorkLog(ctx context.Context, orgID, actorID string, in C
 		return nil, err
 	}
 
-	wl, err := s.store.CreateWorkLog(ctx, orgID, actorID, in, s.nowFn())
+	isIntern, err := s.store.IsInternOnly(ctx, orgID, actorID)
+	if err != nil {
+		return nil, err
+	}
+	approvalStatus := ApprovalApproved
+	if isIntern {
+		approvalStatus = ApprovalPending
+	}
+
+	wl, err := s.store.CreateWorkLog(ctx, orgID, actorID, in, approvalStatus, s.nowFn())
 	if err != nil {
 		return nil, err
 	}
@@ -179,7 +189,12 @@ func (s *Service) UpdateWorkLog(ctx context.Context, orgID, actorID, id string, 
 		return nil, err
 	}
 
-	after, err := s.store.UpdateWorkLog(ctx, orgID, id, in, s.nowFn())
+	isIntern, err := s.store.IsInternOnly(ctx, orgID, actorID)
+	if err != nil {
+		return nil, err
+	}
+
+	after, err := s.store.UpdateWorkLog(ctx, orgID, id, in, isIntern, s.nowFn())
 	if err != nil {
 		return nil, err
 	}
@@ -190,6 +205,113 @@ func (s *Service) UpdateWorkLog(ctx context.Context, orgID, actorID, id string, 
 		}
 	}
 	s.recordAudit(ctx, orgID, actorID, meta, "worklogs.updated", "work_log", id, before, after)
+	return after, nil
+}
+
+func (s *Service) DeleteWorkLog(ctx context.Context, orgID, actorID, id string, expectedVersion int, meta RequestMeta) error {
+	if expectedVersion <= 0 {
+		return NewValidationError("version is required for optimistic concurrency.")
+	}
+	before, err := s.store.GetWorkLog(ctx, orgID, id)
+	if err != nil {
+		return err
+	}
+	if before.UserID != actorID {
+		canDept, err := s.canDeptUpdate(ctx, orgID, actorID)
+		if err != nil {
+			return err
+		}
+		if !canDept {
+			return ErrForbidden
+		}
+	}
+	isIntern, err := s.store.IsInternOnly(ctx, orgID, before.UserID)
+	if err != nil {
+		return err
+	}
+	settings, err := s.store.GetOrgLogSettings(ctx, orgID)
+	if err != nil {
+		return err
+	}
+	loc := s.resolveLoc(settings.Timezone)
+	if err := ValidateLogDate(before.LogDate, s.nowFn(), settings.EditWindowDays, loc); err != nil {
+		return err
+	}
+
+	if err := s.store.DeleteWorkLog(ctx, orgID, id, expectedVersion, isIntern); err != nil {
+		return err
+	}
+	s.recordAudit(ctx, orgID, actorID, meta, "worklogs.deleted", "work_log", id, before, nil)
+	return nil
+}
+
+func (s *Service) ListReviewQueue(ctx context.Context, orgID, reviewerID, status, teamID, deptID, filterUserID, fromDate, toDate string, lp helpers.ListParams) (helpers.PagedResult[WorkLog], error) {
+	status = strings.ToUpper(strings.TrimSpace(status))
+	if status == "" {
+		status = ApprovalPending
+	}
+	if status != ApprovalPending && status != ApprovalRejected && status != ApprovalApproved {
+		return helpers.PagedResult[WorkLog]{}, NewValidationError("status must be PENDING_REVIEW, APPROVED, or REJECTED.")
+	}
+	if teamID != "" && !helpers.IsValidUUID(teamID) {
+		return helpers.PagedResult[WorkLog]{}, NewValidationError("teamId must be a valid UUID.")
+	}
+	if deptID != "" && !helpers.IsValidUUID(deptID) {
+		return helpers.PagedResult[WorkLog]{}, NewValidationError("departmentId must be a valid UUID.")
+	}
+	if filterUserID != "" && !helpers.IsValidUUID(filterUserID) {
+		return helpers.PagedResult[WorkLog]{}, NewValidationError("userId must be a valid UUID.")
+	}
+
+	items, total, err := s.store.ListReviewQueue(ctx, orgID, reviewerID, status, teamID, deptID, filterUserID, fromDate, toDate, lp)
+	if err != nil {
+		return helpers.PagedResult[WorkLog]{}, err
+	}
+	return helpers.PagedResult[WorkLog]{Items: items, Total: total, Page: lp.Page, PageSize: lp.PageSize}, nil
+}
+
+func (s *Service) ApproveWorkLog(ctx context.Context, orgID, reviewerID, id string, in ApproveWorkLogInput, meta RequestMeta) (*WorkLog, error) {
+	return s.reviewWorkLog(ctx, orgID, reviewerID, id, ApprovalApproved, strings.TrimSpace(in.Note), in.Version, meta)
+}
+
+func (s *Service) RejectWorkLog(ctx context.Context, orgID, reviewerID, id string, in RejectWorkLogInput, meta RequestMeta) (*WorkLog, error) {
+	note := strings.TrimSpace(in.Note)
+	if note == "" {
+		return nil, NewValidationError("note is required when rejecting a work log.")
+	}
+	return s.reviewWorkLog(ctx, orgID, reviewerID, id, ApprovalRejected, note, in.Version, meta)
+}
+
+func (s *Service) reviewWorkLog(ctx context.Context, orgID, reviewerID, id, decision, note string, expectedVersion int, meta RequestMeta) (*WorkLog, error) {
+	before, err := s.store.GetWorkLog(ctx, orgID, id)
+	if err != nil {
+		return nil, err
+	}
+	// A reviewer can never review their own work log.
+	if before.UserID == reviewerID {
+		return nil, ErrForbidden
+	}
+	allowed, err := s.store.CanReviewUser(ctx, orgID, reviewerID, before.UserID)
+	if err != nil {
+		return nil, err
+	}
+	if !allowed {
+		return nil, ErrForbidden
+	}
+
+	after, err := s.store.ReviewWorkLog(ctx, orgID, reviewerID, id, decision, note, expectedVersion, s.nowFn())
+	if err != nil {
+		return nil, err
+	}
+
+	action := "worklogs.approved"
+	if decision == ApprovalRejected {
+		action = "worklogs.rejected"
+	}
+	s.recordAudit(ctx, orgID, reviewerID, meta, action, "work_log", id, before, after)
+	if s.notifyHook != nil {
+		_ = s.notifyHook.NotifyWorkLogReviewed(ctx, orgID, after.UserID, after.ID, decision, note)
+	}
 	return after, nil
 }
 

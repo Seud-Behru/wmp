@@ -125,6 +125,9 @@ func TestSystemAndSwaggerRoutes(t *testing.T) {
 		if !strings.Contains(rec.Body.String(), "/invitations") || !strings.Contains(rec.Body.String(), "/auth/accept-invite") {
 			t.Fatalf("expected invitation routes documented in %s", path)
 		}
+		if !strings.Contains(rec.Body.String(), "/work-logs/review-queue") || !strings.Contains(rec.Body.String(), "/work-logs/{id}/approve") || !strings.Contains(rec.Body.String(), "/work-logs/{id}/reject") {
+			t.Fatalf("expected work-log approval routes documented in %s", path)
+		}
 	}
 }
 

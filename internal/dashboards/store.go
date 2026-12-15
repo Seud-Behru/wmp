@@ -95,12 +95,15 @@ func (s *PostgresStore) GetPersonalDashboardData(ctx context.Context, orgID, use
 	}
 
 	if err := s.pool.QueryRow(ctx, `
-		SELECT COALESCE(assigned_tasks, 0), COALESCE(completed_tasks, 0), COALESCE(blocked_tasks, 0), COALESCE(overdue_tasks, 0)
+		SELECT COALESCE(assigned_tasks, 0), COALESCE(completed_tasks, 0), COALESCE(blocked_tasks, 0), COALESCE(overdue_tasks, 0),
+		       COALESCE(approved_hours, 0)::float8, COALESCE(awaiting_review_hours, 0)::float8
 		FROM v_personal_kpis
 		WHERE org_id = $1::uuid AND user_id = $2::uuid
-	`, orgID, userID).Scan(&dash.KPIs.AssignedTasks, &dash.KPIs.CompletedTasks, &dash.KPIs.BlockedTasks, &dash.KPIs.OverdueTasks); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+	`, orgID, userID).Scan(&dash.KPIs.AssignedTasks, &dash.KPIs.CompletedTasks, &dash.KPIs.BlockedTasks, &dash.KPIs.OverdueTasks, &dash.KPIs.ApprovedHours, &dash.KPIs.AwaitingReviewHours); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return nil, err
 	}
+	dash.ApprovedHours = dash.KPIs.ApprovedHours
+	dash.AwaitingReviewHours = dash.KPIs.AwaitingReviewHours
 
 	if s.wlSvc != nil {
 		missing, err := s.wlSvc.ListMyMissingLogs(ctx, orgID, userID, "", "")
@@ -163,12 +166,14 @@ func (s *PostgresStore) GetProjectKPIs(ctx context.Context, orgID, projectID str
 	err := s.pool.QueryRow(ctx, `
 		SELECT project_id::text, project_key, project_name,
 		       total_tasks, completed_tasks, blocked_tasks, overdue_tasks,
+		       approved_hours, awaiting_review_hours,
 		       on_time_completed_tasks, completed_with_due_tasks, weekly_throughput
 		FROM v_project_kpis
 		WHERE org_id = $1::uuid AND project_id = $2::uuid
 	`, orgID, projectID).Scan(
 		&k.ProjectID, &k.ProjectKey, &k.ProjectName,
 		&k.TotalTasks, &k.CompletedTasks, &k.BlockedTasks, &k.OverdueTasks,
+		&k.ApprovedHours, &k.AwaitingReviewHours,
 		&onTimeDone, &doneWithDue, &k.WeeklyThroughput,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {

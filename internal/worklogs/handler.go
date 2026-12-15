@@ -3,6 +3,7 @@ package worklogs
 import (
 	"log/slog"
 	"net/http"
+	"strconv"
 
 	"wmp/internal/auth"
 	"wmp/internal/helpers"
@@ -177,6 +178,150 @@ func (h *Handler) UpdateWorkLog(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	res, err := h.svc.UpdateWorkLog(r.Context(), p.OrgID, p.UserID, id, in, metaFromRequest(r))
+	if err != nil {
+		h.handleErr(w, r, err)
+		return
+	}
+	_ = helpers.WriteJSON(w, http.StatusOK, res)
+}
+
+// DeleteWorkLog godoc
+// @Summary      Delete a work log (interns may only delete PENDING_REVIEW or REJECTED logs)
+// @Tags         WorkLogs
+// @Security     BearerAuth
+// @Param        id       path  string  true  "Work Log UUID"
+// @Param        version  query int     true  "Expected work log version"
+// @Success      204
+// @Failure      403      {object}  helpers.ProblemDetail
+// @Failure      404      {object}  helpers.ProblemDetail
+// @Failure      409      {object}  helpers.ProblemDetail
+// @Failure      422      {object}  helpers.ProblemDetail
+// @Router       /work-logs/{id} [delete]
+func (h *Handler) DeleteWorkLog(w http.ResponseWriter, r *http.Request) {
+	p, _ := auth.PrincipalFromContext(r.Context())
+	id := r.PathValue("id")
+	if !helpers.IsValidUUID(id) {
+		helpers.WriteProblem(w, http.StatusNotFound, "NOT_FOUND", "Resource not found.")
+		return
+	}
+	var version int
+	if rawVer := r.URL.Query().Get("version"); rawVer != "" {
+		v, err := strconv.Atoi(rawVer)
+		if err != nil {
+			helpers.WriteProblem(w, http.StatusUnprocessableEntity, "VALIDATION_ERROR", "version must be an integer.")
+			return
+		}
+		version = v
+	} else if r.ContentLength > 0 {
+		var body struct {
+			Version int `json:"version"`
+		}
+		if err := helpers.DecodeJSON(w, r, &body); err != nil {
+			helpers.WriteProblem(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
+			return
+		}
+		version = body.Version
+	}
+	if err := h.svc.DeleteWorkLog(r.Context(), p.OrgID, p.UserID, id, version, metaFromRequest(r)); err != nil {
+		h.handleErr(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// ListReviewQueue godoc
+// @Summary      List intern work logs awaiting review (scoped by team/department/all)
+// @Tags         WorkLogs
+// @Security     BearerAuth
+// @Produce      json
+// @Param        status        query     string  false  "PENDING_REVIEW | APPROVED | REJECTED (default PENDING_REVIEW)"
+// @Param        teamId        query     string  false  "Filter by team UUID"
+// @Param        departmentId  query     string  false  "Filter by department UUID"
+// @Param        userId        query     string  false  "Filter by intern user UUID"
+// @Param        from          query     string  false  "Start date (YYYY-MM-DD)"
+// @Param        to            query     string  false  "End date (YYYY-MM-DD)"
+// @Param        page          query     int     false  "Page number"
+// @Param        pageSize      query     int     false  "Items per page"
+// @Success      200           {object}  WorkLogsPage
+// @Failure      403           {object}  helpers.ProblemDetail
+// @Router       /work-logs/review-queue [get]
+func (h *Handler) ListReviewQueue(w http.ResponseWriter, r *http.Request) {
+	p, _ := auth.PrincipalFromContext(r.Context())
+	q := r.URL.Query()
+	res, err := h.svc.ListReviewQueue(
+		r.Context(), p.OrgID, p.UserID,
+		q.Get("status"), q.Get("teamId"), q.Get("departmentId"), q.Get("userId"), q.Get("from"), q.Get("to"),
+		helpers.ParseListParams(r, workLogSorts, "logDate"),
+	)
+	if err != nil {
+		h.handleErr(w, r, err)
+		return
+	}
+	_ = helpers.WriteJSON(w, http.StatusOK, res)
+}
+
+// ApproveWorkLog godoc
+// @Summary      Approve an intern work log
+// @Tags         WorkLogs
+// @Security     BearerAuth
+// @Accept       json
+// @Produce      json
+// @Param        id       path      string               true   "Work Log UUID"
+// @Param        request  body      ApproveWorkLogInput  false  "Optional review note and version"
+// @Success      200      {object}  WorkLog
+// @Failure      403      {object}  helpers.ProblemDetail
+// @Failure      404      {object}  helpers.ProblemDetail
+// @Failure      409      {object}  helpers.ProblemDetail
+// @Router       /work-logs/{id}/approve [post]
+func (h *Handler) ApproveWorkLog(w http.ResponseWriter, r *http.Request) {
+	p, _ := auth.PrincipalFromContext(r.Context())
+	id := r.PathValue("id")
+	if !helpers.IsValidUUID(id) {
+		helpers.WriteProblem(w, http.StatusNotFound, "NOT_FOUND", "Resource not found.")
+		return
+	}
+	var in ApproveWorkLogInput
+	if r.ContentLength > 0 {
+		if err := helpers.DecodeJSON(w, r, &in); err != nil {
+			helpers.WriteProblem(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
+			return
+		}
+	}
+	res, err := h.svc.ApproveWorkLog(r.Context(), p.OrgID, p.UserID, id, in, metaFromRequest(r))
+	if err != nil {
+		h.handleErr(w, r, err)
+		return
+	}
+	_ = helpers.WriteJSON(w, http.StatusOK, res)
+}
+
+// RejectWorkLog godoc
+// @Summary      Reject an intern work log (note required)
+// @Tags         WorkLogs
+// @Security     BearerAuth
+// @Accept       json
+// @Produce      json
+// @Param        id       path      string              true  "Work Log UUID"
+// @Param        request  body      RejectWorkLogInput  true  "Rejection note (required) and optional version"
+// @Success      200      {object}  WorkLog
+// @Failure      403      {object}  helpers.ProblemDetail
+// @Failure      404      {object}  helpers.ProblemDetail
+// @Failure      409      {object}  helpers.ProblemDetail
+// @Failure      422      {object}  helpers.ProblemDetail
+// @Router       /work-logs/{id}/reject [post]
+func (h *Handler) RejectWorkLog(w http.ResponseWriter, r *http.Request) {
+	p, _ := auth.PrincipalFromContext(r.Context())
+	id := r.PathValue("id")
+	if !helpers.IsValidUUID(id) {
+		helpers.WriteProblem(w, http.StatusNotFound, "NOT_FOUND", "Resource not found.")
+		return
+	}
+	var in RejectWorkLogInput
+	if err := helpers.DecodeJSON(w, r, &in); err != nil {
+		helpers.WriteProblem(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
+		return
+	}
+	res, err := h.svc.RejectWorkLog(r.Context(), p.OrgID, p.UserID, id, in, metaFromRequest(r))
 	if err != nil {
 		h.handleErr(w, r, err)
 		return

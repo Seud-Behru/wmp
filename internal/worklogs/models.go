@@ -25,6 +25,7 @@ var (
 	ErrPeriodFinalized    = &AppError{HTTPStatus: http.StatusConflict, Code: "PERIOD_FINALIZED", Title: "This date falls inside a finalized work period and cannot be modified until reopened."}
 	ErrVersionConflict    = &AppError{HTTPStatus: http.StatusConflict, Code: "VERSION_CONFLICT", Title: "Record was modified by another request; reload and retry."}
 	ErrRunningTimerExists = &AppError{HTTPStatus: http.StatusConflict, Code: "TIMER_ALREADY_RUNNING", Title: "Stop your active timer before starting a new one."}
+	ErrWorkLogLocked      = &AppError{HTTPStatus: http.StatusConflict, Code: "WORK_LOG_LOCKED", Title: "Approved work logs are locked and cannot be edited or deleted."}
 )
 
 func NewValidationError(title string) *AppError {
@@ -47,25 +48,43 @@ const (
 	PeriodOpen      = "OPEN"
 	PeriodInReview  = "IN_REVIEW"
 	PeriodFinalized = "FINALIZED"
+
+	ApprovalPending  = "PENDING_REVIEW"
+	ApprovalApproved = "APPROVED"
+	ApprovalRejected = "REJECTED"
 )
 
 type WorkLog struct {
-	ID        string    `json:"id"`
-	OrgID     string    `json:"orgId"`
-	TaskID    string    `json:"taskId"`
-	TaskKey   string    `json:"taskKey,omitempty"`
-	TaskTitle string    `json:"taskTitle,omitempty"`
-	UserID    string    `json:"userId"`
-	UserName  string    `json:"userName,omitempty"`
-	LogDate   string    `json:"logDate"` // YYYY-MM-DD
-	Activity  string    `json:"activity"`
-	Hours     float64   `json:"hours"`
-	Status    string    `json:"status"`
-	Blockers  string    `json:"blockers"`
-	Links     []string  `json:"links"`
-	Version   int       `json:"version"`
-	CreatedAt time.Time `json:"createdAt"`
-	UpdatedAt time.Time `json:"updatedAt"`
+	ID             string     `json:"id"`
+	OrgID          string     `json:"orgId"`
+	TaskID         string     `json:"taskId"`
+	TaskKey        string     `json:"taskKey,omitempty"`
+	TaskTitle      string     `json:"taskTitle,omitempty"`
+	UserID         string     `json:"userId"`
+	UserName       string     `json:"userName,omitempty"`
+	LogDate        string     `json:"logDate"` // YYYY-MM-DD
+	Activity       string     `json:"activity"`
+	Hours          float64    `json:"hours"`
+	Status         string     `json:"status"`
+	ApprovalStatus string     `json:"approvalStatus"`
+	ReviewedBy     *string    `json:"reviewedBy,omitempty"`
+	ReviewedAt     *time.Time `json:"reviewedAt,omitempty"`
+	ReviewNote     string     `json:"reviewNote,omitempty"`
+	Blockers       string     `json:"blockers"`
+	Links          []string   `json:"links"`
+	Version        int        `json:"version"`
+	CreatedAt      time.Time  `json:"createdAt"`
+	UpdatedAt      time.Time  `json:"updatedAt"`
+}
+
+type ApproveWorkLogInput struct {
+	Note    string `json:"note,omitempty"`
+	Version int    `json:"version,omitempty"`
+}
+
+type RejectWorkLogInput struct {
+	Note    string `json:"note"`
+	Version int    `json:"version,omitempty"`
 }
 
 type CreateWorkLogInput struct {

@@ -14,6 +14,9 @@ type stubStore struct {
 	created   *WorkLog
 	beforeLog *WorkLog
 	period    *WorkPeriod
+	isIntern  bool
+	canReview bool
+	deleted   bool
 }
 
 func (s *stubStore) GetOrgLogSettings(_ context.Context, _ string) (*OrgLogSettings, error) {
@@ -43,17 +46,59 @@ func (s *stubStore) GetWorkLog(_ context.Context, _, _ string) (*WorkLog, error)
 	}
 	return s.beforeLog, nil
 }
-func (s *stubStore) CreateWorkLog(_ context.Context, orgID, userID string, in CreateWorkLogInput, now time.Time) (*WorkLog, error) {
+func (s *stubStore) IsInternOnly(_ context.Context, _, _ string) (bool, error) {
+	return s.isIntern, nil
+}
+func (s *stubStore) CreateWorkLog(_ context.Context, orgID, userID string, in CreateWorkLogInput, approvalStatus string, now time.Time) (*WorkLog, error) {
 	wl := WorkLog{
 		ID: "wl-1", OrgID: orgID, TaskID: in.TaskID, UserID: userID,
 		LogDate: in.LogDate, Activity: in.Activity, Hours: in.Hours, Status: in.Status,
-		Version: 1, CreatedAt: now, UpdatedAt: now,
+		ApprovalStatus: approvalStatus,
+		Version:        1, CreatedAt: now, UpdatedAt: now,
 	}
 	s.created = &wl
 	return &wl, nil
 }
-func (s *stubStore) UpdateWorkLog(_ context.Context, _, _ string, _ UpdateWorkLogInput, _ time.Time) (*WorkLog, error) {
+func (s *stubStore) UpdateWorkLog(_ context.Context, _, _ string, _ UpdateWorkLogInput, isIntern bool, _ time.Time) (*WorkLog, error) {
+	if isIntern && s.beforeLog != nil && s.beforeLog.ApprovalStatus == ApprovalApproved {
+		return nil, ErrWorkLogLocked
+	}
 	return s.beforeLog, nil
+}
+func (s *stubStore) DeleteWorkLog(_ context.Context, _, _ string, expectedVersion int, isIntern bool) error {
+	if s.beforeLog == nil {
+		return ErrNotFound
+	}
+	if expectedVersion != s.beforeLog.Version {
+		return ErrVersionConflict
+	}
+	if isIntern && s.beforeLog.ApprovalStatus == ApprovalApproved {
+		return ErrWorkLogLocked
+	}
+	s.deleted = true
+	return nil
+}
+func (s *stubStore) GetReviewerScope(_ context.Context, _, _ string) (bool, []string, []string, error) {
+	return s.canReview, nil, nil, nil
+}
+func (s *stubStore) CanReviewUser(_ context.Context, _, _, _ string) (bool, error) {
+	return s.canReview, nil
+}
+func (s *stubStore) ListReviewQueue(_ context.Context, _, _, _, _, _, _, _, _ string, _ helpers.ListParams) ([]WorkLog, int, error) {
+	return []WorkLog{}, 0, nil
+}
+func (s *stubStore) ReviewWorkLog(_ context.Context, _, reviewerID, id, approvalStatus, note string, _ int, now time.Time) (*WorkLog, error) {
+	if s.beforeLog == nil {
+		return nil, ErrNotFound
+	}
+	cp := *s.beforeLog
+	cp.ApprovalStatus = approvalStatus
+	cp.ReviewedBy = &reviewerID
+	cp.ReviewedAt = &now
+	cp.ReviewNote = note
+	cp.Version++
+	s.beforeLog = &cp
+	return &cp, nil
 }
 func (s *stubStore) AlertTeamLeadOnBlocked(_ context.Context, _, _, _ string) error { return nil }
 func (s *stubStore) GetMissingLogInputs(_ context.Context, _, _, _, _ string) ([]MissingTaskRef, map[string]bool, error) {
@@ -213,14 +258,14 @@ func (n *nonAssigneeStore) IsActiveAssignee(_ context.Context, _, _, _ string) (
 func (n *nonAssigneeStore) IsDateFinalized(_ context.Context, _, _ string) (bool, error) {
 	return n.finalized, nil
 }
-func (n *nonAssigneeStore) CreateWorkLog(ctx context.Context, orgID, userID string, in CreateWorkLogInput, now time.Time) (*WorkLog, error) {
+func (n *nonAssigneeStore) CreateWorkLog(ctx context.Context, orgID, userID string, in CreateWorkLogInput, approvalStatus string, now time.Time) (*WorkLog, error) {
 	if n.notAssigned {
 		return nil, ErrNotAssigned
 	}
 	if n.finalized {
 		return nil, ErrPeriodFinalized
 	}
-	return n.stubStore.CreateWorkLog(ctx, orgID, userID, in, now)
+	return n.stubStore.CreateWorkLog(ctx, orgID, userID, in, approvalStatus, now)
 }
 
 func TestWorkLogsBR05BR06EdgeCasesTableDriven(t *testing.T) {
@@ -271,5 +316,72 @@ func TestWorkLogsBR05BR06EdgeCasesTableDriven(t *testing.T) {
 		Name: "Week 1", StartDate: "2026-12-10", EndDate: "2026-12-01",
 	}, RequestMeta{}); err == nil {
 		t.Fatal("expected 422 when endDate < startDate")
+	}
+}
+
+type fakeNotify struct {
+	reviewed []string
+}
+
+func (f *fakeNotify) NotifyBlockedWorkLog(_ context.Context, _, _, _ string) error { return nil }
+func (f *fakeNotify) NotifyWorkLogReviewed(_ context.Context, _, recipientID, workLogID, decision, note string) error {
+	f.reviewed = append(f.reviewed, recipientID+":"+workLogID+":"+decision+":"+note)
+	return nil
+}
+
+func TestInternApprovalRulesUnitTableDriven(t *testing.T) {
+	ctx := context.Background()
+	orgID := "00000000-0000-0000-0000-000000000001"
+	internID := "00000000-0000-0000-0000-000000000002"
+	leadID := "00000000-0000-0000-0000-000000000003"
+	taskID := "00000000-0000-0000-0000-000000000004"
+	eat := time.FixedZone("EAT", 3*3600)
+
+	aud := &recordingAudit{}
+	notif := &fakeNotify{}
+	st := &stubStore{isIntern: true, canReview: true}
+	svc := NewService(st, nil, aud)
+	svc.SetNotifyHook(notif)
+	svc.SetClock(func() time.Time { return time.Date(2026, 12, 8, 12, 0, 0, 0, eat) })
+
+	// 1. Intern creates -> PENDING_REVIEW
+	wl, err := svc.CreateWorkLog(ctx, orgID, internID, CreateWorkLogInput{
+		TaskID: taskID, LogDate: "2026-12-08", Activity: "Completed unit test setup for approval queue", Hours: 2, Status: "IN_PROGRESS",
+	}, RequestMeta{})
+	if err != nil || wl.ApprovalStatus != ApprovalPending {
+		t.Fatalf("expected PENDING_REVIEW for intern, got %+v err=%v", wl, err)
+	}
+
+	// 2. Self-review forbidden -> 403
+	st.beforeLog = wl
+	if _, err := svc.ApproveWorkLog(ctx, orgID, internID, wl.ID, ApproveWorkLogInput{}, RequestMeta{}); err != ErrForbidden {
+		t.Fatalf("expected 403 on self-review, got %v", err)
+	}
+
+	// 3. Reject requires written note -> 422
+	if _, err := svc.RejectWorkLog(ctx, orgID, leadID, wl.ID, RejectWorkLogInput{Note: "   "}, RequestMeta{}); err == nil {
+		t.Fatal("expected 422 when reject note is blank")
+	}
+
+	// 4. Reject succeeds, notifies intern
+	rej, err := svc.RejectWorkLog(ctx, orgID, leadID, wl.ID, RejectWorkLogInput{Note: "Add PR link"}, RequestMeta{})
+	if err != nil || rej.ApprovalStatus != ApprovalRejected || rej.ReviewNote != "Add PR link" {
+		t.Fatalf("unexpected reject result: %+v err=%v", rej, err)
+	}
+
+	// 5. Approve succeeds, notifies intern, and locks log against intern edit/delete
+	app, err := svc.ApproveWorkLog(ctx, orgID, leadID, wl.ID, ApproveWorkLogInput{Note: "Looks good"}, RequestMeta{})
+	if err != nil || app.ApprovalStatus != ApprovalApproved {
+		t.Fatalf("unexpected approve result: %+v err=%v", app, err)
+	}
+	if len(notif.reviewed) != 2 {
+		t.Fatalf("expected 2 review notifications, got %+v", notif.reviewed)
+	}
+	act := "Attempting edit after approval lock"
+	if _, err := svc.UpdateWorkLog(ctx, orgID, internID, wl.ID, UpdateWorkLogInput{Activity: &act, Version: app.Version}, RequestMeta{}); err != ErrWorkLogLocked {
+		t.Fatalf("expected ErrWorkLogLocked on edit, got %v", err)
+	}
+	if err := svc.DeleteWorkLog(ctx, orgID, internID, wl.ID, app.Version, RequestMeta{}); err != ErrWorkLogLocked {
+		t.Fatalf("expected ErrWorkLogLocked on delete, got %v", err)
 	}
 }

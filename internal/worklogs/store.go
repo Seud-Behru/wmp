@@ -21,8 +21,14 @@ type Store interface {
 
 	ListWorkLogs(ctx context.Context, orgID, viewerID, scopeLevel, taskID, userID, fromDate, toDate string, lp helpers.ListParams) ([]WorkLog, int, error)
 	GetWorkLog(ctx context.Context, orgID, id string) (*WorkLog, error)
-	CreateWorkLog(ctx context.Context, orgID, userID string, in CreateWorkLogInput, now time.Time) (*WorkLog, error)
-	UpdateWorkLog(ctx context.Context, orgID, id string, in UpdateWorkLogInput, now time.Time) (*WorkLog, error)
+	IsInternOnly(ctx context.Context, orgID, userID string) (bool, error)
+	CreateWorkLog(ctx context.Context, orgID, userID string, in CreateWorkLogInput, approvalStatus string, now time.Time) (*WorkLog, error)
+	UpdateWorkLog(ctx context.Context, orgID, id string, in UpdateWorkLogInput, isIntern bool, now time.Time) (*WorkLog, error)
+	DeleteWorkLog(ctx context.Context, orgID, id string, expectedVersion int, isIntern bool) error
+	GetReviewerScope(ctx context.Context, orgID, reviewerID string) (canAll bool, deptIDs []string, teamIDs []string, err error)
+	CanReviewUser(ctx context.Context, orgID, reviewerID, targetUserID string) (bool, error)
+	ListReviewQueue(ctx context.Context, orgID, reviewerID, status, teamID, deptID, userID, fromDate, toDate string, lp helpers.ListParams) ([]WorkLog, int, error)
+	ReviewWorkLog(ctx context.Context, orgID, reviewerID, id, approvalStatus, note string, expectedVersion int, now time.Time) (*WorkLog, error)
 	AlertTeamLeadOnBlocked(ctx context.Context, orgID, taskID, userID string) error
 
 	GetMissingLogInputs(ctx context.Context, orgID, userID, fromDate, toDate string) ([]MissingTaskRef, map[string]bool, error)
@@ -169,7 +175,8 @@ func (s *PostgresStore) ListWorkLogs(ctx context.Context, orgID, viewerID, scope
 	listSQL := fmt.Sprintf(`
 		SELECT wl.id::text, wl.org_id::text, wl.task_id::text, p.key || '-' || t.seq::text, t.title,
 		       wl.user_id::text, u.full_name, to_char(wl.log_date, 'YYYY-MM-DD'),
-		       wl.activity, wl.hours::float8, wl.status, wl.blockers, wl.links, wl.version, wl.created_at, wl.updated_at
+		       wl.activity, wl.hours::float8, wl.status, wl.approval_status, wl.reviewed_by::text, wl.reviewed_at, wl.review_note,
+		       wl.blockers, wl.links, wl.version, wl.created_at, wl.updated_at
 		FROM work_logs wl
 		JOIN tasks t ON t.id = wl.task_id
 		JOIN projects p ON p.id = t.project_id
@@ -208,7 +215,8 @@ func (s *PostgresStore) GetWorkLog(ctx context.Context, orgID, id string) (*Work
 	row := s.pool.QueryRow(ctx, `
 		SELECT wl.id::text, wl.org_id::text, wl.task_id::text, p.key || '-' || t.seq::text, t.title,
 		       wl.user_id::text, u.full_name, to_char(wl.log_date, 'YYYY-MM-DD'),
-		       wl.activity, wl.hours::float8, wl.status, wl.blockers, wl.links, wl.version, wl.created_at, wl.updated_at
+		       wl.activity, wl.hours::float8, wl.status, wl.approval_status, wl.reviewed_by::text, wl.reviewed_at, wl.review_note,
+		       wl.blockers, wl.links, wl.version, wl.created_at, wl.updated_at
 		FROM work_logs wl
 		JOIN tasks t ON t.id = wl.task_id
 		JOIN projects p ON p.id = t.project_id
@@ -225,7 +233,22 @@ func (s *PostgresStore) GetWorkLog(ctx context.Context, orgID, id string) (*Work
 	return wl, nil
 }
 
-func (s *PostgresStore) CreateWorkLog(ctx context.Context, orgID, userID string, in CreateWorkLogInput, now time.Time) (*WorkLog, error) {
+func (s *PostgresStore) IsInternOnly(ctx context.Context, orgID, userID string) (bool, error) {
+	var isIntern bool
+	err := s.pool.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id
+			WHERE ur.org_id = $1::uuid AND ur.user_id = $2::uuid AND r.name = 'INTERN'
+		) AND NOT EXISTS (
+			SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id
+			WHERE ur.org_id = $1::uuid AND ur.user_id = $2::uuid
+			  AND r.name IN ('OWNER', 'ADMIN', 'DEPARTMENT_HEAD', 'MANAGER', 'TEAM_LEADER', 'TEAM_LEAD', 'EMPLOYEE', 'MEMBER')
+		)
+	`, orgID, userID).Scan(&isIntern)
+	return isIntern, err
+}
+
+func (s *PostgresStore) CreateWorkLog(ctx context.Context, orgID, userID string, in CreateWorkLogInput, approvalStatus string, now time.Time) (*WorkLog, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return nil, err
@@ -285,10 +308,10 @@ func (s *PostgresStore) CreateWorkLog(ctx context.Context, orgID, userID string,
 
 	var newID string
 	err = tx.QueryRow(ctx, `
-		INSERT INTO work_logs (org_id, task_id, user_id, log_date, activity, hours, status, blockers, links, created_at, updated_at)
-		VALUES ($1::uuid, $2::uuid, $3::uuid, $4::date, $5, $6, $7, $8, $9::jsonb, $10, $10)
+		INSERT INTO work_logs (org_id, task_id, user_id, log_date, activity, hours, status, approval_status, blockers, links, created_at, updated_at)
+		VALUES ($1::uuid, $2::uuid, $3::uuid, $4::date, $5, $6, $7, $8, $9, $10::jsonb, $11, $11)
 		RETURNING id::text
-	`, orgID, in.TaskID, userID, in.LogDate, in.Activity, in.Hours, in.Status, in.Blockers, linksJSON, now).Scan(&newID)
+	`, orgID, in.TaskID, userID, in.LogDate, in.Activity, in.Hours, in.Status, approvalStatus, in.Blockers, linksJSON, now).Scan(&newID)
 	if err != nil {
 		return nil, mapPGError(err)
 	}
@@ -298,7 +321,7 @@ func (s *PostgresStore) CreateWorkLog(ctx context.Context, orgID, userID string,
 	return s.GetWorkLog(ctx, orgID, newID)
 }
 
-func (s *PostgresStore) UpdateWorkLog(ctx context.Context, orgID, id string, in UpdateWorkLogInput, now time.Time) (*WorkLog, error) {
+func (s *PostgresStore) UpdateWorkLog(ctx context.Context, orgID, id string, in UpdateWorkLogInput, isIntern bool, now time.Time) (*WorkLog, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return nil, err
@@ -306,15 +329,15 @@ func (s *PostgresStore) UpdateWorkLog(ctx context.Context, orgID, id string, in 
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	var curVersion int
-	var userID, logDate, activity, status, blockers string
+	var userID, logDate, activity, status, approvalStatus, blockers string
 	var hours float64
 	var linksRaw []byte
 	err = tx.QueryRow(ctx, `
-		SELECT user_id::text, to_char(log_date, 'YYYY-MM-DD'), activity, hours::float8, status, blockers, links, version
+		SELECT user_id::text, to_char(log_date, 'YYYY-MM-DD'), activity, hours::float8, status, approval_status, blockers, links, version
 		FROM work_logs
 		WHERE id = $1::uuid AND org_id = $2::uuid
 		FOR UPDATE
-	`, id, orgID).Scan(&userID, &logDate, &activity, &hours, &status, &blockers, &linksRaw, &curVersion)
+	`, id, orgID).Scan(&userID, &logDate, &activity, &hours, &status, &approvalStatus, &blockers, &linksRaw, &curVersion)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -323,6 +346,9 @@ func (s *PostgresStore) UpdateWorkLog(ctx context.Context, orgID, id string, in 
 	}
 	if in.Version != curVersion {
 		return nil, ErrVersionConflict
+	}
+	if isIntern && approvalStatus == ApprovalApproved {
+		return nil, ErrWorkLogLocked
 	}
 
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1 || ':' || $2))`, userID, logDate); err != nil {
@@ -370,14 +396,301 @@ func (s *PostgresStore) UpdateWorkLog(ctx context.Context, orgID, id string, in 
 		return nil, ErrDailyHoursExceeded
 	}
 
+	nextApproval := approvalStatus
+	clearReview := false
+	if isIntern && approvalStatus == ApprovalRejected {
+		nextApproval = ApprovalPending
+		clearReview = true
+	}
+
 	tag, err := tx.Exec(ctx, `
 		UPDATE work_logs
 		SET activity = $4, hours = $5, status = $6, blockers = $7, links = $8::jsonb,
-		    version = version + 1, updated_at = $9
+		    approval_status = $9,
+		    reviewed_by = CASE WHEN $10 THEN NULL ELSE reviewed_by END,
+		    reviewed_at = CASE WHEN $10 THEN NULL ELSE reviewed_at END,
+		    review_note = CASE WHEN $10 THEN '' ELSE review_note END,
+		    version = version + 1, updated_at = $11
 		WHERE id = $1::uuid AND org_id = $2::uuid AND version = $3
-	`, id, orgID, curVersion, activity, hours, status, blockers, linksRaw, now)
+	`, id, orgID, curVersion, activity, hours, status, blockers, linksRaw, nextApproval, clearReview, now)
 	if err != nil {
 		return nil, mapPGError(err)
+	}
+	if tag.RowsAffected() == 0 {
+		return nil, ErrVersionConflict
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, err
+	}
+	return s.GetWorkLog(ctx, orgID, id)
+}
+
+func (s *PostgresStore) DeleteWorkLog(ctx context.Context, orgID, id string, expectedVersion int, isIntern bool) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var curVersion int
+	var logDate, approvalStatus string
+	err = tx.QueryRow(ctx, `
+		SELECT to_char(log_date, 'YYYY-MM-DD'), approval_status, version
+		FROM work_logs
+		WHERE id = $1::uuid AND org_id = $2::uuid
+		FOR UPDATE
+	`, id, orgID).Scan(&logDate, &approvalStatus, &curVersion)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	if expectedVersion != curVersion {
+		return ErrVersionConflict
+	}
+	if isIntern && approvalStatus == ApprovalApproved {
+		return ErrWorkLogLocked
+	}
+
+	var finalized bool
+	if err := tx.QueryRow(ctx, `
+		SELECT EXISTS(
+			SELECT 1 FROM work_periods
+			WHERE org_id = $1::uuid AND status = 'FINALIZED' AND $2::date BETWEEN start_date AND end_date
+		)
+	`, orgID, logDate).Scan(&finalized); err != nil {
+		return err
+	}
+	if finalized {
+		return ErrPeriodFinalized
+	}
+
+	tag, err := tx.Exec(ctx, `DELETE FROM work_logs WHERE id = $1::uuid AND org_id = $2::uuid AND version = $3`, id, orgID, curVersion)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrVersionConflict
+	}
+	return tx.Commit(ctx)
+}
+
+func (s *PostgresStore) GetReviewerScope(ctx context.Context, orgID, reviewerID string) (bool, []string, []string, error) {
+	var canAll bool
+	if err := s.pool.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id
+			WHERE ur.org_id = $1::uuid AND ur.user_id = $2::uuid AND r.name IN ('OWNER', 'ADMIN')
+		)
+	`, orgID, reviewerID).Scan(&canAll); err != nil {
+		return false, nil, nil, err
+	}
+
+	var deptIDs []string
+	dRows, err := s.pool.Query(ctx, `
+		SELECT id::text FROM departments WHERE org_id = $1::uuid AND head_id = $2::uuid AND archived_at IS NULL
+		UNION
+		SELECT ur.scope_id::text FROM user_roles ur JOIN roles r ON r.id = ur.role_id
+		WHERE ur.org_id = $1::uuid AND ur.user_id = $2::uuid AND ur.scope_type = 'DEPARTMENT' AND ur.scope_id IS NOT NULL
+		  AND r.name IN ('DEPARTMENT_HEAD', 'MANAGER')
+		UNION
+		SELECT dm.department_id::text FROM department_members dm
+		JOIN user_roles ur ON ur.org_id = dm.org_id AND ur.user_id = dm.user_id
+		JOIN roles r ON r.id = ur.role_id
+		WHERE dm.org_id = $1::uuid AND dm.user_id = $2::uuid AND r.name IN ('DEPARTMENT_HEAD', 'MANAGER')
+	`, orgID, reviewerID)
+	if err != nil {
+		return false, nil, nil, err
+	}
+	defer dRows.Close()
+	for dRows.Next() {
+		var id string
+		if err := dRows.Scan(&id); err != nil {
+			return false, nil, nil, err
+		}
+		deptIDs = append(deptIDs, id)
+	}
+	if err := dRows.Err(); err != nil {
+		return false, nil, nil, err
+	}
+
+	var teamIDs []string
+	tRows, err := s.pool.Query(ctx, `
+		SELECT id::text FROM teams WHERE org_id = $1::uuid AND lead_id = $2::uuid AND archived_at IS NULL
+		UNION
+		SELECT ur.scope_id::text FROM user_roles ur JOIN roles r ON r.id = ur.role_id
+		WHERE ur.org_id = $1::uuid AND ur.user_id = $2::uuid AND ur.scope_type = 'TEAM' AND ur.scope_id IS NOT NULL
+		  AND r.name IN ('TEAM_LEADER', 'TEAM_LEAD')
+		UNION
+		SELECT tm.team_id::text FROM team_members tm
+		JOIN user_roles ur ON ur.org_id = tm.org_id AND ur.user_id = tm.user_id
+		JOIN roles r ON r.id = ur.role_id
+		WHERE tm.org_id = $1::uuid AND tm.user_id = $2::uuid AND r.name IN ('TEAM_LEADER', 'TEAM_LEAD')
+	`, orgID, reviewerID)
+	if err != nil {
+		return false, nil, nil, err
+	}
+	defer tRows.Close()
+	for tRows.Next() {
+		var id string
+		if err := tRows.Scan(&id); err != nil {
+			return false, nil, nil, err
+		}
+		teamIDs = append(teamIDs, id)
+	}
+	return canAll, deptIDs, teamIDs, tRows.Err()
+}
+
+func (s *PostgresStore) CanReviewUser(ctx context.Context, orgID, reviewerID, targetUserID string) (bool, error) {
+	canAll, deptIDs, teamIDs, err := s.GetReviewerScope(ctx, orgID, reviewerID)
+	if err != nil {
+		return false, err
+	}
+	if canAll {
+		return true, nil
+	}
+	if len(deptIDs) > 0 {
+		var inDept bool
+		if err := s.pool.QueryRow(ctx, `
+			SELECT EXISTS(SELECT 1 FROM department_members WHERE org_id = $1::uuid AND user_id = $2::uuid AND department_id = ANY($3::uuid[]))
+		`, orgID, targetUserID, deptIDs).Scan(&inDept); err != nil {
+			return false, err
+		}
+		if inDept {
+			return true, nil
+		}
+	}
+	if len(teamIDs) > 0 {
+		var inTeam bool
+		if err := s.pool.QueryRow(ctx, `
+			SELECT EXISTS(SELECT 1 FROM team_members WHERE org_id = $1::uuid AND user_id = $2::uuid AND team_id = ANY($3::uuid[]))
+		`, orgID, targetUserID, teamIDs).Scan(&inTeam); err != nil {
+			return false, err
+		}
+		if inTeam {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (s *PostgresStore) ListReviewQueue(ctx context.Context, orgID, reviewerID, status, teamID, deptID, userID, fromDate, toDate string, lp helpers.ListParams) ([]WorkLog, int, error) {
+	canAll, deptIDs, teamIDs, err := s.GetReviewerScope(ctx, orgID, reviewerID)
+	if err != nil {
+		return nil, 0, err
+	}
+	if !canAll && len(deptIDs) == 0 && len(teamIDs) == 0 {
+		return nil, 0, ErrForbidden
+	}
+
+	args := []any{orgID, status, teamID, deptID, userID, fromDate, toDate, reviewerID}
+	scopeClause := ""
+	if !canAll {
+		idx := len(args) + 1
+		args = append(args, deptIDs, teamIDs)
+		scopeClause = fmt.Sprintf(`
+			AND (
+				EXISTS (SELECT 1 FROM department_members dm WHERE dm.org_id = $1::uuid AND dm.user_id = wl.user_id AND dm.department_id = ANY($%d::uuid[]))
+				OR EXISTS (SELECT 1 FROM team_members tm WHERE tm.org_id = $1::uuid AND tm.user_id = wl.user_id AND tm.team_id = ANY($%d::uuid[]))
+			)
+		`, idx, idx+1)
+	}
+
+	where := fmt.Sprintf(`
+		wl.org_id = $1::uuid
+		AND wl.user_id <> $8::uuid
+		AND EXISTS (
+			SELECT 1 FROM user_roles ur JOIN roles r ON r.id = ur.role_id
+			WHERE ur.org_id = $1::uuid AND ur.user_id = wl.user_id AND r.name = 'INTERN'
+		)
+		AND ($2 = '' OR wl.approval_status = $2)
+		AND ($3 = '' OR EXISTS (SELECT 1 FROM team_members tm WHERE tm.org_id = $1::uuid AND tm.user_id = wl.user_id AND tm.team_id = $3::uuid))
+		AND ($4 = '' OR EXISTS (SELECT 1 FROM department_members dm WHERE dm.org_id = $1::uuid AND dm.user_id = wl.user_id AND dm.department_id = $4::uuid))
+		AND ($5 = '' OR wl.user_id = $5::uuid)
+		AND ($6 = '' OR wl.log_date >= $6::date)
+		AND ($7 = '' OR wl.log_date <= $7::date)
+		%s
+	`, scopeClause)
+
+	var total int
+	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM work_logs wl WHERE `+where, args...).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("count review queue: %w", err)
+	}
+
+	sortExpr := "wl.log_date"
+	if lp.SortExpr != "" {
+		sortExpr = lp.SortExpr
+	}
+	sortDir := "DESC"
+	if lp.SortDir != "" {
+		sortDir = lp.SortDir
+	}
+	limitIdx, offsetIdx := len(args)+1, len(args)+2
+	args = append(args, lp.PageSize, lp.Offset)
+
+	rows, err := s.pool.Query(ctx, fmt.Sprintf(`
+		SELECT wl.id::text, wl.org_id::text, wl.task_id::text, p.key || '-' || t.seq::text, t.title,
+		       wl.user_id::text, u.full_name, to_char(wl.log_date, 'YYYY-MM-DD'),
+		       wl.activity, wl.hours::float8, wl.status, wl.approval_status, wl.reviewed_by::text, wl.reviewed_at, wl.review_note,
+		       wl.blockers, wl.links, wl.version, wl.created_at, wl.updated_at
+		FROM work_logs wl
+		JOIN tasks t ON t.id = wl.task_id
+		JOIN projects p ON p.id = t.project_id
+		JOIN users u ON u.id = wl.user_id
+		WHERE %s
+		ORDER BY %s %s, wl.created_at DESC
+		LIMIT $%d OFFSET $%d
+	`, where, sortExpr, sortDir, limitIdx, offsetIdx), args...)
+	if err != nil {
+		return nil, 0, fmt.Errorf("list review queue: %w", err)
+	}
+	defer rows.Close()
+
+	items := make([]WorkLog, 0)
+	for rows.Next() {
+		wl, err := scanWorkLog(rows)
+		if err != nil {
+			return nil, 0, err
+		}
+		items = append(items, *wl)
+	}
+	return items, total, rows.Err()
+}
+
+func (s *PostgresStore) ReviewWorkLog(ctx context.Context, orgID, reviewerID, id, approvalStatus, note string, expectedVersion int, now time.Time) (*WorkLog, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	var curVersion int
+	err = tx.QueryRow(ctx, `
+		SELECT version FROM work_logs WHERE id = $1::uuid AND org_id = $2::uuid FOR UPDATE
+	`, id, orgID).Scan(&curVersion)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	if expectedVersion > 0 && expectedVersion != curVersion {
+		return nil, ErrVersionConflict
+	}
+
+	tag, err := tx.Exec(ctx, `
+		UPDATE work_logs
+		SET approval_status = $4,
+		    reviewed_by = $5::uuid,
+		    reviewed_at = $6,
+		    review_note = $7,
+		    version = version + 1,
+		    updated_at = $6
+		WHERE id = $1::uuid AND org_id = $2::uuid AND version = $3
+	`, id, orgID, curVersion, approvalStatus, reviewerID, now, note)
+	if err != nil {
+		return nil, err
 	}
 	if tag.RowsAffected() == 0 {
 		return nil, ErrVersionConflict
@@ -441,7 +754,9 @@ func (s *PostgresStore) GetMissingLogInputs(ctx context.Context, orgID, userID, 
 	lRows, err := s.pool.Query(ctx, `
 		SELECT DISTINCT to_char(log_date, 'YYYY-MM-DD')
 		FROM work_logs
-		WHERE org_id = $1::uuid AND user_id = $2::uuid AND log_date BETWEEN $3::date AND $4::date
+		WHERE org_id = $1::uuid AND user_id = $2::uuid
+		  AND approval_status = 'APPROVED'
+		  AND log_date BETWEEN $3::date AND $4::date
 	`, orgID, userID, fromDate, toDate)
 	if err != nil {
 		return nil, nil, err
@@ -808,7 +1123,8 @@ func scanWorkLog(r rowScanner) (*WorkLog, error) {
 	err := r.Scan(
 		&wl.ID, &wl.OrgID, &wl.TaskID, &wl.TaskKey, &wl.TaskTitle,
 		&wl.UserID, &wl.UserName, &wl.LogDate,
-		&wl.Activity, &wl.Hours, &wl.Status, &wl.Blockers, &linksRaw, &wl.Version, &wl.CreatedAt, &wl.UpdatedAt,
+		&wl.Activity, &wl.Hours, &wl.Status, &wl.ApprovalStatus, &wl.ReviewedBy, &wl.ReviewedAt, &wl.ReviewNote,
+		&wl.Blockers, &linksRaw, &wl.Version, &wl.CreatedAt, &wl.UpdatedAt,
 	)
 	if err != nil {
 		return nil, err

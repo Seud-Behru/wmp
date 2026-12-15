@@ -43,6 +43,7 @@ const (
 	EventTaskAssigned    = "TASK_ASSIGNED"
 	EventCommentMention  = "COMMENT_MENTION"
 	EventTaskDueSoon     = "TASK_DUE_SOON"
+	EventWorkLogReviewed = "WORK_LOG_REVIEWED"
 	EventTaskOverdue     = "TASK_OVERDUE"
 	EventPenaltyProposed = "PENALTY_PROPOSED"
 	EventMissingWorkLog  = "MISSING_WORK_LOG"

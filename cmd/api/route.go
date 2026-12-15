@@ -281,8 +281,12 @@ func registerWorkLogRoutes(mux *http.ServeMux, authH *auth.Handler, rbacSvc *rba
 	}
 
 	mux.Handle("GET /api/v1/work-logs", guard("read", "work_logs", rbac.ScopeOwn, wlH.ListWorkLogs))
+	mux.Handle("GET /api/v1/work-logs/review-queue", guard("update", "work_logs", rbac.ScopeTeam, wlH.ListReviewQueue))
 	mux.Handle("POST /api/v1/work-logs", guard("create", "work_logs", rbac.ScopeOwn, wlH.CreateWorkLog))
 	mux.Handle("PATCH /api/v1/work-logs/{id}", guard("update", "work_logs", rbac.ScopeOwn, wlH.UpdateWorkLog))
+	mux.Handle("DELETE /api/v1/work-logs/{id}", guard("update", "work_logs", rbac.ScopeOwn, wlH.DeleteWorkLog))
+	mux.Handle("POST /api/v1/work-logs/{id}/approve", guard("update", "work_logs", rbac.ScopeTeam, wlH.ApproveWorkLog))
+	mux.Handle("POST /api/v1/work-logs/{id}/reject", guard("update", "work_logs", rbac.ScopeTeam, wlH.RejectWorkLog))
 	mux.Handle("GET /api/v1/me/work-logs", guard("read", "work_logs", rbac.ScopeOwn, wlH.ListMyWorkLogs))
 	mux.Handle("GET /api/v1/me/missing-logs", guard("read", "work_logs", rbac.ScopeOwn, wlH.ListMyMissingLogs))
 

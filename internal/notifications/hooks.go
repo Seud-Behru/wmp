@@ -85,3 +85,23 @@ func (b *EventBridge) NotifyBlockedWorkLog(ctx context.Context, orgID, taskID, a
 	// In-app WORK_LOG_BLOCKED notification to team leads is recorded by worklogs.AlertTeamLeadOnBlocked.
 	return nil
 }
+
+func (b *EventBridge) NotifyWorkLogReviewed(ctx context.Context, orgID, recipientID, workLogID, decision, note string) error {
+	title := "Work log approved"
+	body := "Your work log was approved."
+	if decision == "REJECTED" {
+		title = "Work log rejected"
+		body = fmt.Sprintf("Your work log was rejected: %s", note)
+	} else if note != "" {
+		body = fmt.Sprintf("Your work log was approved: %s", note)
+	}
+	return b.svc.Notify(ctx, orgID, DispatchInput{
+		RecipientUserID: recipientID,
+		EventType:       EventWorkLogReviewed,
+		Channels:        []string{ChannelInApp, ChannelEmail},
+		Title:           title,
+		Body:            body,
+		EntityType:      "work_log",
+		EntityID:        workLogID,
+	})
+}

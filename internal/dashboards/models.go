@@ -50,10 +50,12 @@ type NotificationItem struct {
 }
 
 type PersonalKPIs struct {
-	AssignedTasks  int `json:"assignedTasks"`
-	CompletedTasks int `json:"completedTasks"`
-	BlockedTasks   int `json:"blockedTasks"`
-	OverdueTasks   int `json:"overdueTasks"`
+	AssignedTasks       int     `json:"assignedTasks"`
+	CompletedTasks      int     `json:"completedTasks"`
+	BlockedTasks        int     `json:"blockedTasks"`
+	OverdueTasks        int     `json:"overdueTasks"`
+	ApprovedHours       float64 `json:"approvedHours"`
+	AwaitingReviewHours float64 `json:"awaitingReviewHours"`
 }
 
 type PersonalDashboard struct {
@@ -63,20 +65,24 @@ type PersonalDashboard struct {
 	MissingLogDaysCount      int                    `json:"missingLogDaysCount"`
 	UnreadNotificationsCount int                    `json:"unreadNotificationsCount"`
 	RecentNotifications      []NotificationItem     `json:"recentNotifications"`
+	ApprovedHours            float64                `json:"approvedHours"`
+	AwaitingReviewHours      float64                `json:"awaitingReviewHours"`
 	KPIs                     PersonalKPIs           `json:"kpis"`
 }
 
 type ProjectKPIs struct {
-	ProjectID          string  `json:"projectId"`
-	ProjectKey         string  `json:"projectKey"`
-	ProjectName        string  `json:"projectName"`
-	TotalTasks         int     `json:"totalTasks"`
-	CompletedTasks     int     `json:"completedTasks"`
-	BlockedTasks       int     `json:"blockedTasks"`
-	OverdueTasks       int     `json:"overdueTasks"`
-	OnTimeDeliveryRate float64 `json:"onTimeDeliveryRate"`
-	MedianCycleDays    float64 `json:"medianCycleDays"`
-	WeeklyThroughput   int     `json:"weeklyThroughput"`
-	OverdueRatio       float64 `json:"overdueRatio"`
-	BlockedRatio       float64 `json:"blockedRatio"`
+	ProjectID           string  `json:"projectId"`
+	ProjectKey          string  `json:"projectKey"`
+	ProjectName         string  `json:"projectName"`
+	TotalTasks          int     `json:"totalTasks"`
+	CompletedTasks      int     `json:"completedTasks"`
+	BlockedTasks        int     `json:"blockedTasks"`
+	OverdueTasks        int     `json:"overdueTasks"`
+	ApprovedHours       float64 `json:"approvedHours"`
+	AwaitingReviewHours float64 `json:"awaitingReviewHours"`
+	OnTimeDeliveryRate  float64 `json:"onTimeDeliveryRate"`
+	MedianCycleDays     float64 `json:"medianCycleDays"`
+	WeeklyThroughput    int     `json:"weeklyThroughput"`
+	OverdueRatio        float64 `json:"overdueRatio"`
+	BlockedRatio        float64 `json:"blockedRatio"`
 }
