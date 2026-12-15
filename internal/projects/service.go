@@ -138,6 +138,31 @@ func (s *Service) CreateProject(ctx context.Context, orgID, actorID string, in C
 	if err := validateOptionalDateRange(in.StartDate, in.EndDate); err != nil {
 		return nil, err
 	}
+	startAt, endAt, startDate, endDate, err := resolveProjectTimestamps(in.StartAt, in.DueAt, in.StartDate, in.EndDate)
+	if err != nil {
+		return nil, err
+	}
+	if startAt != nil && startAt.Before(s.nowFn().UTC()) && s.rbac != nil {
+		isAdmin, err := s.rbac.Can(ctx, actorID, "create", "roles", rbac.Scope{OrgID: orgID, Type: rbac.ScopeOrganization})
+		if err != nil {
+			return nil, err
+		}
+		if !isAdmin {
+			return nil, NewValidationError("Only ADMIN can create a project with startAt in the past.")
+		}
+	}
+	in.StartAt, in.DueAt, in.StartDate, in.EndDate = startAt, endAt, startDate, endDate
+
+	startAt, dueAt, startDate, endDate, err := resolveProjectTimestamps(
+		coalesceTime(in.StartAt, before.StartAt),
+		coalesceTime(in.DueAt, before.DueAt),
+		sd,
+		ed,
+	)
+	if err != nil {
+		return nil, err
+	}
+	in.StartAt, in.DueAt, in.StartDate, in.EndDate = startAt, dueAt, startDate, endDate
 	if err := s.validateOrgRefs(ctx, orgID, in.CategoryID, in.DepartmentID, in.TeamID, in.OwnerID); err != nil {
 		return nil, err
 	}
@@ -207,6 +232,16 @@ func (s *Service) UpdateProject(ctx context.Context, orgID, actorID, projectID s
 	if err := validateOptionalDateRange(sd, ed); err != nil {
 		return nil, err
 	}
+	startAt, dueAt, startDate, endDate, err := resolveProjectTimestamps(
+		coalesceTime(in.StartAt, before.StartAt),
+		coalesceTime(in.DueAt, before.DueAt),
+		sd,
+		ed,
+	)
+	if err != nil {
+		return nil, err
+	}
+	in.StartAt, in.DueAt, in.StartDate, in.EndDate = startAt, dueAt, startDate, endDate
 	if err := s.validateOrgRefs(ctx, orgID, in.CategoryID, in.DepartmentID, in.TeamID, in.OwnerID); err != nil {
 		return nil, err
 	}

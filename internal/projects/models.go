@@ -70,8 +70,10 @@ type Project struct {
 	Visibility         string     `json:"visibility"`
 	CompletionRule     string     `json:"completionRule"`
 	Status             string     `json:"status"`
-	StartDate          *string    `json:"startDate,omitempty"`
-	EndDate            *string    `json:"endDate,omitempty"`
+	StartAt            *time.Time `json:"startAt,omitempty"`
+	DueAt              *time.Time `json:"dueAt,omitempty"`
+	StartDate          *string    `json:"startDate,omitempty"` // Deprecated: read-only, use startAt
+	EndDate            *string    `json:"endDate,omitempty"`   // Deprecated: read-only, use dueAt
 	TaskCount          int        `json:"taskCount"`
 	CompletedTaskCount int        `json:"completedTaskCount"`
 	PercentComplete    float64    `json:"percentComplete"`
@@ -91,24 +93,28 @@ type CreateProjectInput struct {
 	OwnerID        *string `json:"ownerId,omitempty"`
 	Visibility     string  `json:"visibility,omitempty"`
 	CompletionRule string  `json:"completionRule,omitempty"`
-	Status         string  `json:"status,omitempty"`
-	StartDate      *string `json:"startDate,omitempty"`
-	EndDate        *string `json:"endDate,omitempty"`
+	Status         string     `json:"status,omitempty"`
+	StartAt        *time.Time `json:"startAt,omitempty"`
+	DueAt          *time.Time `json:"dueAt,omitempty"`
+	StartDate      *string    `json:"startDate,omitempty"` // Deprecated
+	EndDate        *string    `json:"endDate,omitempty"`   // Deprecated
 }
 
 type UpdateProjectInput struct {
-	Name           *string `json:"name,omitempty"`
-	Description    *string `json:"description,omitempty"`
-	CategoryID     *string `json:"categoryId,omitempty"`
-	DepartmentID   *string `json:"departmentId,omitempty"`
-	TeamID         *string `json:"teamId,omitempty"`
-	OwnerID        *string `json:"ownerId,omitempty"`
-	Visibility     *string `json:"visibility,omitempty"`
-	CompletionRule *string `json:"completionRule,omitempty"`
-	Status         *string `json:"status,omitempty"`
-	StartDate      *string `json:"startDate,omitempty"`
-	EndDate        *string `json:"endDate,omitempty"`
-	Version        *int    `json:"version,omitempty"`
+	Name           *string    `json:"name,omitempty"`
+	Description    *string    `json:"description,omitempty"`
+	CategoryID     *string    `json:"categoryId,omitempty"`
+	DepartmentID   *string    `json:"departmentId,omitempty"`
+	TeamID         *string    `json:"teamId,omitempty"`
+	OwnerID        *string    `json:"ownerId,omitempty"`
+	Visibility     *string    `json:"visibility,omitempty"`
+	CompletionRule *string    `json:"completionRule,omitempty"`
+	Status         *string    `json:"status,omitempty"`
+	StartAt        *time.Time `json:"startAt,omitempty"`
+	DueAt          *time.Time `json:"dueAt,omitempty"`
+	StartDate      *string    `json:"startDate,omitempty"` // Deprecated
+	EndDate        *string    `json:"endDate,omitempty"`   // Deprecated
+	Version        *int       `json:"version,omitempty"`
 }
 
 type DeleteProjectResult struct {

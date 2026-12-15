@@ -244,7 +244,7 @@ func (s *PostgresStore) ListProjects(ctx context.Context, orgID, viewerID string
 		SELECT p.id::text, p.org_id::text, p.key, p.name, p.description,
 		       p.category_id::text, p.department_id::text, p.team_id::text, p.owner_id::text,
 		       p.visibility, p.completion_rule, p.status,
-		       to_char(p.start_date, 'YYYY-MM-DD'), to_char(p.end_date, 'YYYY-MM-DD'),
+		       p.start_at, p.due_at, to_char(p.start_date, 'YYYY-MM-DD'), to_char(p.end_date, 'YYYY-MM-DD'),
 		       p.version, p.archived_at, p.created_at, p.updated_at
 		FROM projects p
 		WHERE p.org_id = $1::uuid
@@ -288,7 +288,7 @@ func (s *PostgresStore) GetProject(ctx context.Context, orgID, projectID string)
 		SELECT id::text, org_id::text, key, name, description,
 		       category_id::text, department_id::text, team_id::text, owner_id::text,
 		       visibility, completion_rule, status,
-		       to_char(start_date, 'YYYY-MM-DD'), to_char(end_date, 'YYYY-MM-DD'),
+		       start_at, due_at, to_char(start_date, 'YYYY-MM-DD'), to_char(end_date, 'YYYY-MM-DD'),
 		       version, archived_at, created_at, updated_at
 		FROM projects
 		WHERE id = $1::uuid AND org_id = $2::uuid
@@ -319,14 +319,14 @@ func (s *PostgresStore) CreateProject(ctx context.Context, orgID, creatorID stri
 	err = tx.QueryRow(ctx, `
 		INSERT INTO projects (
 			org_id, key, name, description, category_id, department_id, team_id,
-			owner_id, visibility, completion_rule, status, start_date, end_date
+			owner_id, visibility, completion_rule, status, start_at, due_at, start_date, end_date
 		) VALUES (
 			$1::uuid, $2, $3, $4, $5::uuid, $6::uuid, $7::uuid,
-			$8::uuid, $9, $10, $11, $12::date, $13::date
+			$8::uuid, $9, $10, $11, $12, $13, $14::date, $15::date
 		)
 		RETURNING id::text
 	`, orgID, in.Key, in.Name, in.Description, in.CategoryID, in.DepartmentID, in.TeamID,
-		in.OwnerID, in.Visibility, in.CompletionRule, in.Status, in.StartDate, in.EndDate,
+		in.OwnerID, in.Visibility, in.CompletionRule, in.Status, in.StartAt, in.DueAt, in.StartDate, in.EndDate,
 	).Scan(&projectID)
 	if err != nil {
 		return nil, mapPGError(err)
@@ -454,10 +454,10 @@ func (s *PostgresStore) UpdateProject(ctx context.Context, orgID, projectID stri
 		UPDATE projects
 		SET name = $4, description = $5, category_id = $6::uuid, department_id = $7::uuid, team_id = $8::uuid,
 		    owner_id = $9::uuid, visibility = $10, completion_rule = $11, status = $12,
-		    start_date = $13::date, end_date = $14::date, archived_at = $15,
-		    version = version + 1, updated_at = $16
+		    start_at = $13, due_at = $14, start_date = $15::date, end_date = $16::date, archived_at = $17,
+		    version = version + 1, updated_at = $18
 		WHERE id = $1::uuid AND org_id = $2::uuid AND version = $3
-	`, projectID, orgID, cur.Version, name, desc, catID, deptID, teamID, ownerID, vis, compRule, status, sd, ed, archivedAt, now)
+	`, projectID, orgID, cur.Version, name, desc, catID, deptID, teamID, ownerID, vis, compRule, status, in.StartAt, in.DueAt, sd, ed, archivedAt, now)
 	if err != nil {
 		return nil, mapPGError(err)
 	}
@@ -824,7 +824,7 @@ func scanProject(row pgx.Row) (*Project, error) {
 		&p.ID, &p.OrgID, &p.Key, &p.Name, &p.Description,
 		&p.CategoryID, &p.DepartmentID, &p.TeamID, &p.OwnerID,
 		&p.Visibility, &p.CompletionRule, &p.Status,
-		&p.StartDate, &p.EndDate, &p.Version, &p.ArchivedAt, &p.CreatedAt, &p.UpdatedAt,
+		&p.StartAt, &p.DueAt, &p.StartDate, &p.EndDate, &p.Version, &p.ArchivedAt, &p.CreatedAt, &p.UpdatedAt,
 	)
 	if err != nil {
 		return nil, err
