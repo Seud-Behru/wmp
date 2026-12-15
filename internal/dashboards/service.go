@@ -13,19 +13,13 @@ type Service struct {
 	store Store
 	rbac  *rbac.Service
 	nowFn func() time.Time
-	loc   *time.Location
 }
 
 func NewService(store Store, rbacSvc *rbac.Service) *Service {
-	loc, err := time.LoadLocation("Africa/Addis_Ababa")
-	if err != nil {
-		loc = time.FixedZone("EAT", 3*3600)
-	}
 	return &Service{
 		store: store,
 		rbac:  rbacSvc,
 		nowFn: func() time.Time { return time.Now().UTC() },
-		loc:   loc,
 	}
 }
 
@@ -34,10 +28,7 @@ func (s *Service) SetClock(fn func() time.Time) {
 }
 
 func (s *Service) GetMyDashboard(ctx context.Context, orgID, userID string) (*PersonalDashboard, error) {
-	localNow := s.nowFn().In(s.loc)
-	todayStr := localNow.Format("2006-01-02")
-	soonEndStr := localNow.AddDate(0, 0, 2).Format("2006-01-02")
-	return s.store.GetPersonalDashboardData(ctx, orgID, userID, todayStr, soonEndStr)
+	return s.store.GetPersonalDashboardData(ctx, orgID, userID, s.nowFn().UTC())
 }
 
 func (s *Service) GetProjectDashboard(ctx context.Context, orgID, viewerID, projectID string) (*ProjectKPIs, error) {

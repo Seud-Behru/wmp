@@ -12,7 +12,7 @@ import (
 )
 
 type Store interface {
-	GetPersonalDashboardData(ctx context.Context, orgID, userID, todayStr, soonEndStr string) (*PersonalDashboard, error)
+	GetPersonalDashboardData(ctx context.Context, orgID, userID string, now time.Time) (*PersonalDashboard, error)
 	CanAccessProjectDashboard(ctx context.Context, orgID, userID, projectID string, canReadAll bool) (bool, error)
 	GetProjectKPIs(ctx context.Context, orgID, projectID string) (*ProjectKPIs, []float64, error)
 }
@@ -26,7 +26,7 @@ func NewPostgresStore(pool *pgxpool.Pool, wlSvc *worklogs.Service) *PostgresStor
 	return &PostgresStore{pool: pool, wlSvc: wlSvc}
 }
 
-func (s *PostgresStore) GetPersonalDashboardData(ctx context.Context, orgID, userID, todayStr, soonEndStr string) (*PersonalDashboard, error) {
+func (s *PostgresStore) GetPersonalDashboardData(ctx context.Context, orgID, userID string, now time.Time) (*PersonalDashboard, error) {
 	dash := &PersonalDashboard{
 		MyTasks:             []DashboardTaskSummary{},
 		DueSoonTasks:        []DashboardTaskSummary{},
@@ -35,12 +35,16 @@ func (s *PostgresStore) GetPersonalDashboardData(ctx context.Context, orgID, use
 	}
 
 	rows, err := s.pool.Query(ctx, `
-		SELECT t.id::text, p.key || '-' || t.seq::text, t.title, t.status, t.priority, to_char(t.due_date, 'YYYY-MM-DD')
+		SELECT t.id::text, p.key || '-' || t.seq::text, t.title, t.status, t.priority,
+		       COALESCE(t.start_at, ((t.start_date::timestamp + time '09:00') AT TIME ZONE 'Africa/Addis_Ababa')),
+		       COALESCE(t.due_at, ((t.due_date::timestamp + time '17:00') AT TIME ZONE 'Africa/Addis_Ababa')),
+		       to_char(t.due_date, 'YYYY-MM-DD')
 		FROM tasks t
 		JOIN projects p ON p.id = t.project_id
 		JOIN task_assignees ta ON ta.task_id = t.id AND ta.user_id = $2::uuid AND ta.withdrawn_at IS NULL
 		WHERE t.org_id = $1::uuid AND t.archived_at IS NULL AND t.status <> 'DONE'
-		ORDER BY t.due_date ASC NULLS LAST, t.created_at DESC
+		ORDER BY COALESCE(t.due_at, ((t.due_date::timestamp + time '17:00') AT TIME ZONE 'Africa/Addis_Ababa')) ASC NULLS LAST,
+		         t.created_at DESC
 		LIMIT 50
 	`, orgID, userID)
 	if err != nil {
@@ -50,16 +54,14 @@ func (s *PostgresStore) GetPersonalDashboardData(ctx context.Context, orgID, use
 
 	for rows.Next() {
 		var t DashboardTaskSummary
-		if err := rows.Scan(&t.ID, &t.Key, &t.Title, &t.Status, &t.Priority, &t.DueDate); err != nil {
+		if err := rows.Scan(&t.ID, &t.Key, &t.Title, &t.Status, &t.Priority, &t.StartAt, &t.DueAt, &t.DueDate); err != nil {
 			return nil, err
 		}
 		dash.MyTasks = append(dash.MyTasks, t)
-		if t.DueDate != nil && *t.DueDate != "" {
-			if *t.DueDate < todayStr {
-				dash.OverdueTasks = append(dash.OverdueTasks, t)
-			} else if *t.DueDate <= soonEndStr {
-				dash.DueSoonTasks = append(dash.DueSoonTasks, t)
-			}
+		if t.DueAt != nil && t.DueAt.Before(now) {
+			dash.OverdueTasks = append(dash.OverdueTasks, t)
+		} else if t.DueAt != nil && !t.DueAt.After(now.Add(48*time.Hour)) {
+			dash.DueSoonTasks = append(dash.DueSoonTasks, t)
 		}
 	}
 	if err := rows.Err(); err != nil {

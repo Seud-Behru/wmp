@@ -895,6 +895,21 @@ func (h *Handler) DeactivateUser(w http.ResponseWriter, r *http.Request) {
 	_ = helpers.WriteJSON(w, http.StatusOK, res)
 }
 
+// SetDepartmentHead godoc
+// @Summary      Assign a department head
+// @Description  Assigns an ACTIVE user as the department head.
+// @Tags         Organization
+// @Security     BearerAuth
+// @Accept       json
+// @Produce      json
+// @Param        id       path      string                  true  "Department UUID"
+// @Param        request  body      org.SetDepartmentHeadInput  true  "Department head user"
+// @Success      200      {object}  org.Department
+// @Failure      400      {object}  helpers.ProblemDetail
+// @Failure      403      {object}  helpers.ProblemDetail
+// @Failure      404      {object}  helpers.ProblemDetail
+// @Failure      422      {object}  helpers.ProblemDetail
+// @Router       /departments/{id}/head [put]
 func (h *Handler) SetDepartmentHead(w http.ResponseWriter, r *http.Request) {
 	p, _ := auth.PrincipalFromContext(r.Context())
 	var in SetDepartmentHeadInput
@@ -910,6 +925,21 @@ func (h *Handler) SetDepartmentHead(w http.ResponseWriter, r *http.Request) {
 	_ = helpers.WriteJSON(w, http.StatusOK, res)
 }
 
+// SetTeamLead godoc
+// @Summary      Assign a team lead
+// @Description  Assigns an ACTIVE member of the team's department as team lead.
+// @Tags         Organization
+// @Security     BearerAuth
+// @Accept       json
+// @Produce      json
+// @Param        id       path      string               true  "Team UUID"
+// @Param        request  body      org.SetTeamLeadInput  true  "Team lead user"
+// @Success      200      {object}  org.Team
+// @Failure      400      {object}  helpers.ProblemDetail
+// @Failure      403      {object}  helpers.ProblemDetail
+// @Failure      404      {object}  helpers.ProblemDetail
+// @Failure      422      {object}  helpers.ProblemDetail
+// @Router       /teams/{id}/lead [put]
 func (h *Handler) SetTeamLead(w http.ResponseWriter, r *http.Request) {
 	p, _ := auth.PrincipalFromContext(r.Context())
 	var in SetTeamLeadInput

@@ -137,6 +137,31 @@ func TestDashboardsIntegrationPersonalAndProjectKPIs(t *testing.T) {
 	doneSt := "DONE"
 	_, _ = taskSvc.UpdateAssigneeProgress(ctx, org1ID, mem1ID, tDone.ID, mem1ID, tasks.UpdateAssigneeStatusInput{Status: &doneSt}, tasks.RequestMeta{})
 
+	timestampProj, err := projSvc.CreateProject(ctx, org1ID, owner1ID, projects.CreateProjectInput{
+		Key: "TSD", Name: "Timestamp Dashboard Project", Visibility: "COMPANY", CompletionRule: "ALL_DONE",
+	}, projects.RequestMeta{})
+	if err != nil {
+		t.Fatalf("create timestamp project: %v", err)
+	}
+	now := time.Now().UTC()
+	startAt := now.Add(time.Hour)
+	dueSoonAt := now.Add(24 * time.Hour)
+	if _, err := taskSvc.CreateTask(ctx, org1ID, owner1ID, tasks.CreateTaskInput{
+		ProjectID: timestampProj.ID, Title: "Timestamp due soon", StartAt: &startAt, DueAt: &dueSoonAt,
+		Assign: &tasks.AssignTaskInput{Mode: "ONE", UserID: mem1ID},
+	}, tasks.RequestMeta{}); err != nil {
+		t.Fatalf("create due-soon task: %v", err)
+	}
+	overdueAt := now.Add(-time.Hour)
+	overdueTask, err := taskSvc.CreateTask(ctx, org1ID, owner1ID, tasks.CreateTaskInput{
+		ProjectID: timestampProj.ID, Title: "Timestamp overdue",
+		DueAt:  &overdueAt,
+		Assign: &tasks.AssignTaskInput{Mode: "ONE", UserID: mem1ID},
+	}, tasks.RequestMeta{})
+	if err != nil {
+		t.Fatalf("create overdue task: %v", err)
+	}
+
 	// Non-member cannot view PRIVATE project KPIs -> 403
 	if rr := doReq("/api/v1/dashboards/projects/"+privProj.ID, mem1Tok); rr.Code != http.StatusForbidden {
 		t.Fatalf("expected 403 for non-member on private project dashboard, got %d", rr.Code)
@@ -155,8 +180,32 @@ func TestDashboardsIntegrationPersonalAndProjectKPIs(t *testing.T) {
 	if kpis.TotalTasks != 1 || kpis.CompletedTasks != 1 {
 		t.Fatalf("expected 1/1 KPI tasks, got %+v", kpis)
 	}
-	// Personal dashboard -> 200
-	if rr := doReq("/api/v1/dashboards/me", mem1Tok); rr.Code != http.StatusOK {
+	// Personal dashboard includes exact timestamp deadlines and classifies them by timestamp.
+	rr = doReq("/api/v1/dashboards/me", mem1Tok)
+	if rr.Code != http.StatusOK {
 		t.Fatalf("GET /dashboards/me failed: %d %s", rr.Code, rr.Body.String())
+	}
+	var personal dashboards.PersonalDashboard
+	if err := json.Unmarshal(rr.Body.Bytes(), &personal); err != nil {
+		t.Fatal(err)
+	}
+	foundDueSoon, foundOverdue := false, false
+	for _, task := range personal.MyTasks {
+		if task.Title == "Timestamp due soon" && (task.StartAt == nil || task.DueAt == nil) {
+			t.Fatalf("dashboard task is missing timestamps: %+v", task)
+		}
+	}
+	for _, task := range personal.DueSoonTasks {
+		if task.Title == "Timestamp due soon" && task.StartAt != nil && task.DueAt != nil {
+			foundDueSoon = true
+		}
+	}
+	for _, task := range personal.OverdueTasks {
+		if task.ID == overdueTask.ID && task.DueAt != nil {
+			foundOverdue = true
+		}
+	}
+	if !foundDueSoon || !foundOverdue {
+		t.Fatalf("expected timestamp-classified dashboard tasks; dueSoon=%v overdue=%v dashboard=%+v", foundDueSoon, foundOverdue, personal)
 	}
 }

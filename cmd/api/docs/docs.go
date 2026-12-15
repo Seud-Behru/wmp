@@ -746,6 +746,76 @@ const docTemplate = `{
                 }
             }
         },
+        "/departments/{id}/head": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Assigns an ACTIVE user as the department head.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Organization"
+                ],
+                "summary": "Assign a department head",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Department UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Department head user",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/org.SetDepartmentHeadInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/org.Department"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/helpers.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/helpers.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/helpers.ProblemDetail"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/helpers.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
         "/departments/{id}/members": {
             "get": {
                 "security": [
@@ -4280,6 +4350,76 @@ const docTemplate = `{
                 }
             }
         },
+        "/teams/{id}/lead": {
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Assigns an ACTIVE member of the team's department as team lead.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Organization"
+                ],
+                "summary": "Assign a team lead",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Team UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Team lead user",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/org.SetTeamLeadInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/org.Team"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/helpers.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/helpers.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/helpers.ProblemDetail"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/helpers.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
         "/teams/{id}/members": {
             "get": {
                 "security": [
@@ -5707,6 +5847,9 @@ const docTemplate = `{
         "dashboards.DashboardTaskSummary": {
             "type": "object",
             "properties": {
+                "dueAt": {
+                    "type": "string"
+                },
                 "dueDate": {
                     "type": "string"
                 },
@@ -5717,6 +5860,9 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "priority": {
+                    "type": "string"
+                },
+                "startAt": {
                     "type": "string"
                 },
                 "status": {
@@ -6362,6 +6508,9 @@ const docTemplate = `{
                 "headId": {
                     "type": "string"
                 },
+                "headName": {
+                    "type": "string"
+                },
                 "id": {
                     "type": "string"
                 },
@@ -6557,6 +6706,22 @@ const docTemplate = `{
                 }
             }
         },
+        "org.SetDepartmentHeadInput": {
+            "type": "object",
+            "properties": {
+                "userId": {
+                    "type": "string"
+                }
+            }
+        },
+        "org.SetTeamLeadInput": {
+            "type": "object",
+            "properties": {
+                "userId": {
+                    "type": "string"
+                }
+            }
+        },
         "org.Team": {
             "type": "object",
             "properties": {
@@ -6576,6 +6741,9 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "leadId": {
+                    "type": "string"
+                },
+                "leadName": {
                     "type": "string"
                 },
                 "memberCount": {

@@ -282,7 +282,7 @@ func (s *Service) SetTeamLead(ctx context.Context, orgID, actorID, teamID, userI
 				}
 			}
 			if !allowed {
-				return nil, NewValidationError("Only ADMIN or the team's department head can assign a team lead.")
+				return nil, ErrForbidden
 			}
 		}
 	}
@@ -325,18 +325,11 @@ func (s *Service) SetTeamLead(ctx context.Context, orgID, actorID, teamID, userI
 	if team.DepartmentID == nil {
 		return nil, NewValidationError("Team must belong to a department.")
 	}
-	members, _, err := s.store.ListDepartmentMembers(ctx, orgID, *team.DepartmentID, helpers.ListParams{Page: 1, PageSize: 1000})
+	isMember, err := s.store.IsDepartmentMember(ctx, orgID, *team.DepartmentID, userID)
 	if err != nil {
 		return nil, err
 	}
-	found := false
-	for _, member := range members {
-		if member.UserID == userID {
-			found = true
-			break
-		}
-	}
-	if !found {
+	if !isMember {
 		return nil, NewValidationError("Team lead must be a member of the team's department.")
 	}
 

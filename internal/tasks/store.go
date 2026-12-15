@@ -319,7 +319,7 @@ func (s *PostgresStore) ListTasks(ctx context.Context, orgID, viewerID string, c
 	listSQL := fmt.Sprintf(`
 		SELECT t.id::text, t.org_id::text, t.project_id::text, p.key, t.seq,
 		       t.parent_id::text, t.depth, t.milestone_id::text, t.title, t.description,
-		       t.priority, t.status, to_char(t.start_date, 'YYYY-MM-DD'), to_char(t.due_date, 'YYYY-MM-DD'),
+		       t.priority, t.status, t.start_at, t.due_at, to_char(t.start_date, 'YYYY-MM-DD'), to_char(t.due_date, 'YYYY-MM-DD'),
 		       t.estimate_hours::float8, t.assign_mode, t.source_ref_id::text, t.include_late_joiners,
 		       t.created_by::text, t.version, t.archived_at, t.created_at, t.updated_at
 		FROM tasks t
@@ -331,7 +331,7 @@ func (s *PostgresStore) ListTasks(ctx context.Context, orgID, viewerID string, c
 		  AND ($4 = '' OR t.priority = $4)
 		  AND ($5 = '' OR t.title ILIKE '%%' || $5 || '%%' OR (p.key || '-' || t.seq::text) ILIKE '%%' || $5 || '%%')
 		%s
-		ORDER BY t.%s %s
+		ORDER BY %s %s
 		LIMIT $%d OFFSET $%d
 	`, visClause, lp.SortExpr, lp.SortDir, limitIdx, offsetIdx)
 
@@ -367,13 +367,22 @@ func (s *PostgresStore) ListMyTasks(ctx context.Context, orgID, userID, view, to
 	args := []any{orgID, userID}
 	switch view {
 	case "today":
-		viewFilter = ` AND t.status <> 'DONE' AND t.due_date = $3::date`
+		viewFilter = ` AND t.status <> 'DONE'
+			AND COALESCE(t.due_at, ((t.due_date::timestamp + time '17:00') AT TIME ZONE 'Africa/Addis_Ababa'))
+			    >= ($3::date::timestamp AT TIME ZONE 'Africa/Addis_Ababa')
+			AND COALESCE(t.due_at, ((t.due_date::timestamp + time '17:00') AT TIME ZONE 'Africa/Addis_Ababa'))
+			    < (($3::date + 1)::timestamp AT TIME ZONE 'Africa/Addis_Ababa')`
 		args = append(args, todayStr)
 	case "week":
-		viewFilter = ` AND t.status <> 'DONE' AND t.due_date BETWEEN $3::date AND $4::date`
+		viewFilter = ` AND t.status <> 'DONE'
+			AND COALESCE(t.due_at, ((t.due_date::timestamp + time '17:00') AT TIME ZONE 'Africa/Addis_Ababa'))
+			    >= ($3::date::timestamp AT TIME ZONE 'Africa/Addis_Ababa')
+			AND COALESCE(t.due_at, ((t.due_date::timestamp + time '17:00') AT TIME ZONE 'Africa/Addis_Ababa'))
+			    < (($4::date + 1)::timestamp AT TIME ZONE 'Africa/Addis_Ababa')`
 		args = append(args, todayStr, weekEndStr)
 	case "overdue":
-		viewFilter = ` AND t.status <> 'DONE' AND t.due_date < $3::date`
+		viewFilter = ` AND t.status <> 'DONE'
+			AND (t.due_at < now() OR (t.due_at IS NULL AND t.due_date < $3::date))`
 		args = append(args, todayStr)
 	}
 
@@ -392,7 +401,7 @@ func (s *PostgresStore) ListMyTasks(ctx context.Context, orgID, userID, view, to
 	listSQL := fmt.Sprintf(`
 		SELECT t.id::text, t.org_id::text, t.project_id::text, p.key, t.seq,
 		       t.parent_id::text, t.depth, t.milestone_id::text, t.title, t.description,
-		       t.priority, t.status, to_char(t.start_date, 'YYYY-MM-DD'), to_char(t.due_date, 'YYYY-MM-DD'),
+		       t.priority, t.status, t.start_at, t.due_at, to_char(t.start_date, 'YYYY-MM-DD'), to_char(t.due_date, 'YYYY-MM-DD'),
 		       t.estimate_hours::float8, t.assign_mode, t.source_ref_id::text, t.include_late_joiners,
 		       t.created_by::text, t.version, t.archived_at, t.created_at, t.updated_at
 		FROM tasks t
@@ -400,7 +409,7 @@ func (s *PostgresStore) ListMyTasks(ctx context.Context, orgID, userID, view, to
 		JOIN task_assignees ta ON ta.task_id = t.id AND ta.user_id = $2::uuid AND ta.withdrawn_at IS NULL
 		WHERE t.org_id = $1::uuid AND t.archived_at IS NULL
 		%s
-		ORDER BY t.%s %s NULLS LAST
+		ORDER BY %s %s NULLS LAST
 		LIMIT $%d OFFSET $%d
 	`, viewFilter, lp.SortExpr, lp.SortDir, limitIdx, offsetIdx)
 
@@ -435,7 +444,7 @@ func (s *PostgresStore) GetTask(ctx context.Context, orgID, taskID string) (*Tas
 	row := s.pool.QueryRow(ctx, `
 		SELECT t.id::text, t.org_id::text, t.project_id::text, p.key, t.seq,
 		       t.parent_id::text, t.depth, t.milestone_id::text, t.title, t.description,
-		       t.priority, t.status, to_char(t.start_date, 'YYYY-MM-DD'), to_char(t.due_date, 'YYYY-MM-DD'),
+		       t.priority, t.status, t.start_at, t.due_at, to_char(t.start_date, 'YYYY-MM-DD'), to_char(t.due_date, 'YYYY-MM-DD'),
 		       t.estimate_hours::float8, t.assign_mode, t.source_ref_id::text, t.include_late_joiners,
 		       t.created_by::text, t.version, t.archived_at, t.created_at, t.updated_at
 		FROM tasks t
@@ -1241,28 +1250,12 @@ func scanTask(row pgx.Row) (*Task, error) {
 	err := row.Scan(
 		&t.ID, &t.OrgID, &t.ProjectID, &t.ProjectKey, &t.Seq,
 		&t.ParentID, &t.Depth, &t.MilestoneID, &t.Title, &t.Description,
-		&t.Priority, &t.Status, &t.StartDate, &t.DueDate,
+		&t.Priority, &t.Status, &t.StartAt, &t.DueAt, &t.StartDate, &t.DueDate,
 		&t.EstimateHours, &t.AssignMode, &t.SourceRefID, &t.IncludeLateJoiners,
 		&t.CreatedBy, &t.Version, &t.ArchivedAt, &t.CreatedAt, &t.UpdatedAt,
 	)
 	if err != nil {
 		return nil, err
-	}
-	loc, _ := time.LoadLocation("Africa/Addis_Ababa")
-	if loc == nil {
-		loc = time.FixedZone("EAT", 3*3600)
-	}
-	if t.StartDate != nil {
-		if d, err := time.ParseInLocation("2006-01-02", *t.StartDate, loc); err == nil {
-			v := time.Date(d.Year(), d.Month(), d.Day(), 9, 0, 0, 0, loc).UTC()
-			t.StartAt = &v
-		}
-	}
-	if t.DueDate != nil {
-		if d, err := time.ParseInLocation("2006-01-02", *t.DueDate, loc); err == nil {
-			v := time.Date(d.Year(), d.Month(), d.Day(), 17, 0, 0, 0, loc).UTC()
-			t.DueAt = &v
-		}
 	}
 	return &t, nil
 }

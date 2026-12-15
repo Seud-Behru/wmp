@@ -105,7 +105,7 @@ func (s *Service) GetTask(ctx context.Context, orgID, viewerID, taskID string) (
 	if err := s.ensureCanAccessTaskProject(ctx, orgID, viewerID, tk.ProjectID); err != nil {
 		return nil, err
 	}
-	tk.IsOverdue = IsTaskOverdue(tk.Status, tk.DueDate, s.nowFn(), s.loc)
+	tk.IsOverdue = IsTaskOverdue(tk.Status, tk.DueAt, tk.DueDate, s.nowFn(), s.loc)
 	return tk, nil
 }
 
@@ -198,7 +198,7 @@ func (s *Service) CreateTask(ctx context.Context, orgID, actorID string, in Crea
 	if err != nil {
 		return nil, err
 	}
-	tk.IsOverdue = IsTaskOverdue(tk.Status, tk.DueDate, s.nowFn(), s.loc)
+	tk.IsOverdue = IsTaskOverdue(tk.Status, tk.DueAt, tk.DueDate, s.nowFn(), s.loc)
 	s.recordAudit(ctx, orgID, actorID, meta, "tasks.task_created", "task", tk.ID, nil, tk)
 	if s.notifyHook != nil {
 		for _, uid := range resolvedUsers {
@@ -263,12 +263,14 @@ func (s *Service) UpdateTask(ctx context.Context, orgID, actorID, taskID string,
 	if err := validateOptionalDateRange(sd, ed); err != nil {
 		return nil, err
 	}
-	startAt, dueAt, startDate, dueDate, err := resolveTaskTimestamps(
-		in.StartAt,
-		in.DueAt,
-		sd,
-		ed,
-	)
+	startAtInput, dueAtInput := in.StartAt, in.DueAt
+	if startAtInput == nil && in.StartDate == nil {
+		startAtInput = before.StartAt
+	}
+	if dueAtInput == nil && in.DueDate == nil {
+		dueAtInput = before.DueAt
+	}
+	startAt, dueAt, startDate, dueDate, err := resolveTaskTimestamps(startAtInput, dueAtInput, sd, ed)
 	if err != nil {
 		return nil, err
 	}
@@ -291,7 +293,7 @@ func (s *Service) UpdateTask(ctx context.Context, orgID, actorID, taskID string,
 	if err != nil {
 		return nil, err
 	}
-	after.IsOverdue = IsTaskOverdue(after.Status, after.DueDate, s.nowFn(), s.loc)
+	after.IsOverdue = IsTaskOverdue(after.Status, after.DueAt, after.DueDate, s.nowFn(), s.loc)
 	s.recordAudit(ctx, orgID, actorID, meta, "tasks.task_updated", "task", taskID, before, after)
 	if s.penaltyHook != nil {
 		_ = s.penaltyHook.SyncTaskPenalties(ctx, orgID, taskID, actorID)
@@ -398,7 +400,7 @@ func (s *Service) UpdateAssigneeProgress(ctx context.Context, orgID, actorID, ta
 	if err != nil {
 		return nil, err
 	}
-	updated.IsOverdue = IsTaskOverdue(updated.Status, updated.DueDate, s.nowFn(), s.loc)
+	updated.IsOverdue = IsTaskOverdue(updated.Status, updated.DueAt, updated.DueDate, s.nowFn(), s.loc)
 	s.recordAudit(ctx, orgID, actorID, meta, "tasks.assignee_status_updated", "task", taskID, nil, map[string]any{
 		"userId": targetUserID,
 		"status": updated.Status,
@@ -645,9 +647,15 @@ func ComputeSubtaskWeightedProgress(subtasks []Task) float64 {
 	return math.Round((weightedSum/totalWeight)*100) / 100
 }
 
-// IsTaskOverdue implements BR-11: overdue when not DONE and dueDate is strictly before today in the organization's timezone.
-func IsTaskOverdue(status string, dueDate *string, now time.Time, loc *time.Location) bool {
-	if status == "DONE" || dueDate == nil || *dueDate == "" {
+// IsTaskOverdue compares canonical deadlines as instants and falls back to legacy dates.
+func IsTaskOverdue(status string, dueAt *time.Time, dueDate *string, now time.Time, loc *time.Location) bool {
+	if status == "DONE" {
+		return false
+	}
+	if dueAt != nil {
+		return dueAt.Before(now)
+	}
+	if dueDate == nil || *dueDate == "" {
 		return false
 	}
 	if loc == nil {
@@ -697,7 +705,7 @@ func (s *Service) ensureCanAccessTaskProject(ctx context.Context, orgID, userID,
 func (s *Service) markOverdue(items []Task) {
 	now := s.nowFn()
 	for i := range items {
-		items[i].IsOverdue = IsTaskOverdue(items[i].Status, items[i].DueDate, now, s.loc)
+		items[i].IsOverdue = IsTaskOverdue(items[i].Status, items[i].DueAt, items[i].DueDate, now, s.loc)
 	}
 }
 

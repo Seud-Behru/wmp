@@ -20,13 +20,13 @@ func NewHandler(svc *Service, logger *slog.Logger) *Handler {
 
 var (
 	taskSorts = map[string]string{
-		"createdAt": "created_at",
-		"updatedAt": "updated_at",
-		"dueDate":   "due_date",
-		"priority":  "priority",
-		"status":    "status",
-		"title":     "title",
-		"seq":       "seq",
+		"createdAt": "t.created_at",
+		"updatedAt": "t.updated_at",
+		"dueDate":   "COALESCE(t.due_at, ((t.due_date::timestamp + time '17:00') AT TIME ZONE 'Africa/Addis_Ababa'))",
+		"priority":  "t.priority",
+		"status":    "t.status",
+		"title":     "t.title",
+		"seq":       "t.seq",
 	}
 	historySorts = map[string]string{
 		"createdAt": "created_at",

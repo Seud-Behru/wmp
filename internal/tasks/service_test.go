@@ -12,6 +12,7 @@ type stubStore struct {
 	projRef         *ProjectRef
 	task            *Task
 	updateErr       error
+	updateInput     *UpdateTaskInput
 	canAccess       bool
 	myTasksToday    string
 	myTasksWeekEnd  string
@@ -71,10 +72,11 @@ func (s *stubStore) CreateTask(_ context.Context, orgID, actorID string, in Crea
 		UpdatedAt:          now,
 	}, nil
 }
-func (s *stubStore) UpdateTask(_ context.Context, _, _, _ string, _ UpdateTaskInput, _ time.Time) (*Task, error) {
+func (s *stubStore) UpdateTask(_ context.Context, _, _, _ string, in UpdateTaskInput, _ time.Time) (*Task, error) {
 	if s.updateErr != nil {
 		return nil, s.updateErr
 	}
+	s.updateInput = &in
 	return s.task, nil
 }
 func (s *stubStore) ArchiveTask(_ context.Context, _, _, _ string, _ time.Time) error { return nil }
@@ -260,19 +262,31 @@ func TestIsTaskOverdueAddisAbabaTimezone(t *testing.T) {
 
 	// 2026-12-07 20:59 UTC == 2026-12-07 23:59 EAT -> still due today, not overdue.
 	beforeMidnight := time.Date(2026, 12, 7, 20, 59, 0, 0, time.UTC)
-	if IsTaskOverdue("IN_PROGRESS", &due, beforeMidnight, loc) {
+	if IsTaskOverdue("IN_PROGRESS", nil, &due, beforeMidnight, loc) {
 		t.Fatal("expected task not overdue at 23:59 EAT")
 	}
 
 	// 2026-12-07 21:01 UTC == 2026-12-08 00:01 EAT -> strictly past due date -> overdue.
 	afterMidnight := time.Date(2026, 12, 7, 21, 1, 0, 0, time.UTC)
-	if !IsTaskOverdue("IN_PROGRESS", &due, afterMidnight, loc) {
+	if !IsTaskOverdue("IN_PROGRESS", nil, &due, afterMidnight, loc) {
 		t.Fatal("expected task overdue at 00:01 EAT next day")
 	}
 
 	// DONE tasks are never overdue (BR-11).
-	if IsTaskOverdue("DONE", &due, afterMidnight, loc) {
+	if IsTaskOverdue("DONE", nil, &due, afterMidnight, loc) {
 		t.Fatal("expected DONE task never overdue")
+	}
+
+	deadline := time.Date(2026, 12, 7, 18, 0, 0, 0, time.UTC)
+	beforeDeadline := deadline.Add(-time.Nanosecond)
+	if IsTaskOverdue("IN_PROGRESS", &deadline, &due, beforeDeadline, loc) {
+		t.Fatal("expected task not overdue immediately before timestamp deadline")
+	}
+	if IsTaskOverdue("IN_PROGRESS", &deadline, &due, deadline, loc) {
+		t.Fatal("expected task not overdue at exact deadline")
+	}
+	if !IsTaskOverdue("IN_PROGRESS", &deadline, &due, deadline.Add(time.Nanosecond), loc) {
+		t.Fatal("expected task overdue immediately after timestamp deadline")
 	}
 }
 
@@ -337,6 +351,30 @@ func TestTaskServiceValidationAndOptimisticConcurrency(t *testing.T) {
 	}
 	if _, err := svc.ListMyTasks(ctx, orgID, userID, "bogus", lp); err == nil {
 		t.Fatal("expected 422 for invalid view")
+	}
+}
+
+func TestUpdateTaskPreservesUnchangedTimestampDeadlines(t *testing.T) {
+	ctx := context.Background()
+	startAt := time.Date(2026, 12, 8, 6, 0, 0, 0, time.UTC)
+	dueAt := time.Date(2026, 12, 10, 14, 30, 0, 0, time.UTC)
+	startDate, dueDate := "2026-12-08", "2026-12-10"
+	st := &stubStore{
+		projRef:   &ProjectRef{ID: "project-1", Key: "WMP", Visibility: "COMPANY"},
+		canAccess: true,
+		task: &Task{
+			ID: "task-1", ProjectID: "project-1", Status: "TODO", Version: 1,
+			StartAt: &startAt, DueAt: &dueAt, StartDate: &startDate, DueDate: &dueDate,
+		},
+	}
+	svc := NewService(st, nil, nil)
+	title := "Updated task title"
+	if _, err := svc.UpdateTask(ctx, "org-1", "user-1", "task-1", UpdateTaskInput{Version: 1, Title: &title}, RequestMeta{}); err != nil {
+		t.Fatalf("UpdateTask failed: %v", err)
+	}
+	if st.updateInput == nil || st.updateInput.StartAt == nil || !st.updateInput.StartAt.Equal(startAt) ||
+		st.updateInput.DueAt == nil || !st.updateInput.DueAt.Equal(dueAt) {
+		t.Fatalf("expected unchanged canonical timestamps to be preserved, got %+v", st.updateInput)
 	}
 }
 

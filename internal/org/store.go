@@ -15,6 +15,7 @@ import (
 // Store isolates all SQL for departments, teams, groups, programs, and users directory.
 type Store interface {
 	UserExistsInOrg(ctx context.Context, orgID, userID string) (bool, error)
+	IsDepartmentMember(ctx context.Context, orgID, deptID, userID string) (bool, error)
 
 	// Departments
 	ListDepartments(ctx context.Context, orgID string, parentID *string, lp helpers.ListParams) ([]Department, int, error)
@@ -76,6 +77,24 @@ func (s *PostgresStore) UserExistsInOrg(ctx context.Context, orgID, userID strin
 	return ok, err
 }
 
+func (s *PostgresStore) IsDepartmentMember(ctx context.Context, orgID, deptID, userID string) (bool, error) {
+	var isMember bool
+	err := s.pool.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM department_members
+			WHERE org_id = $1::uuid AND department_id = $2::uuid AND user_id = $3::uuid
+			UNION ALL
+			SELECT 1 FROM team_members tm
+			JOIN teams t ON t.id = tm.team_id AND t.org_id = tm.org_id
+			WHERE tm.org_id = $1::uuid AND t.department_id = $2::uuid AND tm.user_id = $3::uuid
+		)
+	`, orgID, deptID, userID).Scan(&isMember)
+	if err != nil {
+		return false, fmt.Errorf("check department membership: %w", err)
+	}
+	return isMember, nil
+}
+
 func mapPGError(err error) error {
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) {
@@ -108,10 +127,11 @@ func (s *PostgresStore) ListDepartments(ctx context.Context, orgID string, paren
 	}
 
 	query := fmt.Sprintf(`
-		SELECT d.id::text, d.org_id::text, d.parent_id::text, d.name, d.head_id::text,
+		SELECT d.id::text, d.org_id::text, d.parent_id::text, d.name, d.head_id::text, head.full_name,
 		       (SELECT count(*) FROM department_members dm WHERE dm.department_id = d.id) AS member_count,
 		       d.archived_at, d.created_at, d.updated_at
 		FROM departments d
+		LEFT JOIN users head ON head.id = d.head_id AND head.org_id = d.org_id
 		WHERE d.org_id = $1::uuid
 		  AND d.archived_at IS NULL
 		  AND ($2::uuid IS NULL OR d.parent_id = $2::uuid)
@@ -129,7 +149,7 @@ func (s *PostgresStore) ListDepartments(ctx context.Context, orgID string, paren
 	var items []Department
 	for rows.Next() {
 		var d Department
-		if err := rows.Scan(&d.ID, &d.OrgID, &d.ParentID, &d.Name, &d.HeadID, &d.MemberCount, &d.ArchivedAt, &d.CreatedAt, &d.UpdatedAt); err != nil {
+		if err := rows.Scan(&d.ID, &d.OrgID, &d.ParentID, &d.Name, &d.HeadID, &d.HeadName, &d.MemberCount, &d.ArchivedAt, &d.CreatedAt, &d.UpdatedAt); err != nil {
 			return nil, 0, fmt.Errorf("scan department: %w", err)
 		}
 		items = append(items, d)
@@ -143,12 +163,13 @@ func (s *PostgresStore) ListDepartments(ctx context.Context, orgID string, paren
 func (s *PostgresStore) GetDepartment(ctx context.Context, orgID, deptID string) (*Department, error) {
 	var d Department
 	err := s.pool.QueryRow(ctx, `
-		SELECT d.id::text, d.org_id::text, d.parent_id::text, d.name, d.head_id::text,
+		SELECT d.id::text, d.org_id::text, d.parent_id::text, d.name, d.head_id::text, head.full_name,
 		       (SELECT count(*) FROM department_members dm WHERE dm.department_id = d.id) AS member_count,
 		       d.archived_at, d.created_at, d.updated_at
 		FROM departments d
+		LEFT JOIN users head ON head.id = d.head_id AND head.org_id = d.org_id
 		WHERE d.id = $1::uuid AND d.org_id = $2::uuid
-	`, deptID, orgID).Scan(&d.ID, &d.OrgID, &d.ParentID, &d.Name, &d.HeadID, &d.MemberCount, &d.ArchivedAt, &d.CreatedAt, &d.UpdatedAt)
+	`, deptID, orgID).Scan(&d.ID, &d.OrgID, &d.ParentID, &d.Name, &d.HeadID, &d.HeadName, &d.MemberCount, &d.ArchivedAt, &d.CreatedAt, &d.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -289,10 +310,11 @@ func (s *PostgresStore) ListTeams(ctx context.Context, orgID string, deptID *str
 	}
 
 	query := fmt.Sprintf(`
-		SELECT t.id::text, t.org_id::text, t.department_id::text, t.name, t.description, t.lead_id::text,
+		SELECT t.id::text, t.org_id::text, t.department_id::text, t.name, t.description, t.lead_id::text, lead.full_name,
 		       (SELECT count(*) FROM team_members tm WHERE tm.team_id = t.id) AS member_count,
 		       t.archived_at, t.created_at, t.updated_at
 		FROM teams t
+		LEFT JOIN users lead ON lead.id = t.lead_id AND lead.org_id = t.org_id
 		WHERE t.org_id = $1::uuid
 		  AND t.archived_at IS NULL
 		  AND ($2::uuid IS NULL OR t.department_id = $2::uuid)
@@ -310,7 +332,7 @@ func (s *PostgresStore) ListTeams(ctx context.Context, orgID string, deptID *str
 	var items []Team
 	for rows.Next() {
 		var t Team
-		if err := rows.Scan(&t.ID, &t.OrgID, &t.DepartmentID, &t.Name, &t.Description, &t.LeadID, &t.MemberCount, &t.ArchivedAt, &t.CreatedAt, &t.UpdatedAt); err != nil {
+		if err := rows.Scan(&t.ID, &t.OrgID, &t.DepartmentID, &t.Name, &t.Description, &t.LeadID, &t.LeadName, &t.MemberCount, &t.ArchivedAt, &t.CreatedAt, &t.UpdatedAt); err != nil {
 			return nil, 0, fmt.Errorf("scan team: %w", err)
 		}
 		items = append(items, t)
@@ -324,12 +346,13 @@ func (s *PostgresStore) ListTeams(ctx context.Context, orgID string, deptID *str
 func (s *PostgresStore) GetTeam(ctx context.Context, orgID, teamID string) (*Team, error) {
 	var t Team
 	err := s.pool.QueryRow(ctx, `
-		SELECT t.id::text, t.org_id::text, t.department_id::text, t.name, t.description, t.lead_id::text,
+		SELECT t.id::text, t.org_id::text, t.department_id::text, t.name, t.description, t.lead_id::text, lead.full_name,
 		       (SELECT count(*) FROM team_members tm WHERE tm.team_id = t.id) AS member_count,
 		       t.archived_at, t.created_at, t.updated_at
 		FROM teams t
+		LEFT JOIN users lead ON lead.id = t.lead_id AND lead.org_id = t.org_id
 		WHERE t.id = $1::uuid AND t.org_id = $2::uuid
-	`, teamID, orgID).Scan(&t.ID, &t.OrgID, &t.DepartmentID, &t.Name, &t.Description, &t.LeadID, &t.MemberCount, &t.ArchivedAt, &t.CreatedAt, &t.UpdatedAt)
+	`, teamID, orgID).Scan(&t.ID, &t.OrgID, &t.DepartmentID, &t.Name, &t.Description, &t.LeadID, &t.LeadName, &t.MemberCount, &t.ArchivedAt, &t.CreatedAt, &t.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}

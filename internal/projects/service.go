@@ -221,12 +221,14 @@ func (s *Service) UpdateProject(ctx context.Context, orgID, actorID, projectID s
 	if err := validateOptionalDateRange(sd, ed); err != nil {
 		return nil, err
 	}
-	startAt, dueAt, startDate, endDate, err := resolveProjectTimestamps(
-		in.StartAt,
-		in.DueAt,
-		sd,
-		ed,
-	)
+	startAtInput, dueAtInput := in.StartAt, in.DueAt
+	if startAtInput == nil && in.StartDate == nil {
+		startAtInput = before.StartAt
+	}
+	if dueAtInput == nil && in.EndDate == nil {
+		dueAtInput = before.DueAt
+	}
+	startAt, dueAt, startDate, endDate, err := resolveProjectTimestamps(startAtInput, dueAtInput, sd, ed)
 	if err != nil {
 		return nil, err
 	}

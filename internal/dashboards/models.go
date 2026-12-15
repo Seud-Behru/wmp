@@ -30,12 +30,14 @@ func AsAppError(err error) (*AppError, bool) {
 }
 
 type DashboardTaskSummary struct {
-	ID       string  `json:"id"`
-	Key      string  `json:"key"`
-	Title    string  `json:"title"`
-	Status   string  `json:"status"`
-	Priority string  `json:"priority"`
-	DueDate  *string `json:"dueDate,omitempty"`
+	ID       string     `json:"id"`
+	Key      string     `json:"key"`
+	Title    string     `json:"title"`
+	Status   string     `json:"status"`
+	Priority string     `json:"priority"`
+	StartAt  *time.Time `json:"startAt,omitempty"`
+	DueAt    *time.Time `json:"dueAt,omitempty"`
+	DueDate  *string    `json:"dueDate,omitempty"`
 }
 
 type NotificationItem struct {

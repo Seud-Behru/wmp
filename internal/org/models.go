@@ -17,8 +17,9 @@ func (e *AppError) Error() string {
 }
 
 var (
-	ErrNotFound = &AppError{HTTPStatus: http.StatusNotFound, Code: "NOT_FOUND", Title: "Resource not found."}
-	ErrConflict = &AppError{HTTPStatus: http.StatusConflict, Code: "CONFLICT", Title: "A record with this name already exists."}
+	ErrNotFound  = &AppError{HTTPStatus: http.StatusNotFound, Code: "NOT_FOUND", Title: "Resource not found."}
+	ErrConflict  = &AppError{HTTPStatus: http.StatusConflict, Code: "CONFLICT", Title: "A record with this name already exists."}
+	ErrForbidden = &AppError{HTTPStatus: http.StatusForbidden, Code: "FORBIDDEN", Title: "You do not have permission to perform this action."}
 )
 
 func NewValidationError(title string) *AppError {
@@ -57,6 +58,7 @@ type Department struct {
 	ParentID    *string    `json:"parentId,omitempty"`
 	Name        string     `json:"name"`
 	HeadID      *string    `json:"headId,omitempty"`
+	HeadName    *string    `json:"headName,omitempty"`
 	MemberCount int        `json:"memberCount"`
 	ArchivedAt  *time.Time `json:"archivedAt,omitempty"`
 	CreatedAt   time.Time  `json:"createdAt"`
@@ -83,6 +85,7 @@ type Team struct {
 	Name         string     `json:"name"`
 	Description  string     `json:"description"`
 	LeadID       *string    `json:"leadId,omitempty"`
+	LeadName     *string    `json:"leadName,omitempty"`
 	MemberCount  int        `json:"memberCount"`
 	ArchivedAt   *time.Time `json:"archivedAt,omitempty"`
 	CreatedAt    time.Time  `json:"createdAt"`
