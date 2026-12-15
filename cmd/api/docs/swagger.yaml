@@ -383,6 +383,94 @@ definitions:
           $ref: '#/definitions/imports.ValidationIssue'
         type: array
     type: object
+  invitations.AcceptInviteInput:
+    properties:
+      confirmPassword:
+        type: string
+      fullName:
+        type: string
+      password:
+        type: string
+      token:
+        type: string
+    type: object
+  invitations.CreateInvitationInput:
+    properties:
+      departmentId:
+        type: string
+      email:
+        type: string
+      expiresAt:
+        type: string
+      role:
+        type: string
+      teamId:
+        type: string
+    type: object
+  invitations.Invitation:
+    properties:
+      acceptedAt:
+        type: string
+      createdAt:
+        type: string
+      departmentId:
+        type: string
+      departmentName:
+        type: string
+      email:
+        type: string
+      expiresAt:
+        type: string
+      id:
+        type: string
+      invitedBy:
+        type: string
+      orgId:
+        type: string
+      revokedAt:
+        type: string
+      role:
+        type: string
+      status:
+        type: string
+      teamId:
+        type: string
+      teamName:
+        type: string
+      updatedAt:
+        type: string
+    type: object
+  invitations.PagedInvitations:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/invitations.Invitation'
+        type: array
+      page:
+        type: integer
+      pageSize:
+        type: integer
+      total:
+        type: integer
+    type: object
+  invitations.ResendInvitationInput:
+    properties:
+      expiresAt:
+        type: string
+    type: object
+  invitations.ValidateInvitationResponse:
+    properties:
+      departmentName:
+        type: string
+      email:
+        type: string
+      expiresAt:
+        type: string
+      role:
+        type: string
+      teamName:
+        type: string
+    type: object
   notifications.NotificationItem:
     properties:
       body:
@@ -1285,6 +1373,8 @@ definitions:
         items:
           $ref: '#/definitions/rbac.RolePermission'
         type: array
+      role:
+        type: string
       roles:
         items:
           $ref: '#/definitions/rbac.UserRoleAssignment'
@@ -1930,6 +2020,47 @@ paths:
       summary: Search append-only audit log (admin/manager scoped)
       tags:
       - Audit
+  /auth/accept-invite:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Invite acceptance payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/invitations.AcceptInviteInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/auth.AuthTokensResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+      summary: Accept an invitation, activate account, and issue session
+      tags:
+      - Auth
   /auth/forgot-password:
     post:
       consumes:
@@ -2043,35 +2174,22 @@ paths:
     post:
       consumes:
       - application/json
-      description: Creates an INVITED user and emails a 6-digit verification OTP.
-        Always returns a neutral 201 message so email existence is never disclosed.
+      description: Self-registration is disabled; new users must join via an administrator
+        or department head invitation.
       parameters:
-      - description: Registration details
+      - description: Unused
         in: body
         name: request
-        required: true
         schema:
           $ref: '#/definitions/auth.RegisterInput'
       produces:
       - application/json
       responses:
-        "201":
-          description: Created
-          schema:
-            $ref: '#/definitions/auth.MessageResponse'
-        "400":
-          description: Bad Request
+        "403":
+          description: Forbidden
           schema:
             $ref: '#/definitions/helpers.ProblemDetail'
-        "422":
-          description: Unprocessable Entity
-          schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
-        "429":
-          description: Too Many Requests
-          schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
-      summary: Register a new user account
+      summary: Public registration disabled (invitation required)
       tags:
       - Auth
   /auth/resend-otp:
@@ -2659,6 +2777,181 @@ paths:
       summary: Roll back untouched records created by an import batch (admin only)
       tags:
       - Imports
+  /invitations:
+    get:
+      parameters:
+      - description: PENDING | ACCEPTED | EXPIRED | REVOKED
+        in: query
+        name: status
+        type: string
+      - description: Email search
+        in: query
+        name: q
+        type: string
+      - description: Page number
+        in: query
+        name: page
+        type: integer
+      - description: Page size
+        in: query
+        name: pageSize
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/invitations.PagedInvitations'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+      security:
+      - BearerAuth: []
+      summary: List invitations (filtered by computed status)
+      tags:
+      - Invitations
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Invitation details
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/invitations.CreateInvitationInput'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/invitations.Invitation'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+      security:
+      - BearerAuth: []
+      summary: Create and email an organization invitation
+      tags:
+      - Invitations
+  /invitations/{id}:
+    delete:
+      parameters:
+      - description: Invitation UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/invitations.Invitation'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+      security:
+      - BearerAuth: []
+      summary: Revoke a pending or expired invitation
+      tags:
+      - Invitations
+  /invitations/{id}/resend:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Invitation UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: New expiry timestamp
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/invitations.ResendInvitationInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/invitations.Invitation'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+      security:
+      - BearerAuth: []
+      summary: Resend an invitation with a new token and expiry
+      tags:
+      - Invitations
+  /invitations/validate:
+    get:
+      parameters:
+      - description: Raw invitation token
+        in: query
+        name: token
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/invitations.ValidateInvitationResponse'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+      summary: Validate an invitation token
+      tags:
+      - Invitations
   /me:
     get:
       description: Returns the profile of the caller identified by the verified JWT
