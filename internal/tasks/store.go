@@ -67,10 +67,10 @@ func mapPGError(err error) error {
 func (s *PostgresStore) GetProjectRef(ctx context.Context, orgID, projectID string) (*ProjectRef, error) {
 	var p ProjectRef
 	err := s.pool.QueryRow(ctx, `
-		SELECT id::text, key, completion_rule, visibility, department_id::text, team_id::text, owner_id::text
+		SELECT id::text, key, completion_rule, visibility, department_id::text, team_id::text, owner_id::text, start_at, due_at
 		FROM projects
 		WHERE id = $1::uuid AND org_id = $2::uuid
-	`, projectID, orgID).Scan(&p.ID, &p.Key, &p.CompletionRule, &p.Visibility, &p.DepartmentID, &p.TeamID, &p.OwnerID)
+	`, projectID, orgID).Scan(&p.ID, &p.Key, &p.CompletionRule, &p.Visibility, &p.DepartmentID, &p.TeamID, &p.OwnerID, &p.StartAt, &p.DueAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -502,16 +502,16 @@ func (s *PostgresStore) CreateTask(ctx context.Context, orgID, actorID string, i
 	err = tx.QueryRow(ctx, `
 		INSERT INTO tasks (
 			org_id, project_id, seq, parent_id, depth, milestone_id,
-			title, description, priority, status, start_date, due_date, estimate_hours,
+			title, description, priority, status, start_at, due_at, start_date, due_date, estimate_hours,
 			assign_mode, source_ref_id, include_late_joiners, created_by, created_at, updated_at
 		) VALUES (
 			$1::uuid, $2::uuid, $3, $4::uuid, $5, $6::uuid,
-			$7, $8, $9, $10, $11::date, $12::date, $13,
-			$14, $15::uuid, $16, $17::uuid, $18, $18
+			$7, $8, $9, $10, $11, $12, $13::date, $14::date, $15,
+			$16, $17::uuid, $18, $19::uuid, $20, $20
 		)
 		RETURNING id::text
 	`, orgID, in.ProjectID, seq, in.ParentID, depth, in.MilestoneID,
-		in.Title, in.Description, in.Priority, in.Status, in.StartDate, in.DueDate, in.EstimateHours,
+		in.Title, in.Description, in.Priority, in.Status, in.StartAt, in.DueAt, in.StartDate, in.DueDate, in.EstimateHours,
 		assignMode, sourceRefID, includeLate, actorID, now,
 	).Scan(&taskID)
 	if err != nil {
@@ -553,15 +553,16 @@ func (s *PostgresStore) UpdateTask(ctx context.Context, orgID, actorID, taskID s
 	var curVersion int
 	var curTitle, curDesc, curPriority, curStatus string
 	var curMilestoneID, curStart, curDue *string
+	var curStartAt, curDueAt *time.Time
 	var curEstimate *float64
 	err = tx.QueryRow(ctx, `
 		SELECT title, description, priority, status, milestone_id::text,
-		       to_char(start_date, 'YYYY-MM-DD'), to_char(due_date, 'YYYY-MM-DD'),
+		       start_at, due_at, to_char(start_date, 'YYYY-MM-DD'), to_char(due_date, 'YYYY-MM-DD'),
 		       estimate_hours::float8, version
 		FROM tasks
 		WHERE id = $1::uuid AND org_id = $2::uuid AND archived_at IS NULL
 		FOR UPDATE
-	`, taskID, orgID).Scan(&curTitle, &curDesc, &curPriority, &curStatus, &curMilestoneID, &curStart, &curDue, &curEstimate, &curVersion)
+	`, taskID, orgID).Scan(&curTitle, &curDesc, &curPriority, &curStatus, &curMilestoneID, &curStartAt, &curDueAt, &curStart, &curDue, &curEstimate, &curVersion)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -612,6 +613,14 @@ func (s *PostgresStore) UpdateTask(ctx context.Context, orgID, actorID, taskID s
 			ed = in.DueDate
 		}
 	}
+	startAt := curStartAt
+	if in.StartAt != nil {
+		startAt = in.StartAt
+	}
+	dueAt := curDueAt
+	if in.DueAt != nil {
+		dueAt = in.DueAt
+	}
 	est := curEstimate
 	if in.EstimateHours != nil {
 		est = in.EstimateHours
@@ -620,10 +629,10 @@ func (s *PostgresStore) UpdateTask(ctx context.Context, orgID, actorID, taskID s
 	tag, err := tx.Exec(ctx, `
 		UPDATE tasks
 		SET title = $4, description = $5, priority = $6, status = $7, milestone_id = $8::uuid,
-		    start_date = $9::date, due_date = $10::date, estimate_hours = $11,
-		    version = version + 1, updated_at = $12
+		    start_at = $9, due_at = $10, start_date = $11::date, due_date = $12::date, estimate_hours = $13,
+		    version = version + 1, updated_at = $14
 		WHERE id = $1::uuid AND org_id = $2::uuid AND version = $3
-	`, taskID, orgID, curVersion, title, desc, priority, status, milestoneID, sd, ed, est, now)
+	`, taskID, orgID, curVersion, title, desc, priority, status, milestoneID, startAt, dueAt, sd, ed, est, now)
 	if err != nil {
 		return nil, mapPGError(err)
 	}
@@ -1238,6 +1247,22 @@ func scanTask(row pgx.Row) (*Task, error) {
 	)
 	if err != nil {
 		return nil, err
+	}
+	loc, _ := time.LoadLocation("Africa/Addis_Ababa")
+	if loc == nil {
+		loc = time.FixedZone("EAT", 3*3600)
+	}
+	if t.StartDate != nil {
+		if d, err := time.ParseInLocation("2006-01-02", *t.StartDate, loc); err == nil {
+			v := time.Date(d.Year(), d.Month(), d.Day(), 9, 0, 0, 0, loc).UTC()
+			t.StartAt = &v
+		}
+	}
+	if t.DueDate != nil {
+		if d, err := time.ParseInLocation("2006-01-02", *t.DueDate, loc); err == nil {
+			v := time.Date(d.Year(), d.Month(), d.Day(), 17, 0, 0, 0, loc).UTC()
+			t.DueAt = &v
+		}
 	}
 	return &t, nil
 }

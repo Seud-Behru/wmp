@@ -15,13 +15,18 @@ type LateJoinerHook interface {
 	SyncLateJoiner(ctx context.Context, orgID, sourceType, sourceID, userID, actorID string) error
 }
 
+type LeadershipNotifyHook interface {
+	NotifyLeadershipChanged(ctx context.Context, orgID, userID, role, entityID string) error
+}
+
 // Service implements organization structure and people directory rules without HTTP details.
 type Service struct {
-	store      Store
-	rbac       *rbac.Service
-	audit      audit.Recorder
-	lateJoiner LateJoinerHook
-	nowFn      func() time.Time
+	store            Store
+	rbac             *rbac.Service
+	audit            audit.Recorder
+	lateJoiner       LateJoinerHook
+	leadershipNotify LeadershipNotifyHook
+	nowFn            func() time.Time
 }
 
 func NewService(store Store, rbacSvc *rbac.Service, aud audit.Recorder) *Service {
@@ -36,6 +41,10 @@ func NewService(store Store, rbacSvc *rbac.Service, aud audit.Recorder) *Service
 // SetLateJoinerHook wires automatic task assignment when members join teams, groups, or programs.
 func (s *Service) SetLateJoinerHook(hook LateJoinerHook) {
 	s.lateJoiner = hook
+}
+
+func (s *Service) SetLeadershipNotifyHook(hook LeadershipNotifyHook) {
+	s.leadershipNotify = hook
 }
 
 // --- Departments ---
@@ -118,6 +127,41 @@ func (s *Service) UpdateDepartment(ctx context.Context, orgID, actorID, deptID s
 		return nil, err
 	}
 	s.recordAudit(ctx, orgID, actorID, meta, "org.department_updated", "department", deptID, before, after)
+	return after, nil
+}
+
+// SetDepartmentHead assigns one active user as the department head.
+func (s *Service) SetDepartmentHead(ctx context.Context, orgID, actorID, deptID, userID string, meta RequestMeta) (*Department, error) {
+	if userID == "" {
+		return nil, NewValidationError("userId is required.")
+	}
+	dept, err := s.store.GetDepartment(ctx, orgID, deptID)
+	if err != nil {
+		return nil, err
+	}
+	user, err := s.store.GetUser(ctx, orgID, userID)
+	if err != nil {
+		return nil, err
+	}
+	if user.Status != "ACTIVE" {
+		return nil, NewValidationError("Department head must be an ACTIVE user.")
+	}
+	beforeHead := dept.HeadID
+	after, err := s.store.UpdateDepartment(ctx, orgID, deptID, UpdateDepartmentInput{HeadID: &userID}, s.nowFn())
+	if err != nil {
+		return nil, err
+	}
+	if err := s.assignRole(ctx, orgID, userID, "DEPARTMENT_HEAD", "DEPARTMENT", &deptID); err != nil {
+		return nil, err
+	}
+	if beforeHead != nil && *beforeHead != userID {
+		_ = s.assignRole(ctx, orgID, *beforeHead, "EMPLOYEE", "ORGANIZATION", nil)
+	}
+	s.recordAudit(ctx, orgID, actorID, meta, "org.department_head_changed", "department", deptID,
+		map[string]any{"headId": beforeHead}, map[string]any{"headId": userID})
+	if s.leadershipNotify != nil {
+		_ = s.leadershipNotify.NotifyLeadershipChanged(ctx, orgID, userID, "DEPARTMENT_HEAD", deptID)
+	}
 	return after, nil
 }
 
@@ -215,6 +259,118 @@ func (s *Service) UpdateTeam(ctx context.Context, orgID, actorID, teamID string,
 	return after, nil
 }
 
+// SetTeamLead assigns one active team member as TEAM_LEADER.
+func (s *Service) SetTeamLead(ctx context.Context, orgID, actorID, teamID, userID string, meta RequestMeta) (*Team, error) {
+	team, err := s.store.GetTeam(ctx, orgID, teamID)
+	if err != nil {
+		return nil, err
+	}
+	if s.rbac != nil {
+		effective, err := s.rbac.GetEffectivePermissions(ctx, orgID, actorID)
+		if err != nil {
+			return nil, err
+		}
+		if effective.Role != "ADMIN" && effective.Role != "OWNER" {
+			allowed := false
+			if effective.Role == "DEPARTMENT_HEAD" {
+				for _, assignment := range effective.Roles {
+					if assignment.RoleName == "DEPARTMENT_HEAD" && assignment.ScopeType == "DEPARTMENT" &&
+						assignment.ScopeID != nil && team.DepartmentID != nil && *assignment.ScopeID == *team.DepartmentID {
+						allowed = true
+						break
+					}
+				}
+			}
+			if !allowed {
+				return nil, NewValidationError("Only ADMIN or the team's department head can assign a team lead.")
+			}
+		}
+	}
+	if strings.TrimSpace(userID) == "" {
+		beforeLead := team.LeadID
+		empty := ""
+		after, err := s.store.UpdateTeam(ctx, orgID, teamID, UpdateTeamInput{LeadID: &empty}, s.nowFn())
+		if err != nil {
+			return nil, err
+		}
+		if beforeLead != nil {
+			teams, _, err := s.store.ListTeams(ctx, orgID, team.DepartmentID, helpers.ListParams{Page: 1, PageSize: 1000})
+			if err == nil {
+				leadsAnotherTeam := false
+				for _, candidate := range teams {
+					if candidate.LeadID != nil && *candidate.LeadID == *beforeLead && candidate.ID != teamID {
+						leadsAnotherTeam = true
+						break
+					}
+				}
+				if !leadsAnotherTeam {
+					_ = s.assignRole(ctx, orgID, *beforeLead, "EMPLOYEE", "ORGANIZATION", nil)
+				}
+			}
+		}
+		s.recordAudit(ctx, orgID, actorID, meta, "org.team_lead_removed", "team", teamID,
+			map[string]any{"leadId": beforeLead}, nil)
+		if s.leadershipNotify != nil && beforeLead != nil {
+			_ = s.leadershipNotify.NotifyLeadershipChanged(ctx, orgID, *beforeLead, "EMPLOYEE", teamID)
+		}
+		return after, nil
+	}
+	user, err := s.store.GetUser(ctx, orgID, userID)
+	if err != nil {
+		return nil, err
+	}
+	if user.Status != "ACTIVE" {
+		return nil, NewValidationError("Team lead must be an ACTIVE user.")
+	}
+	if team.DepartmentID == nil {
+		return nil, NewValidationError("Team must belong to a department.")
+	}
+	members, _, err := s.store.ListDepartmentMembers(ctx, orgID, *team.DepartmentID, helpers.ListParams{Page: 1, PageSize: 1000})
+	if err != nil {
+		return nil, err
+	}
+	found := false
+	for _, member := range members {
+		if member.UserID == userID {
+			found = true
+			break
+		}
+	}
+	if !found {
+		return nil, NewValidationError("Team lead must be a member of the team's department.")
+	}
+
+	beforeLead := team.LeadID
+	after, err := s.store.UpdateTeam(ctx, orgID, teamID, UpdateTeamInput{LeadID: &userID}, s.nowFn())
+	if err != nil {
+		return nil, err
+	}
+	if err := s.assignRole(ctx, orgID, userID, "TEAM_LEADER", "TEAM", &teamID); err != nil {
+		return nil, err
+	}
+	if beforeLead != nil && *beforeLead != userID {
+		teams, _, err := s.store.ListTeams(ctx, orgID, team.DepartmentID, helpers.ListParams{Page: 1, PageSize: 1000})
+		if err == nil {
+			leadsAnotherTeam := false
+			for _, candidate := range teams {
+				if candidate.LeadID != nil && *candidate.LeadID == *beforeLead && candidate.ID != teamID {
+					leadsAnotherTeam = true
+					break
+				}
+			}
+			if !leadsAnotherTeam {
+				_ = s.assignRole(ctx, orgID, *beforeLead, "EMPLOYEE", "ORGANIZATION", nil)
+			}
+		}
+	}
+	s.recordAudit(ctx, orgID, actorID, meta, "org.team_lead_changed", "team", teamID,
+		map[string]any{"leadId": beforeLead}, map[string]any{"leadId": userID})
+	if s.leadershipNotify != nil {
+		_ = s.leadershipNotify.NotifyLeadershipChanged(ctx, orgID, userID, "TEAM_LEADER", teamID)
+	}
+	return after, nil
+}
+
 func (s *Service) ListTeamMembers(ctx context.Context, orgID, teamID string, lp helpers.ListParams) (helpers.PagedResult[MemberSummary], error) {
 	items, total, err := s.store.ListTeamMembers(ctx, orgID, teamID, lp)
 	if err != nil {
@@ -242,6 +398,37 @@ func (s *Service) RemoveTeamMember(ctx context.Context, orgID, actorID, teamID, 
 	}
 	s.recordAudit(ctx, orgID, actorID, meta, "org.team_member_removed", "team", teamID, map[string]string{"userId": userID}, nil)
 	return nil
+}
+
+func (s *Service) assignRole(ctx context.Context, orgID, userID, roleName, scopeType string, scopeID *string) error {
+	if s.rbac == nil {
+		return nil
+	}
+	effective, err := s.rbac.GetEffectivePermissions(ctx, orgID, userID)
+	if err != nil {
+		return err
+	}
+	if effective.Role == "ADMIN" || effective.Role == "OWNER" {
+		return nil
+	}
+	assignments, err := s.rbac.ListUserRoles(ctx, orgID, userID)
+	if err != nil {
+		return err
+	}
+	for _, assignment := range assignments {
+		name := strings.ToUpper(strings.TrimSpace(assignment.RoleName))
+		if name != "ADMIN" && name != "OWNER" {
+			if err := s.rbac.RemoveUserRole(ctx, orgID, "", userID, assignment.ID, "", ""); err != nil {
+				return err
+			}
+		}
+	}
+	_, err = s.rbac.AssignUserRole(ctx, orgID, "", userID, rbac.AssignUserRoleInput{
+		RoleName:  roleName,
+		ScopeType: scopeType,
+		ScopeID:   scopeID,
+	}, "", "")
+	return err
 }
 
 // --- Groups ---

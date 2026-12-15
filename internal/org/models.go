@@ -104,6 +104,14 @@ type UpdateTeamInput struct {
 	Archive      *bool   `json:"archive,omitempty"`
 }
 
+type SetDepartmentHeadInput struct {
+	UserID string `json:"userId"`
+}
+
+type SetTeamLeadInput struct {
+	UserID string `json:"userId"`
+}
+
 type Group struct {
 	ID          string     `json:"id"`
 	OrgID       string     `json:"orgId"`

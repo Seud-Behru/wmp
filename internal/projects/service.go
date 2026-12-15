@@ -152,17 +152,6 @@ func (s *Service) CreateProject(ctx context.Context, orgID, actorID string, in C
 		}
 	}
 	in.StartAt, in.DueAt, in.StartDate, in.EndDate = startAt, endAt, startDate, endDate
-
-	startAt, dueAt, startDate, endDate, err := resolveProjectTimestamps(
-		coalesceTime(in.StartAt, before.StartAt),
-		coalesceTime(in.DueAt, before.DueAt),
-		sd,
-		ed,
-	)
-	if err != nil {
-		return nil, err
-	}
-	in.StartAt, in.DueAt, in.StartDate, in.EndDate = startAt, dueAt, startDate, endDate
 	if err := s.validateOrgRefs(ctx, orgID, in.CategoryID, in.DepartmentID, in.TeamID, in.OwnerID); err != nil {
 		return nil, err
 	}
@@ -233,8 +222,8 @@ func (s *Service) UpdateProject(ctx context.Context, orgID, actorID, projectID s
 		return nil, err
 	}
 	startAt, dueAt, startDate, endDate, err := resolveProjectTimestamps(
-		coalesceTime(in.StartAt, before.StartAt),
-		coalesceTime(in.DueAt, before.DueAt),
+		in.StartAt,
+		in.DueAt,
 		sd,
 		ed,
 	)
@@ -567,6 +556,54 @@ func validateOptionalDateRange(startPtr, endPtr *string) error {
 		return NewValidationError("endDate must be on or after startDate.")
 	}
 	return nil
+}
+
+func coalesceTime(primary, fallback *time.Time) *time.Time {
+	if primary != nil {
+		return primary
+	}
+	return fallback
+}
+
+// resolveProjectTimestamps keeps the legacy date fields as derived read-only
+// compatibility values while validating and storing the canonical timestamps.
+func resolveProjectTimestamps(startAt, dueAt *time.Time, startDate, endDate *string) (*time.Time, *time.Time, *string, *string, error) {
+	loc, err := time.LoadLocation("Africa/Addis_Ababa")
+	if err != nil {
+		loc = time.FixedZone("EAT", 3*3600)
+	}
+
+	if startAt == nil && startDate != nil && strings.TrimSpace(*startDate) != "" {
+		t, parseErr := time.ParseInLocation("2006-01-02", strings.TrimSpace(*startDate), loc)
+		if parseErr != nil {
+			return nil, nil, nil, nil, NewValidationError("startDate must be YYYY-MM-DD.")
+		}
+		t = time.Date(t.Year(), t.Month(), t.Day(), 9, 0, 0, 0, loc).UTC()
+		startAt = &t
+	}
+	if dueAt == nil && endDate != nil && strings.TrimSpace(*endDate) != "" {
+		t, parseErr := time.ParseInLocation("2006-01-02", strings.TrimSpace(*endDate), loc)
+		if parseErr != nil {
+			return nil, nil, nil, nil, NewValidationError("endDate must be YYYY-MM-DD.")
+		}
+		t = time.Date(t.Year(), t.Month(), t.Day(), 17, 0, 0, 0, loc).UTC()
+		dueAt = &t
+	}
+	if startAt != nil && dueAt != nil && !dueAt.After(*startAt) {
+		return nil, nil, nil, nil, NewValidationError("dueAt must be after startAt.")
+	}
+
+	if startAt != nil {
+		local := startAt.In(loc)
+		sd := local.Format("2006-01-02")
+		startDate = &sd
+	}
+	if dueAt != nil {
+		local := dueAt.In(loc)
+		ed := local.Format("2006-01-02")
+		endDate = &ed
+	}
+	return startAt, dueAt, startDate, endDate, nil
 }
 
 func isValidVisibility(v string) bool {

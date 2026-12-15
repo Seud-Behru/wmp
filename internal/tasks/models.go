@@ -68,6 +68,8 @@ type Task struct {
 	Description        string         `json:"description"`
 	Priority           string         `json:"priority"`
 	Status             string         `json:"status"`
+	StartAt            *time.Time     `json:"startAt,omitempty"`
+	DueAt              *time.Time     `json:"dueAt,omitempty"`
 	StartDate          *string        `json:"startDate,omitempty"`
 	DueDate            *string        `json:"dueDate,omitempty"`
 	EstimateHours      *float64       `json:"estimateHours,omitempty"`
@@ -100,6 +102,8 @@ type CreateTaskInput struct {
 	Description   string           `json:"description"`
 	Priority      string           `json:"priority,omitempty"`
 	Status        string           `json:"status,omitempty"`
+	StartAt       *time.Time       `json:"startAt,omitempty"`
+	DueAt         *time.Time       `json:"dueAt,omitempty"`
 	StartDate     *string          `json:"startDate,omitempty"`
 	DueDate       *string          `json:"dueDate,omitempty"`
 	EstimateHours *float64         `json:"estimateHours,omitempty"`
@@ -107,15 +111,17 @@ type CreateTaskInput struct {
 }
 
 type UpdateTaskInput struct {
-	Title         *string  `json:"title,omitempty"`
-	Description   *string  `json:"description,omitempty"`
-	Priority      *string  `json:"priority,omitempty"`
-	Status        *string  `json:"status,omitempty"`
-	MilestoneID   *string  `json:"milestoneId,omitempty"`
-	StartDate     *string  `json:"startDate,omitempty"`
-	DueDate       *string  `json:"dueDate,omitempty"`
-	EstimateHours *float64 `json:"estimateHours,omitempty"`
-	Version       int      `json:"version"`
+	Title         *string    `json:"title,omitempty"`
+	Description   *string    `json:"description,omitempty"`
+	Priority      *string    `json:"priority,omitempty"`
+	Status        *string    `json:"status,omitempty"`
+	MilestoneID   *string    `json:"milestoneId,omitempty"`
+	StartAt       *time.Time `json:"startAt,omitempty"`
+	DueAt         *time.Time `json:"dueAt,omitempty"`
+	StartDate     *string    `json:"startDate,omitempty"`
+	DueDate       *string    `json:"dueDate,omitempty"`
+	EstimateHours *float64   `json:"estimateHours,omitempty"`
+	Version       int        `json:"version"`
 }
 
 type UpdateAssigneeStatusInput struct {
@@ -182,4 +188,6 @@ type ProjectRef struct {
 	DepartmentID   *string
 	TeamID         *string
 	OwnerID        *string
+	StartAt        *time.Time
+	DueAt          *time.Time
 }

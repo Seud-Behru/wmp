@@ -155,6 +155,26 @@ func (s *Service) CreateTask(ctx context.Context, orgID, actorID string, in Crea
 	if err := validateOptionalDateRange(in.StartDate, in.DueDate); err != nil {
 		return nil, err
 	}
+	startAt, dueAt, startDate, dueDate, err := resolveTaskTimestamps(in.StartAt, in.DueAt, in.StartDate, in.DueDate)
+	if err != nil {
+		return nil, err
+	}
+	if startAt != nil && startAt.Before(s.nowFn().UTC()) && s.rbac != nil {
+		isAdmin, err := s.rbac.Can(ctx, actorID, "create", "roles", rbac.Scope{OrgID: orgID, Type: rbac.ScopeOrganization})
+		if err != nil {
+			return nil, err
+		}
+		if !isAdmin {
+			return nil, NewValidationError("Only ADMIN can create a task with startAt in the past.")
+		}
+	}
+	if proj.StartAt != nil && startAt != nil && startAt.Before(*proj.StartAt) {
+		return nil, NewValidationError("Task startAt must fall inside the project window.")
+	}
+	if proj.DueAt != nil && dueAt != nil && dueAt.After(*proj.DueAt) {
+		return nil, NewValidationError("Task dueAt must fall inside the project window.")
+	}
+	in.StartAt, in.DueAt, in.StartDate, in.DueDate = startAt, dueAt, startDate, dueDate
 	if in.EstimateHours != nil && *in.EstimateHours < 0 {
 		return nil, NewValidationError("estimateHours cannot be negative.")
 	}
@@ -243,6 +263,26 @@ func (s *Service) UpdateTask(ctx context.Context, orgID, actorID, taskID string,
 	if err := validateOptionalDateRange(sd, ed); err != nil {
 		return nil, err
 	}
+	startAt, dueAt, startDate, dueDate, err := resolveTaskTimestamps(
+		in.StartAt,
+		in.DueAt,
+		sd,
+		ed,
+	)
+	if err != nil {
+		return nil, err
+	}
+	proj, err := s.store.GetProjectRef(ctx, orgID, before.ProjectID)
+	if err != nil {
+		return nil, err
+	}
+	if proj.StartAt != nil && startAt != nil && startAt.Before(*proj.StartAt) {
+		return nil, NewValidationError("Task startAt must fall inside the project window.")
+	}
+	if proj.DueAt != nil && dueAt != nil && dueAt.After(*proj.DueAt) {
+		return nil, NewValidationError("Task dueAt must fall inside the project window.")
+	}
+	in.StartAt, in.DueAt, in.StartDate, in.DueDate = startAt, dueAt, startDate, dueDate
 	if in.EstimateHours != nil && *in.EstimateHours < 0 {
 		return nil, NewValidationError("estimateHours cannot be negative.")
 	}
@@ -677,6 +717,48 @@ func (s *Service) recordAudit(ctx context.Context, orgID, actorID string, meta R
 		IP:        meta.IP,
 		RequestID: meta.RequestID,
 	})
+}
+
+func coalesceTaskTime(primary, fallback *time.Time) *time.Time {
+	if primary != nil {
+		return primary
+	}
+	return fallback
+}
+
+func resolveTaskTimestamps(startAt, dueAt *time.Time, startDate, dueDate *string) (*time.Time, *time.Time, *string, *string, error) {
+	loc, err := time.LoadLocation("Africa/Addis_Ababa")
+	if err != nil {
+		loc = time.FixedZone("EAT", 3*3600)
+	}
+	if startAt == nil && startDate != nil && strings.TrimSpace(*startDate) != "" {
+		t, err := time.ParseInLocation("2006-01-02", strings.TrimSpace(*startDate), loc)
+		if err != nil {
+			return nil, nil, nil, nil, NewValidationError("startDate must be YYYY-MM-DD.")
+		}
+		t = time.Date(t.Year(), t.Month(), t.Day(), 9, 0, 0, 0, loc).UTC()
+		startAt = &t
+	}
+	if dueAt == nil && dueDate != nil && strings.TrimSpace(*dueDate) != "" {
+		t, err := time.ParseInLocation("2006-01-02", strings.TrimSpace(*dueDate), loc)
+		if err != nil {
+			return nil, nil, nil, nil, NewValidationError("dueDate must be YYYY-MM-DD.")
+		}
+		t = time.Date(t.Year(), t.Month(), t.Day(), 17, 0, 0, 0, loc).UTC()
+		dueAt = &t
+	}
+	if startAt != nil && dueAt != nil && !dueAt.After(*startAt) {
+		return nil, nil, nil, nil, NewValidationError("dueAt must be after startAt.")
+	}
+	if startAt != nil {
+		sd := startAt.In(loc).Format("2006-01-02")
+		startDate = &sd
+	}
+	if dueAt != nil {
+		dd := dueAt.In(loc).Format("2006-01-02")
+		dueDate = &dd
+	}
+	return startAt, dueAt, startDate, dueDate, nil
 }
 
 func validateOptionalDateRange(startPtr, endPtr *string) error {

@@ -3,6 +3,7 @@ package org
 import (
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"wmp/internal/auth"
 	"wmp/internal/helpers"
@@ -887,6 +888,36 @@ func (h *Handler) DeactivateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	res, err := h.svc.DeactivateUser(r.Context(), p.OrgID, p.UserID, id, metaFromRequest(r))
+	if err != nil {
+		h.handleErr(w, r, err)
+		return
+	}
+	_ = helpers.WriteJSON(w, http.StatusOK, res)
+}
+
+func (h *Handler) SetDepartmentHead(w http.ResponseWriter, r *http.Request) {
+	p, _ := auth.PrincipalFromContext(r.Context())
+	var in SetDepartmentHeadInput
+	if err := helpers.DecodeJSON(w, r, &in); err != nil {
+		helpers.WriteProblem(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
+		return
+	}
+	res, err := h.svc.SetDepartmentHead(r.Context(), p.OrgID, p.UserID, r.PathValue("id"), strings.TrimSpace(in.UserID), metaFromRequest(r))
+	if err != nil {
+		h.handleErr(w, r, err)
+		return
+	}
+	_ = helpers.WriteJSON(w, http.StatusOK, res)
+}
+
+func (h *Handler) SetTeamLead(w http.ResponseWriter, r *http.Request) {
+	p, _ := auth.PrincipalFromContext(r.Context())
+	var in SetTeamLeadInput
+	if err := helpers.DecodeJSON(w, r, &in); err != nil {
+		helpers.WriteProblem(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
+		return
+	}
+	res, err := h.svc.SetTeamLead(r.Context(), p.OrgID, p.UserID, r.PathValue("id"), strings.TrimSpace(in.UserID), metaFromRequest(r))
 	if err != nil {
 		h.handleErr(w, r, err)
 		return

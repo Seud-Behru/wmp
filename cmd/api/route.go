@@ -160,6 +160,7 @@ func registerOrgRoutes(mux *http.ServeMux, authH *auth.Handler, rbacSvc *rbac.Se
 	mux.Handle("GET /api/v1/departments/{id}/members", guard("read", "teams", rbac.ScopeTeam, orgH.ListDepartmentMembers))
 	mux.Handle("POST /api/v1/departments/{id}/members", guard("update", "teams", rbac.ScopeDepartment, orgH.AddDepartmentMember))
 	mux.Handle("DELETE /api/v1/departments/{id}/members/{userId}", guard("update", "teams", rbac.ScopeDepartment, orgH.RemoveDepartmentMember))
+	mux.Handle("PUT /api/v1/departments/{id}/head", guard("update", "users", rbac.ScopeOrganization, orgH.SetDepartmentHead))
 
 	// Teams
 	mux.Handle("GET /api/v1/teams", guard("read", "teams", rbac.ScopeTeam, orgH.ListTeams))
@@ -169,6 +170,7 @@ func registerOrgRoutes(mux *http.ServeMux, authH *auth.Handler, rbacSvc *rbac.Se
 	mux.Handle("GET /api/v1/teams/{id}/members", guard("read", "teams", rbac.ScopeTeam, orgH.ListTeamMembers))
 	mux.Handle("POST /api/v1/teams/{id}/members", guard("update", "teams", rbac.ScopeTeam, orgH.AddTeamMember))
 	mux.Handle("DELETE /api/v1/teams/{id}/members/{userId}", guard("update", "teams", rbac.ScopeTeam, orgH.RemoveTeamMember))
+	mux.Handle("PUT /api/v1/teams/{id}/lead", authH.RequireAuth(http.HandlerFunc(orgH.SetTeamLead)))
 
 	// Groups
 	mux.Handle("GET /api/v1/groups", guard("read", "teams", rbac.ScopeTeam, orgH.ListGroups))
