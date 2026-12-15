@@ -227,6 +227,10 @@ definitions:
     type: object
   dashboards.PersonalDashboard:
     properties:
+      approvedHours:
+        type: number
+      awaitingReviewHours:
+        type: number
       dueSoonTasks:
         items:
           $ref: '#/definitions/dashboards.DashboardTaskSummary'
@@ -252,8 +256,12 @@ definitions:
     type: object
   dashboards.PersonalKPIs:
     properties:
+      approvedHours:
+        type: number
       assignedTasks:
         type: integer
+      awaitingReviewHours:
+        type: number
       blockedTasks:
         type: integer
       completedTasks:
@@ -263,6 +271,10 @@ definitions:
     type: object
   dashboards.ProjectKPIs:
     properties:
+      approvedHours:
+        type: number
+      awaitingReviewHours:
+        type: number
       blockedRatio:
         type: number
       blockedTasks:
@@ -1717,6 +1729,13 @@ definitions:
       version:
         type: integer
     type: object
+  worklogs.ApproveWorkLogInput:
+    properties:
+      note:
+        type: string
+      version:
+        type: integer
+    type: object
   worklogs.CreateTimeEntryInput:
     properties:
       billable:
@@ -1786,6 +1805,13 @@ definitions:
         type: string
       taskTitle:
         type: string
+    type: object
+  worklogs.RejectWorkLogInput:
+    properties:
+      note:
+        type: string
+      version:
+        type: integer
     type: object
   worklogs.TimeEntriesPage:
     properties:
@@ -1870,6 +1896,8 @@ definitions:
     properties:
       activity:
         type: string
+      approvalStatus:
+        type: string
       blockers:
         type: string
       createdAt:
@@ -1886,6 +1914,12 @@ definitions:
         description: YYYY-MM-DD
         type: string
       orgId:
+        type: string
+      reviewNote:
+        type: string
+      reviewedAt:
+        type: string
+      reviewedBy:
         type: string
       status:
         type: string
@@ -5073,6 +5107,43 @@ paths:
       tags:
       - WorkLogs
   /work-logs/{id}:
+    delete:
+      parameters:
+      - description: Work Log UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Expected work log version
+        in: query
+        name: version
+        required: true
+        type: integer
+      responses:
+        "204":
+          description: No Content
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+      security:
+      - BearerAuth: []
+      summary: Delete a work log (interns may only delete PENDING_REVIEW or REJECTED
+        logs)
+      tags:
+      - WorkLogs
     patch:
       consumes:
       - application/json
@@ -5098,6 +5169,140 @@ paths:
       security:
       - BearerAuth: []
       summary: Update existing work log within edit window and open work period
+      tags:
+      - WorkLogs
+  /work-logs/{id}/approve:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Work Log UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Optional review note and version
+        in: body
+        name: request
+        schema:
+          $ref: '#/definitions/worklogs.ApproveWorkLogInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/worklogs.WorkLog'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+      security:
+      - BearerAuth: []
+      summary: Approve an intern work log
+      tags:
+      - WorkLogs
+  /work-logs/{id}/reject:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Work Log UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Rejection note (required) and optional version
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/worklogs.RejectWorkLogInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/worklogs.WorkLog'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+      security:
+      - BearerAuth: []
+      summary: Reject an intern work log (note required)
+      tags:
+      - WorkLogs
+  /work-logs/review-queue:
+    get:
+      parameters:
+      - description: PENDING_REVIEW | APPROVED | REJECTED (default PENDING_REVIEW)
+        in: query
+        name: status
+        type: string
+      - description: Filter by team UUID
+        in: query
+        name: teamId
+        type: string
+      - description: Filter by department UUID
+        in: query
+        name: departmentId
+        type: string
+      - description: Filter by intern user UUID
+        in: query
+        name: userId
+        type: string
+      - description: Start date (YYYY-MM-DD)
+        in: query
+        name: from
+        type: string
+      - description: End date (YYYY-MM-DD)
+        in: query
+        name: to
+        type: string
+      - description: Page number
+        in: query
+        name: page
+        type: integer
+      - description: Items per page
+        in: query
+        name: pageSize
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/worklogs.WorkLogsPage'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+      security:
+      - BearerAuth: []
+      summary: List intern work logs awaiting review (scoped by team/department/all)
       tags:
       - WorkLogs
   /work-periods:

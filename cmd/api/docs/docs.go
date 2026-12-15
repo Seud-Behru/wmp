@@ -4959,7 +4959,143 @@ const docTemplate = `{
                 }
             }
         },
+        "/work-logs/review-queue": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "WorkLogs"
+                ],
+                "summary": "List intern work logs awaiting review (scoped by team/department/all)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "PENDING_REVIEW | APPROVED | REJECTED (default PENDING_REVIEW)",
+                        "name": "status",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filter by team UUID",
+                        "name": "teamId",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filter by department UUID",
+                        "name": "departmentId",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Filter by intern user UUID",
+                        "name": "userId",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Start date (YYYY-MM-DD)",
+                        "name": "from",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "End date (YYYY-MM-DD)",
+                        "name": "to",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page number",
+                        "name": "page",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Items per page",
+                        "name": "pageSize",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/worklogs.WorkLogsPage"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/helpers.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
         "/work-logs/{id}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "WorkLogs"
+                ],
+                "summary": "Delete a work log (interns may only delete PENDING_REVIEW or REJECTED logs)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Work Log UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Expected work log version",
+                        "name": "version",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/helpers.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/helpers.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/helpers.ProblemDetail"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/helpers.ProblemDetail"
+                        }
+                    }
+                }
+            },
             "patch": {
                 "security": [
                     {
@@ -4999,6 +5135,137 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/worklogs.WorkLog"
+                        }
+                    }
+                }
+            }
+        },
+        "/work-logs/{id}/approve": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "WorkLogs"
+                ],
+                "summary": "Approve an intern work log",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Work Log UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Optional review note and version",
+                        "name": "request",
+                        "in": "body",
+                        "schema": {
+                            "$ref": "#/definitions/worklogs.ApproveWorkLogInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/worklogs.WorkLog"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/helpers.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/helpers.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/helpers.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/work-logs/{id}/reject": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "WorkLogs"
+                ],
+                "summary": "Reject an intern work log (note required)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Work Log UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Rejection note (required) and optional version",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/worklogs.RejectWorkLogInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/worklogs.WorkLog"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/helpers.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/helpers.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/helpers.ProblemDetail"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/helpers.ProblemDetail"
                         }
                     }
                 }
@@ -5474,6 +5741,12 @@ const docTemplate = `{
         "dashboards.PersonalDashboard": {
             "type": "object",
             "properties": {
+                "approvedHours": {
+                    "type": "number"
+                },
+                "awaitingReviewHours": {
+                    "type": "number"
+                },
                 "dueSoonTasks": {
                     "type": "array",
                     "items": {
@@ -5512,8 +5785,14 @@ const docTemplate = `{
         "dashboards.PersonalKPIs": {
             "type": "object",
             "properties": {
+                "approvedHours": {
+                    "type": "number"
+                },
                 "assignedTasks": {
                     "type": "integer"
+                },
+                "awaitingReviewHours": {
+                    "type": "number"
                 },
                 "blockedTasks": {
                     "type": "integer"
@@ -5529,6 +5808,12 @@ const docTemplate = `{
         "dashboards.ProjectKPIs": {
             "type": "object",
             "properties": {
+                "approvedHours": {
+                    "type": "number"
+                },
+                "awaitingReviewHours": {
+                    "type": "number"
+                },
                 "blockedRatio": {
                     "type": "number"
                 },
@@ -7751,6 +8036,17 @@ const docTemplate = `{
                 }
             }
         },
+        "worklogs.ApproveWorkLogInput": {
+            "type": "object",
+            "properties": {
+                "note": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer"
+                }
+            }
+        },
         "worklogs.CreateTimeEntryInput": {
             "type": "object",
             "properties": {
@@ -7856,6 +8152,17 @@ const docTemplate = `{
                 },
                 "taskTitle": {
                     "type": "string"
+                }
+            }
+        },
+        "worklogs.RejectWorkLogInput": {
+            "type": "object",
+            "properties": {
+                "note": {
+                    "type": "string"
+                },
+                "version": {
+                    "type": "integer"
                 }
             }
         },
@@ -7986,6 +8293,9 @@ const docTemplate = `{
                 "activity": {
                     "type": "string"
                 },
+                "approvalStatus": {
+                    "type": "string"
+                },
                 "blockers": {
                     "type": "string"
                 },
@@ -8009,6 +8319,15 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "orgId": {
+                    "type": "string"
+                },
+                "reviewNote": {
+                    "type": "string"
+                },
+                "reviewedAt": {
+                    "type": "string"
+                },
+                "reviewedBy": {
                     "type": "string"
                 },
                 "status": {
