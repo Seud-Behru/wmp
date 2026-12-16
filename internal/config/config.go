@@ -37,9 +37,12 @@ type Config struct {
 	InviteMinTTL    time.Duration
 	InviteMaxTTL    time.Duration
 	WorkerMode      string
-	SwaggerEnabled  bool
-	LogLevel        string
-	AppsScriptURL   string
+	SwaggerEnabled       bool
+	LogLevel             string
+	AppsScriptURL        string
+	AdminEmail           string
+	AdminInitialPassword string
+	AdminName            string
 }
 
 // Load reads an optional .env file (without overriding existing env vars) and fails fast if required secrets are missing.
@@ -72,19 +75,34 @@ func LoadFromEnv() (*Config, error) {
 	env := getEnv("APP_ENV", "development")
 	isProd := strings.EqualFold(env, "production")
 
-	mailProvider := strings.ToLower(strings.TrimSpace(getEnv("MAIL_PROVIDER", "smtp")))
+		mailProvider := strings.ToLower(strings.TrimSpace(getEnv("MAIL_PROVIDER", "smtp")))
 	mailAPIKey, err := readEnvOrFile("MAIL_API_KEY")
 	if err != nil {
 		return nil, err
 	}
+	appsScriptURL := strings.TrimSpace(os.Getenv("APPS_SCRIPT_URL"))
+
 	if mailProvider == "brevo" && mailAPIKey == "" {
 		return nil, fmt.Errorf("MAIL_API_KEY is required when MAIL_PROVIDER=brevo")
 	}
-	if mailProvider != "smtp" && mailProvider != "brevo" {
-		return nil, fmt.Errorf("MAIL_PROVIDER must be smtp or brevo")
+	if mailProvider == "appsscript" {
+		if appsScriptURL == "" {
+			return nil, fmt.Errorf("APPS_SCRIPT_URL is required when MAIL_PROVIDER=appsscript")
+		}
+		if mailAPIKey == "" {
+			return nil, fmt.Errorf("MAIL_API_KEY is required when MAIL_PROVIDER=appsscript")
+		}
+	}
+	if mailProvider != "smtp" && mailProvider != "brevo" && mailProvider != "appsscript" {
+		return nil, fmt.Errorf("MAIL_PROVIDER must be smtp, brevo, or appsscript")
 	}
 
+
 	smtpPassword, err := readEnvOrFile("SMTP_PASSWORD")
+	if err != nil {
+		return nil, err
+	}
+	adminInitialPassword, err := readEnvOrFile("ADMIN_INITIAL_PASSWORD")
 	if err != nil {
 		return nil, err
 	}
@@ -141,9 +159,12 @@ func LoadFromEnv() (*Config, error) {
 		FrontendURL:     frontendURL,
 		InviteMinTTL:    getEnvDuration("INVITE_MIN_TTL", time.Hour),
 		InviteMaxTTL:    getEnvDuration("INVITE_MAX_TTL", 90*24*time.Hour),
-		WorkerMode:      strings.ToLower(strings.TrimSpace(getEnv("WORKER_MODE", "embedded"))),
-		SwaggerEnabled:  getEnvBool("SWAGGER_ENABLED", !isProd),
-		LogLevel:        strings.ToLower(strings.TrimSpace(getEnv("LOG_LEVEL", "info"))),
+		WorkerMode:           strings.ToLower(strings.TrimSpace(getEnv("WORKER_MODE", "embedded"))),
+		SwaggerEnabled:       getEnvBool("SWAGGER_ENABLED", !isProd),
+		LogLevel:             strings.ToLower(strings.TrimSpace(getEnv("LOG_LEVEL", "info"))),
+		AdminEmail:           strings.TrimSpace(os.Getenv("ADMIN_EMAIL")),
+		AdminInitialPassword: adminInitialPassword,
+		AdminName:            strings.TrimSpace(os.Getenv("ADMIN_NAME")),
 	}, nil
 }
 
