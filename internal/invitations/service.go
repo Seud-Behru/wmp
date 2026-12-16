@@ -61,11 +61,19 @@ func (s *Service) Create(ctx context.Context, orgID, actorID string, in CreateIn
 		return nil, NewValidationError("A valid email address is required.")
 	}
 	role := strings.ToUpper(strings.TrimSpace(in.Role))
-	if !isValidInviteRole(role) {
-		return nil, NewValidationError("role must be ADMIN, DEPARTMENT_HEAD, TEAM_LEADER, EMPLOYEE, or INTERN.")
+	if role == RoleOwner {
+		return nil, ErrForbidden
 	}
-	if !helpers.IsValidUUID(in.DepartmentID) {
-		return nil, NewValidationError("departmentId must be a valid UUID.")
+	if !isValidInviteRole(role) {
+		return nil, NewValidationError("Unknown invitation role.")
+	}
+	in.DepartmentID = strings.TrimSpace(in.DepartmentID)
+	if in.DepartmentID != "" {
+		if !helpers.IsValidUUID(in.DepartmentID) {
+			return nil, NewValidationError("departmentId must be a valid UUID.")
+		}
+	} else if roleRequiresDepartment(role) {
+		return nil, NewValidationError("departmentId is required for this role.")
 	}
 	var teamID *string
 	if in.TeamID != nil && strings.TrimSpace(*in.TeamID) != "" {
@@ -74,6 +82,12 @@ func (s *Service) Create(ctx context.Context, orgID, actorID string, in CreateIn
 			return nil, NewValidationError("teamId must be a valid UUID.")
 		}
 		teamID = &tid
+	}
+	if teamID != nil && in.DepartmentID == "" {
+		return nil, NewValidationError("departmentId is required when teamId is provided.")
+	}
+	if roleRequiresTeam(role) && teamID == nil {
+		return nil, NewValidationError("teamId is required for this role.")
 	}
 
 	now := s.nowFn().UTC()
@@ -86,20 +100,27 @@ func (s *Service) Create(ctx context.Context, orgID, actorID string, in CreateIn
 		return nil, err
 	}
 	if !actorScope.IsOrgAdmin {
-		if !slices.Contains(actorScope.HeadDeptIDs, in.DepartmentID) {
+		if len(actorScope.HeadDeptIDs) == 0 {
 			return nil, ErrForbidden
 		}
 		if role != RoleEmployee && role != RoleIntern {
 			return nil, ErrForbidden
 		}
+		if in.DepartmentID == "" || !slices.Contains(actorScope.HeadDeptIDs, in.DepartmentID) {
+			return nil, ErrForbidden
+		}
 	}
 
-	dept, err := s.store.GetDepartment(ctx, orgID, in.DepartmentID)
-	if err != nil {
-		return nil, err
-	}
-	if dept == nil {
-		return nil, NewValidationError("Department not found in organization.")
+	deptName := "Organization"
+	if in.DepartmentID != "" {
+		dept, err := s.store.GetDepartment(ctx, orgID, in.DepartmentID)
+		if err != nil {
+			return nil, err
+		}
+		if dept == nil {
+			return nil, NewValidationError("Department not found in organization.")
+		}
+		deptName = dept.Name
 	}
 
 	var teamName *string
@@ -111,7 +132,7 @@ func (s *Service) Create(ctx context.Context, orgID, actorID string, in CreateIn
 		if tm == nil {
 			return nil, NewValidationError("Team not found in organization.")
 		}
-		if tm.DepartmentID != nil && *tm.DepartmentID != in.DepartmentID {
+		if tm.DepartmentID == nil || *tm.DepartmentID != in.DepartmentID {
 			return nil, NewValidationError("Team does not belong to the selected department.")
 		}
 		teamName = &tm.Name
@@ -126,7 +147,7 @@ func (s *Service) Create(ctx context.Context, orgID, actorID string, in CreateIn
 		return nil, err
 	}
 
-	s.sendInviteEmail(ctx, email, role, dept.Name, teamName, rawToken, inv.ExpiresAt)
+	s.sendInviteEmail(ctx, email, role, deptName, teamName, rawToken, inv.ExpiresAt)
 	s.recordAudit(ctx, orgID, &actorID, meta, "invitations.created", inv.ID, nil, map[string]any{
 		"role":         inv.Role,
 		"departmentId": inv.DepartmentID,
@@ -382,11 +403,24 @@ func (s *Service) recordAudit(ctx context.Context, orgID string, userID *string,
 
 func isValidInviteRole(role string) bool {
 	switch role {
-	case RoleAdmin, RoleDepartmentHead, RoleTeamLeader, RoleEmployee, RoleIntern:
+	case RoleAdmin, RoleManager, RoleDepartmentHead, RoleTeamLead, RoleTeamLeader, RoleMember, RoleEmployee, RoleIntern, RoleGuest, RoleViewer:
 		return true
 	default:
 		return false
 	}
+}
+
+func roleRequiresDepartment(role string) bool {
+	switch role {
+	case RoleManager, RoleDepartmentHead, RoleTeamLead, RoleTeamLeader, RoleMember, RoleEmployee, RoleIntern:
+		return true
+	default:
+		return false
+	}
+}
+
+func roleRequiresTeam(role string) bool {
+	return role == RoleTeamLead || role == RoleTeamLeader
 }
 
 func newUUIDv4() (string, error) {

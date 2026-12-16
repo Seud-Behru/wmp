@@ -50,10 +50,10 @@ const (
 	ModeFixedPerDay   = "FIXED_PER_DAY"
 	ModePercentPerDay = "PERCENT_PER_DAY"
 
-	AppliesToOrganization = "ORGANIZATION"
-	AppliesToProject      = "PROJECT"
-	AppliesToTeam         = "TEAM"
-	AppliesToProgram      = "PROGRAM"
+	AppliesToOrg        = "ORG"
+	AppliesToDepartment = "DEPARTMENT"
+	AppliesToTeam       = "TEAM"
+	AppliesToUser       = "USER"
 
 	KindLatePenalty = "LATE_PENALTY"
 
@@ -84,6 +84,8 @@ type PenaltyPolicy struct {
 	MaxPenalty    float64   `json:"maxPenalty"`
 	AppliesToType string    `json:"appliesToType"`
 	AppliesToID   *string   `json:"appliesToId,omitempty"`
+	TargetUserID  *string   `json:"targetUserId,omitempty"`
+	TargetName    *string   `json:"targetName,omitempty"`
 	Active        bool      `json:"active"`
 	IsDefault     bool      `json:"isDefault"`
 	Version       int       `json:"version"`
@@ -98,7 +100,10 @@ type CreatePolicyInput struct {
 	GraceHours    int     `json:"graceHours"`
 	MaxPenalty    float64 `json:"maxPenalty"`
 	AppliesToType string  `json:"appliesToType"`
+	AppliesTo     string  `json:"appliesTo,omitempty"`
 	AppliesToID   *string `json:"appliesToId,omitempty"`
+	TargetUserID  *string `json:"targetUserId,omitempty"`
+	TargetID      *string `json:"targetId,omitempty"`
 	Active        bool    `json:"active"`
 }
 
@@ -109,7 +114,10 @@ type UpdatePolicyInput struct {
 	GraceHours    *int     `json:"graceHours,omitempty"`
 	MaxPenalty    *float64 `json:"maxPenalty,omitempty"`
 	AppliesToType *string  `json:"appliesToType,omitempty"`
+	AppliesTo     *string  `json:"appliesTo,omitempty"`
 	AppliesToID   *string  `json:"appliesToId,omitempty"`
+	TargetUserID  *string  `json:"targetUserId,omitempty"`
+	TargetID      *string  `json:"targetId,omitempty"`
 	Active        *bool    `json:"active,omitempty"`
 	Version       int      `json:"version"`
 }

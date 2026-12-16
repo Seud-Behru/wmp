@@ -122,6 +122,7 @@ func registerAuthRoutes(mux *http.ServeMux, h *auth.Handler) {
 	mux.Handle("POST /api/v1/auth/logout", http.HandlerFunc(h.Logout))
 	mux.Handle("POST /api/v1/auth/forgot-password", otpRL(http.HandlerFunc(h.ForgotPassword)))
 	mux.Handle("POST /api/v1/auth/reset-password", otpRL(http.HandlerFunc(h.ResetPassword)))
+	mux.Handle("POST /api/v1/auth/change-password", authRL(h.RequireAuth(http.HandlerFunc(h.ChangePassword))))
 
 	mux.Handle("GET /api/v1/me", h.RequireAuth(http.HandlerFunc(h.Me)))
 }
@@ -262,9 +263,9 @@ func registerPenaltyRoutes(mux *http.ServeMux, authH *auth.Handler, rbacSvc *rba
 		return authH.RequireAuth(rbac.RequirePermission(rbacSvc, action, resource, scope)(fn))
 	}
 
-	mux.Handle("GET /api/v1/penalty-policies", guard("read", "penalty_policies", rbac.ScopeOrganization, penH.ListPolicies))
-	mux.Handle("POST /api/v1/penalty-policies", guard("create", "penalty_policies", rbac.ScopeOrganization, penH.CreatePolicy))
-	mux.Handle("PATCH /api/v1/penalty-policies/{id}", guard("update", "penalty_policies", rbac.ScopeOrganization, penH.UpdatePolicy))
+	mux.Handle("GET /api/v1/penalty-policies", guard("read", "penalty_policies", rbac.ScopeDepartment, penH.ListPolicies))
+	mux.Handle("POST /api/v1/penalty-policies", guard("create", "penalty_policies", rbac.ScopeDepartment, penH.CreatePolicy))
+	mux.Handle("PATCH /api/v1/penalty-policies/{id}", guard("update", "penalty_policies", rbac.ScopeDepartment, penH.UpdatePolicy))
 
 	mux.Handle("GET /api/v1/penalties", guard("update", "evaluations", rbac.ScopeDepartment, penH.ListPenalties))
 	mux.Handle("POST /api/v1/penalties/{id}/apply", guard("update", "evaluations", rbac.ScopeDepartment, penH.ApplyPenalty))

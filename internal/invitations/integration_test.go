@@ -206,6 +206,11 @@ func TestInvitationsPostgresAndAuditIntegration(t *testing.T) {
 	}
 	if rr := doReq(http.MethodGet, "/api/v1/invitations/validate?token="+url.QueryEscape(tok2), "", nil); rr.Code != http.StatusOK {
 		t.Fatalf("expected valid token 200, got %d %s", rr.Code, rr.Body.String())
+	} else {
+		var validated invitations.ValidateInvitationResponse
+		if err := json.Unmarshal(rr.Body.Bytes(), &validated); err != nil || validated.Role != "INTERN" {
+			t.Fatalf("expected validated invitation role INTERN, got %+v err=%v", validated, err)
+		}
 	}
 
 	// 4. Reject unknown field email in accept-invite
@@ -281,8 +286,10 @@ func TestInvitationsPostgresAndAuditIntegration(t *testing.T) {
 
 	// Verify GET /invitations?status=ACCEPTED shows accepted invite
 	rr = doReq(http.MethodGet, "/api/v1/invitations?status=ACCEPTED", adminTok, nil)
-	if rr.Code != http.StatusOK || !strings.Contains(rr.Body.String(), "newintern@inv.test") {
-		t.Fatalf("expected ACCEPTED invitation in list, got %d %s", rr.Code, rr.Body.String())
+	var accepted invitations.PagedInvitations
+	if err := json.Unmarshal(rr.Body.Bytes(), &accepted); err != nil || rr.Code != http.StatusOK ||
+		len(accepted.Items) == 0 || accepted.Items[0].Role != "INTERN" {
+		t.Fatalf("expected ACCEPTED invitation with role INTERN, got %d %+v err=%v", rr.Code, accepted, err)
 	}
 
 	// Verify audit_log rows exist for create, resend, accept

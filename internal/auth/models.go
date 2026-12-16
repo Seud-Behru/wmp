@@ -40,8 +40,9 @@ var (
 	ErrInvalidToken       = &AppError{HTTPStatus: http.StatusUnauthorized, Code: "INVALID_TOKEN", Title: "Authentication token is invalid."}
 	ErrTokenExpired       = &AppError{HTTPStatus: http.StatusUnauthorized, Code: "TOKEN_EXPIRED", Title: "Authentication token has expired."}
 	ErrTokenReuse         = &AppError{HTTPStatus: http.StatusUnauthorized, Code: "TOKEN_REUSE_DETECTED", Title: "Refresh token reuse detected; session family revoked."}
-	ErrInvitationRequired = &AppError{HTTPStatus: http.StatusForbidden, Code: "INVITATION_REQUIRED", Title: "invitation required"}
-	ErrNotFound           = &AppError{HTTPStatus: http.StatusNotFound, Code: "NOT_FOUND", Title: "Resource not found."}
+	ErrInvitationRequired     = &AppError{HTTPStatus: http.StatusForbidden, Code: "INVITATION_REQUIRED", Title: "invitation required"}
+	ErrPasswordChangeRequired = &AppError{HTTPStatus: http.StatusForbidden, Code: "PASSWORD_CHANGE_REQUIRED", Title: "Password change is required before accessing other endpoints."}
+	ErrNotFound               = &AppError{HTTPStatus: http.StatusNotFound, Code: "NOT_FOUND", Title: "Resource not found."}
 )
 
 // NewValidationError creates a 422 SRS error for input and password policy violations.
@@ -69,11 +70,12 @@ type User struct {
 	FullName          string
 	PasswordHash      string
 	Status            string
-	EmailVerifiedAt   *time.Time
-	FailedLoginCount  int
-	FailedWindowStart *time.Time
-	LockedUntil       *time.Time
-	CreatedAt         time.Time
+	EmailVerifiedAt    *time.Time
+	FailedLoginCount   int
+	FailedWindowStart  *time.Time
+	LockedUntil        *time.Time
+	MustChangePassword bool
+	CreatedAt          time.Time
 }
 
 type OTPCode struct {
@@ -144,13 +146,20 @@ type ResetPasswordInput struct {
 	NewPassword string `json:"newPassword"`
 }
 
+type ChangePasswordInput struct {
+	CurrentPassword string `json:"currentPassword"`
+	NewPassword     string `json:"newPassword"`
+	ConfirmPassword string `json:"confirmPassword"`
+}
+
 type UserProfile struct {
-	ID              string     `json:"id"`
-	OrgID           string     `json:"orgId"`
-	Email           string     `json:"email"`
-	FullName        string     `json:"fullName"`
-	Status          string     `json:"status"`
-	EmailVerifiedAt *time.Time `json:"emailVerifiedAt,omitempty"`
+	ID                 string     `json:"id"`
+	OrgID              string     `json:"orgId"`
+	Email              string     `json:"email"`
+	FullName           string     `json:"fullName"`
+	Status             string     `json:"status"`
+	EmailVerifiedAt    *time.Time `json:"emailVerifiedAt,omitempty"`
+	MustChangePassword bool       `json:"mustChangePassword"`
 }
 
 type AuthTokensResponse struct {

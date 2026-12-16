@@ -96,7 +96,7 @@ func (h *Handler) ListDepartments(w http.ResponseWriter, r *http.Request) {
 		}
 		parentID = &raw
 	}
-	res, err := h.svc.ListDepartments(r.Context(), p.OrgID, parentID, lp)
+	res, err := h.svc.ListDepartmentsForViewer(r.Context(), p.OrgID, p.UserID, parentID, lp)
 	if err != nil {
 		h.handleErr(w, r, err)
 		return
@@ -281,7 +281,7 @@ func (h *Handler) ListTeams(w http.ResponseWriter, r *http.Request) {
 		}
 		deptID = &raw
 	}
-	res, err := h.svc.ListTeams(r.Context(), p.OrgID, deptID, lp)
+	res, err := h.svc.ListTeamsForViewer(r.Context(), p.OrgID, p.UserID, deptID, lp)
 	if err != nil {
 		h.handleErr(w, r, err)
 		return

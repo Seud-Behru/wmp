@@ -252,6 +252,43 @@ func (h *Handler) ResetPassword(w http.ResponseWriter, r *http.Request) {
 	_ = helpers.WriteJSON(w, http.StatusOK, res)
 }
 
+// ChangePassword godoc
+// @Summary      Change authenticated user's password
+// @Description  Verifies currentPassword, updates password, clears mustChangePassword, and revokes other refresh sessions.
+// @Tags         Auth
+// @Security     BearerAuth
+// @Accept       json
+// @Produce      json
+// @Param        request  body      ChangePasswordInput  true  "Current and new password"
+// @Success      200      {object}  MessageResponse
+// @Failure      400      {object}  helpers.ProblemDetail
+// @Failure      401      {object}  helpers.ProblemDetail
+// @Failure      422      {object}  helpers.ProblemDetail
+// @Failure      429      {object}  helpers.ProblemDetail
+// @Router       /auth/change-password [post]
+func (h *Handler) ChangePassword(w http.ResponseWriter, r *http.Request) {
+	p, ok := PrincipalFromContext(r.Context())
+	if !ok {
+		helpers.WriteProblem(w, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required.")
+		return
+	}
+	var in ChangePasswordInput
+	if err := helpers.DecodeJSON(w, r, &in); err != nil {
+		helpers.WriteProblem(w, http.StatusBadRequest, "INVALID_JSON", err.Error())
+		return
+	}
+	var rawRefresh string
+	if c, err := r.Cookie(RefreshCookieName); err == nil {
+		rawRefresh = c.Value
+	}
+	res, err := h.svc.ChangePassword(r.Context(), p.OrgID, p.UserID, in, rawRefresh, metaFromRequest(r))
+	if err != nil {
+		h.handleError(w, r, err)
+		return
+	}
+	_ = helpers.WriteJSON(w, http.StatusOK, res)
+}
+
 // SetAuthCookies writes the access and rotating refresh cookies using the server cookie policy.
 func (h *Handler) SetAuthCookies(w http.ResponseWriter, res *AuthTokensResponse) {
 	if res == nil {

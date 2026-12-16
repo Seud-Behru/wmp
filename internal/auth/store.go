@@ -30,6 +30,9 @@ type Store interface {
 	RevokeRefreshToken(ctx context.Context, tokenID string, now time.Time) error
 	RevokeRefreshFamily(ctx context.Context, familyID string, now time.Time) error
 	ConsumeOTPAndResetPassword(ctx context.Context, otpID, userID, passwordHash string, now time.Time) error
+	HasAdminOrOwner(ctx context.Context, orgID string) (bool, error)
+	CreateInitialAdmin(ctx context.Context, orgID, email, fullName, passwordHash string, now time.Time) (*User, error)
+	ChangePasswordAndRevokeOtherSessions(ctx context.Context, userID, passwordHash, keepTokenHash string, now time.Time) error
 }
 
 // PostgresStore is the sole place containing SQL queries for the auth module.
@@ -68,12 +71,12 @@ func (s *PostgresStore) GetUserByEmail(ctx context.Context, orgID, email string)
 	var u User
 	err := s.pool.QueryRow(ctx, `
 		SELECT id::text, org_id::text, email, full_name, COALESCE(password_hash, ''), status,
-		       email_verified_at, failed_login_count, failed_window_start, locked_until, created_at
+		       email_verified_at, failed_login_count, failed_window_start, locked_until, must_change_password, created_at
 		FROM users
 		WHERE org_id = $1::uuid AND lower(email) = lower($2)
 	`, orgID, email).Scan(
 		&u.ID, &u.OrgID, &u.Email, &u.FullName, &u.PasswordHash, &u.Status,
-		&u.EmailVerifiedAt, &u.FailedLoginCount, &u.FailedWindowStart, &u.LockedUntil, &u.CreatedAt,
+		&u.EmailVerifiedAt, &u.FailedLoginCount, &u.FailedWindowStart, &u.LockedUntil, &u.MustChangePassword, &u.CreatedAt,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
@@ -88,12 +91,12 @@ func (s *PostgresStore) GetUserByID(ctx context.Context, userID string) (*User, 
 	var u User
 	err := s.pool.QueryRow(ctx, `
 		SELECT id::text, org_id::text, email, full_name, COALESCE(password_hash, ''), status,
-		       email_verified_at, failed_login_count, failed_window_start, locked_until, created_at
+		       email_verified_at, failed_login_count, failed_window_start, locked_until, must_change_password, created_at
 		FROM users
 		WHERE id = $1::uuid
 	`, userID).Scan(
 		&u.ID, &u.OrgID, &u.Email, &u.FullName, &u.PasswordHash, &u.Status,
-		&u.EmailVerifiedAt, &u.FailedLoginCount, &u.FailedWindowStart, &u.LockedUntil, &u.CreatedAt,
+		&u.EmailVerifiedAt, &u.FailedLoginCount, &u.FailedWindowStart, &u.LockedUntil, &u.MustChangePassword, &u.CreatedAt,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
@@ -469,6 +472,118 @@ func (s *PostgresStore) ConsumeOTPAndResetPassword(ctx context.Context, otpID, u
 
 	if err := tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit password reset tx: %w", err)
+	}
+	return nil
+}
+
+func (s *PostgresStore) HasAdminOrOwner(ctx context.Context, orgID string) (bool, error) {
+	var ok bool
+	err := s.pool.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1
+			FROM user_roles ur
+			JOIN roles r ON r.id = ur.role_id
+			JOIN users u ON u.id = ur.user_id
+			WHERE ur.org_id = $1::uuid
+			  AND u.org_id = $1::uuid
+			  AND r.name IN ('OWNER', 'ADMIN')
+		)
+	`, orgID).Scan(&ok)
+	if err != nil {
+		return false, fmt.Errorf("check existing admin or owner: %w", err)
+	}
+	return ok, nil
+}
+
+func (s *PostgresStore) CreateInitialAdmin(ctx context.Context, orgID, email, fullName, passwordHash string, now time.Time) (*User, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("begin initial admin tx: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, "initial-admin:"+orgID); err != nil {
+		return nil, fmt.Errorf("lock initial admin seed: %w", err)
+	}
+
+	var exists bool
+	if err := tx.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1
+			FROM user_roles ur
+			JOIN roles r ON r.id = ur.role_id
+			WHERE ur.org_id = $1::uuid AND r.name IN ('OWNER', 'ADMIN')
+		)
+	`, orgID).Scan(&exists); err != nil {
+		return nil, fmt.Errorf("recheck admin inside tx: %w", err)
+	}
+	if exists {
+		return nil, nil
+	}
+
+	u := &User{
+		OrgID:              orgID,
+		Email:              email,
+		FullName:           fullName,
+		PasswordHash:       passwordHash,
+		Status:             UserStatusActive,
+		EmailVerifiedAt:    &now,
+		MustChangePassword: true,
+	}
+	err = tx.QueryRow(ctx, `
+		INSERT INTO users (org_id, email, full_name, password_hash, status, email_verified_at, must_change_password, created_at, updated_at)
+		VALUES ($1::uuid, lower($2), $3, $4, 'ACTIVE', $5, true, $5, $5)
+		RETURNING id::text, created_at
+	`, orgID, email, fullName, passwordHash, now).Scan(&u.ID, &u.CreatedAt)
+	if err != nil {
+		return nil, fmt.Errorf("insert initial admin: %w", err)
+	}
+
+	tag, err := tx.Exec(ctx, `
+		INSERT INTO user_roles (org_id, user_id, role_id, scope_type)
+		SELECT $1::uuid, $2::uuid, r.id, 'ORGANIZATION'
+		FROM roles r
+		WHERE r.is_system = true AND r.name = 'OWNER'
+		ON CONFLICT DO NOTHING
+	`, orgID, u.ID)
+	if err != nil {
+		return nil, fmt.Errorf("assign initial admin OWNER role: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return nil, fmt.Errorf("system role OWNER not found")
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("commit initial admin tx: %w", err)
+	}
+	return u, nil
+}
+
+func (s *PostgresStore) ChangePasswordAndRevokeOtherSessions(ctx context.Context, userID, passwordHash, keepTokenHash string, now time.Time) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin change password tx: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	if _, err := tx.Exec(ctx, `
+		UPDATE users
+		SET password_hash = $2, must_change_password = false, updated_at = $3
+		WHERE id = $1::uuid
+	`, userID, passwordHash, now); err != nil {
+		return fmt.Errorf("update password: %w", err)
+	}
+
+	if _, err := tx.Exec(ctx, `
+		UPDATE refresh_tokens
+		SET revoked_at = $2
+		WHERE user_id = $1::uuid AND revoked_at IS NULL AND ($3 = '' OR token_hash <> $3)
+	`, userID, now, keepTokenHash); err != nil {
+		return fmt.Errorf("revoke other refresh tokens: %w", err)
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return fmt.Errorf("commit change password tx: %w", err)
 	}
 	return nil
 }

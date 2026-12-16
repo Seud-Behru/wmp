@@ -51,6 +51,15 @@ definitions:
       user:
         $ref: '#/definitions/auth.UserProfile'
     type: object
+  auth.ChangePasswordInput:
+    properties:
+      confirmPassword:
+        type: string
+      currentPassword:
+        type: string
+      newPassword:
+        type: string
+    type: object
   auth.ForgotPasswordInput:
     properties:
       email:
@@ -101,6 +110,8 @@ definitions:
         type: string
       id:
         type: string
+      mustChangePassword:
+        type: boolean
       orgId:
         type: string
       status:
@@ -419,6 +430,18 @@ definitions:
       expiresAt:
         type: string
       role:
+        description: The invited system role. OWNER cannot be assigned through invitations.
+        enum:
+        - ADMIN
+        - MANAGER
+        - DEPARTMENT_HEAD
+        - TEAM_LEAD
+        - TEAM_LEADER
+        - MEMBER
+        - EMPLOYEE
+        - INTERN
+        - GUEST
+        - VIEWER
         type: string
       teamId:
         type: string
@@ -446,6 +469,17 @@ definitions:
       revokedAt:
         type: string
       role:
+        enum:
+        - ADMIN
+        - MANAGER
+        - DEPARTMENT_HEAD
+        - TEAM_LEAD
+        - TEAM_LEADER
+        - MEMBER
+        - EMPLOYEE
+        - INTERN
+        - GUEST
+        - VIEWER
         type: string
       status:
         type: string
@@ -483,6 +517,17 @@ definitions:
       expiresAt:
         type: string
       role:
+        enum:
+        - ADMIN
+        - MANAGER
+        - DEPARTMENT_HEAD
+        - TEAM_LEAD
+        - TEAM_LEADER
+        - MEMBER
+        - EMPLOYEE
+        - INTERN
+        - GUEST
+        - VIEWER
         type: string
       teamName:
         type: string
@@ -913,9 +958,17 @@ definitions:
         type: boolean
       amount:
         type: number
+      appliesTo:
+        type: string
       appliesToId:
         type: string
       appliesToType:
+        description: Policy scope. Target fields depend on the selected scope.
+        enum:
+        - ORG
+        - DEPARTMENT
+        - TEAM
+        - USER
         type: string
       graceHours:
         type: integer
@@ -924,6 +977,10 @@ definitions:
       mode:
         type: string
       name:
+        type: string
+      targetId:
+        type: string
+      targetUserId:
         type: string
     type: object
   penalties.MyPenaltiesPage:
@@ -992,6 +1049,12 @@ definitions:
       appliesToId:
         type: string
       appliesToType:
+        description: Policy scope. Target fields depend on the selected scope.
+        enum:
+        - ORG
+        - DEPARTMENT
+        - TEAM
+        - USER
         type: string
       createdAt:
         type: string
@@ -1008,6 +1071,10 @@ definitions:
       name:
         type: string
       orgId:
+        type: string
+      targetName:
+        type: string
+      targetUserId:
         type: string
       updatedAt:
         type: string
@@ -1082,9 +1149,17 @@ definitions:
         type: boolean
       amount:
         type: number
+      appliesTo:
+        type: string
       appliesToId:
         type: string
       appliesToType:
+        description: Policy scope. Target fields depend on the selected scope.
+        enum:
+        - ORG
+        - DEPARTMENT
+        - TEAM
+        - USER
         type: string
       graceHours:
         type: integer
@@ -1093,6 +1168,10 @@ definitions:
       mode:
         type: string
       name:
+        type: string
+      targetId:
+        type: string
+      targetUserId:
         type: string
       version:
         type: integer
@@ -2182,6 +2261,50 @@ paths:
       summary: Request password reset OTP
       tags:
       - Auth
+  /auth/change-password:
+    post:
+      consumes:
+      - application/json
+      description: Verifies the current password, applies the password policy, clears mustChangePassword, and revokes other refresh sessions. While mustChangePassword is true, only this endpoint, GET /me, and logout are allowed.
+      parameters:
+      - description: Current and new password values
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/auth.ChangePasswordInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/auth.MessageResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "403":
+          description: Password change is required
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+      security:
+      - BearerAuth: []
+      summary: Change authenticated user's password
+      tags:
+      - Auth
   /auth/login:
     post:
       consumes:
@@ -2245,6 +2368,10 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/auth.AuthTokensResponse'
+        "403":
+          description: Password change is required
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
         "401":
           description: Unauthorized
           schema:

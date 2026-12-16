@@ -6940,6 +6940,9 @@
                 "amount": {
                     "type": "number"
                 },
+                "appliesTo": {
+                    "type": "string"
+                },
                 "appliesToId": {
                     "type": "string"
                 },
@@ -6956,6 +6959,12 @@
                     "type": "string"
                 },
                 "name": {
+                    "type": "string"
+                },
+                "targetId": {
+                    "type": "string"
+                },
+                "targetUserId": {
                     "type": "string"
                 }
             }
@@ -7086,6 +7095,12 @@
                 "orgId": {
                     "type": "string"
                 },
+                "targetName": {
+                    "type": "string"
+                },
+                "targetUserId": {
+                    "type": "string"
+                },
                 "updatedAt": {
                     "type": "string"
                 },
@@ -7197,6 +7212,9 @@
                 "amount": {
                     "type": "number"
                 },
+                "appliesTo": {
+                    "type": "string"
+                },
                 "appliesToId": {
                     "type": "string"
                 },
@@ -7213,6 +7231,12 @@
                     "type": "string"
                 },
                 "name": {
+                    "type": "string"
+                },
+                "targetId": {
+                    "type": "string"
+                },
+                "targetUserId": {
                     "type": "string"
                 },
                 "version": {

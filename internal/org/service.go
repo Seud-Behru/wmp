@@ -57,6 +57,30 @@ func (s *Service) ListDepartments(ctx context.Context, orgID string, parentID *s
 	return helpers.PagedResult[Department]{Items: items, Total: total, Page: lp.Page, PageSize: lp.PageSize}, nil
 }
 
+func (s *Service) ListDepartmentsForViewer(ctx context.Context, orgID, viewerID string, parentID *string, lp helpers.ListParams) (helpers.PagedResult[Department], error) {
+	deptUserID := ""
+	if s.rbac != nil {
+		orgAllowed, err := s.rbac.Can(ctx, viewerID, "read", "teams", rbac.Scope{OrgID: orgID, Type: rbac.ScopeOrganization})
+		if err != nil {
+			return helpers.PagedResult[Department]{}, err
+		}
+		if !orgAllowed {
+			deptAllowed, err := s.rbac.Can(ctx, viewerID, "read", "teams", rbac.Scope{OrgID: orgID, Type: rbac.ScopeDepartment})
+			if err != nil {
+				return helpers.PagedResult[Department]{}, err
+			}
+			if deptAllowed {
+				deptUserID = viewerID
+			}
+		}
+	}
+	items, total, err := s.store.ListDepartmentsScoped(ctx, orgID, deptUserID, parentID, lp)
+	if err != nil {
+		return helpers.PagedResult[Department]{}, err
+	}
+	return helpers.PagedResult[Department]{Items: items, Total: total, Page: lp.Page, PageSize: lp.PageSize}, nil
+}
+
 func (s *Service) GetDepartment(ctx context.Context, orgID, deptID string) (*Department, error) {
 	return s.store.GetDepartment(ctx, orgID, deptID)
 }
@@ -193,6 +217,30 @@ func (s *Service) RemoveDepartmentMember(ctx context.Context, orgID, actorID, de
 
 func (s *Service) ListTeams(ctx context.Context, orgID string, deptID *string, lp helpers.ListParams) (helpers.PagedResult[Team], error) {
 	items, total, err := s.store.ListTeams(ctx, orgID, deptID, lp)
+	if err != nil {
+		return helpers.PagedResult[Team]{}, err
+	}
+	return helpers.PagedResult[Team]{Items: items, Total: total, Page: lp.Page, PageSize: lp.PageSize}, nil
+}
+
+func (s *Service) ListTeamsForViewer(ctx context.Context, orgID, viewerID string, deptID *string, lp helpers.ListParams) (helpers.PagedResult[Team], error) {
+	deptUserID := ""
+	if s.rbac != nil {
+		orgAllowed, err := s.rbac.Can(ctx, viewerID, "read", "teams", rbac.Scope{OrgID: orgID, Type: rbac.ScopeOrganization})
+		if err != nil {
+			return helpers.PagedResult[Team]{}, err
+		}
+		if !orgAllowed {
+			deptAllowed, err := s.rbac.Can(ctx, viewerID, "read", "teams", rbac.Scope{OrgID: orgID, Type: rbac.ScopeDepartment})
+			if err != nil {
+				return helpers.PagedResult[Team]{}, err
+			}
+			if deptAllowed {
+				deptUserID = viewerID
+			}
+		}
+	}
+	items, total, err := s.store.ListTeamsScoped(ctx, orgID, deptUserID, deptID, lp)
 	if err != nil {
 		return helpers.PagedResult[Team]{}, err
 	}
@@ -614,17 +662,25 @@ func (s *Service) RemoveProgramMember(ctx context.Context, orgID, actorID, progr
 
 // ListUsers respects RBAC visibility: organization-level readers see all org users; team-scoped leads see teammates only (FR-ORG-12).
 func (s *Service) ListUsers(ctx context.Context, orgID, viewerID, status string, lp helpers.ListParams) (helpers.PagedResult[UserRecord], error) {
-	teamScoped := false
+	scopeMode := "org"
 	if s.rbac != nil {
 		orgAllowed, err := s.rbac.Can(ctx, viewerID, "read", "users", rbac.Scope{OrgID: orgID, Type: rbac.ScopeOrganization})
 		if err != nil {
 			return helpers.PagedResult[UserRecord]{}, err
 		}
 		if !orgAllowed {
-			teamScoped = true
+			deptAllowed, err := s.rbac.Can(ctx, viewerID, "read", "users", rbac.Scope{OrgID: orgID, Type: rbac.ScopeDepartment})
+			if err != nil {
+				return helpers.PagedResult[UserRecord]{}, err
+			}
+			if deptAllowed {
+				scopeMode = "department"
+			} else {
+				scopeMode = "team"
+			}
 		}
 	}
-	items, total, err := s.store.ListUsers(ctx, orgID, viewerID, teamScoped, strings.ToUpper(strings.TrimSpace(status)), lp)
+	items, total, err := s.store.ListUsersByScope(ctx, orgID, viewerID, scopeMode, strings.ToUpper(strings.TrimSpace(status)), lp)
 	if err != nil {
 		return helpers.PagedResult[UserRecord]{}, err
 	}

@@ -18,6 +18,9 @@
 | `SMTP_USER` | SMTP username |
 | `SMTP_PASSWORD` | SMTP password / API key |
 | `SMTP_FROM` | `no-reply@yourdomain.com` |
+| `ADMIN_EMAIL` | Initial administrator email (required only when no ADMIN/OWNER exists) |
+| `ADMIN_INITIAL_PASSWORD` | Temporary initial password (required only when no ADMIN/OWNER exists) |
+| `ADMIN_NAME` | Initial administrator display name (required only when no ADMIN/OWNER exists) |
 
 `JWT_SECRET` is auto-generated. `DATABASE_URL` is wired from **wmp-db**.
 

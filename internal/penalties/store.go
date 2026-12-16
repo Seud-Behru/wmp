@@ -18,9 +18,12 @@ import (
 type Store interface {
 	EnsureDefaultPolicy(ctx context.Context, orgID string) error
 	ListPolicies(ctx context.Context, orgID string, lp helpers.ListParams) ([]PenaltyPolicy, int, error)
+	ListPoliciesScoped(ctx context.Context, orgID, deptHeadUserID string, lp helpers.ListParams) ([]PenaltyPolicy, int, error)
 	GetPolicy(ctx context.Context, orgID, policyID string) (*PenaltyPolicy, error)
 	CreatePolicy(ctx context.Context, orgID string, in CreatePolicyInput, now time.Time) (*PenaltyPolicy, error)
 	UpdatePolicy(ctx context.Context, orgID, policyID string, in UpdatePolicyInput, now time.Time) (*PenaltyPolicy, error)
+	ValidatePolicyTarget(ctx context.Context, orgID, appliesType, targetID string) (bool, string, error)
+	CanDepartmentHeadManageTarget(ctx context.Context, orgID, actorID, appliesType, targetID string) (bool, error)
 
 	ResolvePolicyForTask(ctx context.Context, orgID, projectID, userID string, modelPolicyID *string) (*PenaltyPolicy, error)
 	FindExemptionReason(ctx context.Context, orgID, taskID, userID, dueDate string, graceHours int, orgTZ string, refTime time.Time) (string, error)
@@ -67,40 +70,87 @@ func mapPGError(err error) error {
 func (s *PostgresStore) EnsureDefaultPolicy(ctx context.Context, orgID string) error {
 	_, err := s.pool.Exec(ctx, `
 		INSERT INTO penalty_policies (org_id, name, mode, amount, grace_hours, max_penalty, applies_to_type, active, is_default)
-		VALUES ($1::uuid, 'Default Late Submission Policy', 'FIXED_PER_DAY', 1.00, 0, 5.00, 'ORGANIZATION', false, true)
+		VALUES ($1::uuid, 'Default Late Submission Policy', 'FIXED_PER_DAY', 1.00, 0, 5.00, 'ORG', false, true)
 		ON CONFLICT DO NOTHING
 	`, orgID)
 	return err
 }
 
+const policySelectJoin = `
+	SELECT pp.id::text, pp.org_id::text, pp.name, pp.mode, pp.amount::float8, pp.grace_hours, pp.max_penalty::float8,
+	       pp.applies_to_type, pp.applies_to_id::text, pp.target_user_id::text,
+	       CASE pp.applies_to_type
+	         WHEN 'USER' THEN u.full_name
+	         WHEN 'TEAM' THEN t.name
+	         WHEN 'DEPARTMENT' THEN d.name
+	         WHEN 'PROJECT' THEN pr.name
+	         WHEN 'PROGRAM' THEN pg.name
+	         ELSE 'Organization'
+	       END AS target_name,
+	       pp.active, pp.is_default, pp.version, pp.created_at, pp.updated_at
+	FROM penalty_policies pp
+	LEFT JOIN users u ON pp.applies_to_type = 'USER' AND u.id = pp.target_user_id AND u.org_id = pp.org_id
+	LEFT JOIN teams t ON pp.applies_to_type = 'TEAM' AND t.id = pp.applies_to_id AND t.org_id = pp.org_id
+	LEFT JOIN departments d ON pp.applies_to_type = 'DEPARTMENT' AND d.id = pp.applies_to_id AND d.org_id = pp.org_id
+	LEFT JOIN projects pr ON pp.applies_to_type = 'PROJECT' AND pr.id = pp.applies_to_id AND pr.org_id = pp.org_id
+	LEFT JOIN programs pg ON pp.applies_to_type = 'PROGRAM' AND pg.id = pp.applies_to_id AND pg.org_id = pp.org_id
+`
+
 func (s *PostgresStore) ListPolicies(ctx context.Context, orgID string, lp helpers.ListParams) ([]PenaltyPolicy, int, error) {
+	return s.ListPoliciesScoped(ctx, orgID, "", lp)
+}
+
+func (s *PostgresStore) ListPoliciesScoped(ctx context.Context, orgID, deptHeadUserID string, lp helpers.ListParams) ([]PenaltyPolicy, int, error) {
 	if err := s.EnsureDefaultPolicy(ctx, orgID); err != nil {
 		return nil, 0, err
 	}
+
+	scopeFilter := ""
+	args := []any{orgID}
+	if deptHeadUserID != "" {
+		scopeFilter = ` AND (
+			(pp.applies_to_type = 'DEPARTMENT' AND EXISTS (
+				SELECT 1 FROM departments dh WHERE dh.id = pp.applies_to_id AND dh.org_id = $1::uuid AND dh.head_id = $2::uuid AND dh.archived_at IS NULL
+			)) OR
+			(pp.applies_to_type = 'TEAM' AND EXISTS (
+				SELECT 1 FROM teams tm JOIN departments dh ON dh.id = tm.department_id
+				WHERE tm.id = pp.applies_to_id AND tm.org_id = $1::uuid AND dh.head_id = $2::uuid AND tm.archived_at IS NULL AND dh.archived_at IS NULL
+			)) OR
+			(pp.applies_to_type = 'USER' AND EXISTS (
+				SELECT 1 FROM departments dh
+				WHERE dh.org_id = $1::uuid AND dh.head_id = $2::uuid AND dh.archived_at IS NULL AND (
+					EXISTS (SELECT 1 FROM department_members dm WHERE dm.department_id = dh.id AND dm.user_id = pp.target_user_id) OR
+					EXISTS (SELECT 1 FROM team_members tm JOIN teams t ON t.id = tm.team_id WHERE t.department_id = dh.id AND tm.user_id = pp.target_user_id)
+				)
+			))
+		)`
+		args = append(args, deptHeadUserID)
+	}
+
 	var total int
-	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM penalty_policies WHERE org_id = $1::uuid`, orgID).Scan(&total); err != nil {
+	if err := s.pool.QueryRow(ctx, `SELECT count(*) FROM penalty_policies pp WHERE pp.org_id = $1::uuid`+scopeFilter, args...).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("count penalty policies: %w", err)
 	}
 
-	sortExpr := "created_at"
+	sortExpr := "pp.created_at"
 	if lp.SortExpr != "" {
-		sortExpr = lp.SortExpr
+		sortExpr = "pp." + lp.SortExpr
 	}
 	sortDir := "DESC"
 	if lp.SortDir != "" {
 		sortDir = lp.SortDir
 	}
 
-	q := fmt.Sprintf(`
-		SELECT id::text, org_id::text, name, mode, amount::float8, grace_hours, max_penalty::float8,
-		       applies_to_type, applies_to_id::text, active, is_default, version, created_at, updated_at
-		FROM penalty_policies
-		WHERE org_id = $1::uuid
+	limitIdx := len(args) + 1
+	offsetIdx := len(args) + 2
+	q := fmt.Sprintf(policySelectJoin+`
+		WHERE pp.org_id = $1::uuid %s
 		ORDER BY %s %s
-		LIMIT $2 OFFSET $3
-	`, sortExpr, sortDir)
+		LIMIT $%d OFFSET $%d
+	`, scopeFilter, sortExpr, sortDir, limitIdx, offsetIdx)
 
-	rows, err := s.pool.Query(ctx, q, orgID, lp.PageSize, lp.Offset)
+	args = append(args, lp.PageSize, lp.Offset)
+	rows, err := s.pool.Query(ctx, q, args...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("list penalty policies: %w", err)
 	}
@@ -121,11 +171,8 @@ func (s *PostgresStore) ListPolicies(ctx context.Context, orgID string, lp helpe
 }
 
 func (s *PostgresStore) GetPolicy(ctx context.Context, orgID, policyID string) (*PenaltyPolicy, error) {
-	row := s.pool.QueryRow(ctx, `
-		SELECT id::text, org_id::text, name, mode, amount::float8, grace_hours, max_penalty::float8,
-		       applies_to_type, applies_to_id::text, active, is_default, version, created_at, updated_at
-		FROM penalty_policies
-		WHERE id = $1::uuid AND org_id = $2::uuid
+	row := s.pool.QueryRow(ctx, policySelectJoin+`
+		WHERE pp.id = $1::uuid AND pp.org_id = $2::uuid
 	`, policyID, orgID)
 	p, err := scanPolicy(row)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -138,27 +185,16 @@ func (s *PostgresStore) GetPolicy(ctx context.Context, orgID, policyID string) (
 }
 
 func (s *PostgresStore) CreatePolicy(ctx context.Context, orgID string, in CreatePolicyInput, now time.Time) (*PenaltyPolicy, error) {
-	if in.AppliesToID != nil && *in.AppliesToID != "" {
-		ok, err := s.targetExistsInOrg(ctx, orgID, in.AppliesToType, *in.AppliesToID)
-		if err != nil {
-			return nil, err
-		}
-		if !ok {
-			return nil, ErrNotFound
-		}
-	}
-
-	row := s.pool.QueryRow(ctx, `
-		INSERT INTO penalty_policies (org_id, name, mode, amount, grace_hours, max_penalty, applies_to_type, applies_to_id, active, is_default, created_at, updated_at)
-		VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, NULLIF($8, '')::uuid, $9, false, $10, $10)
-		RETURNING id::text, org_id::text, name, mode, amount::float8, grace_hours, max_penalty::float8,
-		          applies_to_type, applies_to_id::text, active, is_default, version, created_at, updated_at
-	`, orgID, in.Name, in.Mode, in.Amount, in.GraceHours, in.MaxPenalty, in.AppliesToType, derefStr(in.AppliesToID), in.Active, now)
-	p, err := scanPolicy(row)
+	var id string
+	err := s.pool.QueryRow(ctx, `
+		INSERT INTO penalty_policies (org_id, name, mode, amount, grace_hours, max_penalty, applies_to_type, applies_to_id, target_user_id, active, is_default, created_at, updated_at)
+		VALUES ($1::uuid, $2, $3, $4, $5, $6, $7, NULLIF($8, '')::uuid, NULLIF($9, '')::uuid, $10, false, $11, $11)
+		RETURNING id::text
+	`, orgID, in.Name, in.Mode, in.Amount, in.GraceHours, in.MaxPenalty, in.AppliesToType, derefStr(in.AppliesToID), derefStr(in.TargetUserID), in.Active, now).Scan(&id)
 	if err != nil {
 		return nil, mapPGError(err)
 	}
-	return p, nil
+	return s.GetPolicy(ctx, orgID, id)
 }
 
 func (s *PostgresStore) UpdatePolicy(ctx context.Context, orgID, policyID string, in UpdatePolicyInput, now time.Time) (*PenaltyPolicy, error) {
@@ -170,7 +206,7 @@ func (s *PostgresStore) UpdatePolicy(ctx context.Context, orgID, policyID string
 
 	cur, err := scanPolicy(tx.QueryRow(ctx, `
 		SELECT id::text, org_id::text, name, mode, amount::float8, grace_hours, max_penalty::float8,
-		       applies_to_type, applies_to_id::text, active, is_default, version, created_at, updated_at
+		       applies_to_type, applies_to_id::text, target_user_id::text, NULL::text, active, is_default, version, created_at, updated_at
 		FROM penalty_policies
 		WHERE id = $1::uuid AND org_id = $2::uuid
 		FOR UPDATE
@@ -217,17 +253,28 @@ func (s *PostgresStore) UpdatePolicy(ctx context.Context, orgID, policyID string
 			appliesID = in.AppliesToID
 		}
 	}
-	if appliesType == AppliesToOrganization {
-		appliesID = nil
-	} else if appliesID == nil || *appliesID == "" {
-		return nil, NewValidationError("appliesToId is required for PROJECT, TEAM, or PROGRAM scope.")
-	} else {
-		ok, err := s.targetExistsInOrg(ctx, orgID, appliesType, *appliesID)
-		if err != nil {
-			return nil, err
+	targetUserID := cur.TargetUserID
+	if in.TargetUserID != nil {
+		if *in.TargetUserID == "" {
+			targetUserID = nil
+		} else {
+			targetUserID = in.TargetUserID
 		}
-		if !ok {
-			return nil, ErrNotFound
+	}
+
+	switch appliesType {
+	case AppliesToOrg:
+		appliesID = nil
+		targetUserID = nil
+	case AppliesToUser:
+		appliesID = nil
+		if targetUserID == nil || *targetUserID == "" {
+			return nil, NewValidationError("targetUserId is required for USER scope.")
+		}
+	case AppliesToDepartment, AppliesToTeam:
+		targetUserID = nil
+		if appliesID == nil || *appliesID == "" {
+			return nil, NewValidationError("appliesToId is required for DEPARTMENT or TEAM scope.")
 		}
 	}
 
@@ -236,62 +283,61 @@ func (s *PostgresStore) UpdatePolicy(ctx context.Context, orgID, policyID string
 		active = *in.Active
 	}
 
-	updated, err := scanPolicy(tx.QueryRow(ctx, `
+	var updatedID string
+	err = tx.QueryRow(ctx, `
 		UPDATE penalty_policies
 		SET name = $4, mode = $5, amount = $6, grace_hours = $7, max_penalty = $8,
-		    applies_to_type = $9, applies_to_id = NULLIF($10, '')::uuid, active = $11,
-		    version = version + 1, updated_at = $12
+		    applies_to_type = $9, applies_to_id = NULLIF($10, '')::uuid, target_user_id = NULLIF($11, '')::uuid,
+		    active = $12, version = version + 1, updated_at = $13
 		WHERE id = $1::uuid AND org_id = $2::uuid AND version = $3
-		RETURNING id::text, org_id::text, name, mode, amount::float8, grace_hours, max_penalty::float8,
-		          applies_to_type, applies_to_id::text, active, is_default, version, created_at, updated_at
-	`, policyID, orgID, cur.Version, name, mode, amount, grace, maxPen, appliesType, derefStr(appliesID), active, now))
+		RETURNING id::text
+	`, policyID, orgID, cur.Version, name, mode, amount, grace, maxPen, appliesType, derefStr(appliesID), derefStr(targetUserID), active, now).Scan(&updatedID)
 	if err != nil {
 		return nil, mapPGError(err)
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return nil, err
 	}
-	return updated, nil
+	return s.GetPolicy(ctx, orgID, updatedID)
 }
 
-func (s *PostgresStore) ResolvePolicyForTask(ctx context.Context, orgID, projectID, userID string, modelPolicyID *string) (*PenaltyPolicy, error) {
-	if modelPolicyID != nil && *modelPolicyID != "" {
-		row := s.pool.QueryRow(ctx, `
-			SELECT id::text, org_id::text, name, mode, amount::float8, grace_hours, max_penalty::float8,
-			       applies_to_type, applies_to_id::text, active, is_default, version, created_at, updated_at
-			FROM penalty_policies
-			WHERE id = $1::uuid AND org_id = $2::uuid AND active = true
-		`, *modelPolicyID, orgID)
-		p, err := scanPolicy(row)
-		if err == nil {
-			return p, nil
-		}
-		if !errors.Is(err, pgx.ErrNoRows) {
-			return nil, err
-		}
-	}
-
+func (s *PostgresStore) ResolvePolicyForTask(ctx context.Context, orgID, projectID, userID string, _ *string) (*PenaltyPolicy, error) {
 	row := s.pool.QueryRow(ctx, `
 		SELECT pp.id::text, pp.org_id::text, pp.name, pp.mode, pp.amount::float8, pp.grace_hours, pp.max_penalty::float8,
-		       pp.applies_to_type, pp.applies_to_id::text, pp.active, pp.is_default, pp.version, pp.created_at, pp.updated_at
+		       pp.applies_to_type, pp.applies_to_id::text, pp.target_user_id::text,
+		       CASE pp.applies_to_type
+		         WHEN 'USER' THEN u.full_name
+		         WHEN 'TEAM' THEN t.name
+		         WHEN 'DEPARTMENT' THEN d.name
+		         ELSE 'Organization'
+		       END AS target_name,
+		       pp.active, pp.is_default, pp.version, pp.created_at, pp.updated_at
 		FROM penalty_policies pp
-		JOIN projects pr ON pr.id = $2::uuid AND pr.org_id = $1::uuid
+		JOIN projects pr_task ON pr_task.id = $2::uuid AND pr_task.org_id = $1::uuid
+		LEFT JOIN users u ON pp.applies_to_type = 'USER' AND u.id = pp.target_user_id AND u.org_id = pp.org_id
+		LEFT JOIN teams t ON pp.applies_to_type = 'TEAM' AND t.id = pp.applies_to_id AND t.org_id = pp.org_id
+		LEFT JOIN departments d ON pp.applies_to_type = 'DEPARTMENT' AND d.id = pp.applies_to_id AND d.org_id = pp.org_id
 		WHERE pp.org_id = $1::uuid
 		  AND pp.active = true
 		  AND (
-		    (pp.applies_to_type = 'PROJECT' AND pp.applies_to_id = pr.id) OR
-		    (pp.applies_to_type = 'PROGRAM' AND EXISTS (
-		      SELECT 1 FROM program_members pm WHERE pm.org_id = $1::uuid AND pm.program_id = pp.applies_to_id AND pm.user_id = $3::uuid
+		    (pp.applies_to_type = 'USER' AND pp.target_user_id = $3::uuid) OR
+		    (pp.applies_to_type = 'TEAM' AND (
+		      pr_task.team_id = pp.applies_to_id OR
+		      EXISTS (SELECT 1 FROM team_members tm WHERE tm.org_id = $1::uuid AND tm.team_id = pp.applies_to_id AND tm.user_id = $3::uuid)
 		    )) OR
-		    (pp.applies_to_type = 'TEAM' AND pr.team_id = pp.applies_to_id) OR
-		    (pp.applies_to_type = 'ORGANIZATION')
+		    (pp.applies_to_type = 'DEPARTMENT' AND (
+		      pr_task.department_id = pp.applies_to_id OR
+		      EXISTS (SELECT 1 FROM department_members dm WHERE dm.org_id = $1::uuid AND dm.department_id = pp.applies_to_id AND dm.user_id = $3::uuid)
+		    )) OR
+		    (pp.applies_to_type = 'ORG')
 		  )
 		ORDER BY
 		  CASE pp.applies_to_type
-		    WHEN 'PROJECT' THEN 1
-		    WHEN 'PROGRAM' THEN 2
-		    WHEN 'TEAM' THEN 3
-		    ELSE 4
+		    WHEN 'USER' THEN 1
+		    WHEN 'TEAM' THEN 2
+		    WHEN 'DEPARTMENT' THEN 3
+		    WHEN 'ORG' THEN 4
+		    ELSE 7
 		  END ASC,
 		  pp.is_default ASC,
 		  pp.updated_at DESC
@@ -945,20 +991,66 @@ func (s *PostgresStore) CreateEvaluatorNotice(ctx context.Context, orgID, evalua
 	return err
 }
 
-func (s *PostgresStore) targetExistsInOrg(ctx context.Context, orgID, appliesType, targetID string) (bool, error) {
+func (s *PostgresStore) ValidatePolicyTarget(ctx context.Context, orgID, appliesType, targetID string) (bool, string, error) {
 	var ok bool
 	var query string
+	var msg string
 	switch appliesType {
-	case AppliesToProject:
-		query = `SELECT EXISTS(SELECT 1 FROM projects WHERE id = $1::uuid AND org_id = $2::uuid)`
+	case AppliesToUser:
+		query = `SELECT EXISTS(SELECT 1 FROM users WHERE id = $1::uuid AND org_id = $2::uuid AND status = 'ACTIVE')`
+		msg = "Target user does not exist or is not ACTIVE."
+	case AppliesToDepartment:
+		query = `SELECT EXISTS(SELECT 1 FROM departments WHERE id = $1::uuid AND org_id = $2::uuid AND archived_at IS NULL)`
+		msg = "Target department does not exist or is archived."
 	case AppliesToTeam:
 		query = `SELECT EXISTS(SELECT 1 FROM teams WHERE id = $1::uuid AND org_id = $2::uuid AND archived_at IS NULL)`
-	case AppliesToProgram:
-		query = `SELECT EXISTS(SELECT 1 FROM programs WHERE id = $1::uuid AND org_id = $2::uuid AND archived_at IS NULL)`
+		msg = "Target team does not exist or is archived."
+	default:
+		return false, "Invalid policy target scope.", nil
+	}
+	err := s.pool.QueryRow(ctx, query, targetID, orgID).Scan(&ok)
+	if err != nil {
+		return false, "", err
+	}
+	if !ok {
+		return false, msg, nil
+	}
+	return true, "", nil
+}
+
+func (s *PostgresStore) CanDepartmentHeadManageTarget(ctx context.Context, orgID, actorID, appliesType, targetID string) (bool, error) {
+	var ok bool
+	var err error
+	switch appliesType {
+	case AppliesToDepartment:
+		err = s.pool.QueryRow(ctx, `
+			SELECT EXISTS(
+				SELECT 1 FROM departments
+				WHERE id = $1::uuid AND org_id = $2::uuid AND head_id = $3::uuid AND archived_at IS NULL
+			)
+		`, targetID, orgID, actorID).Scan(&ok)
+	case AppliesToTeam:
+		err = s.pool.QueryRow(ctx, `
+			SELECT EXISTS(
+				SELECT 1 FROM teams t
+				JOIN departments d ON d.id = t.department_id AND d.org_id = t.org_id
+				WHERE t.id = $1::uuid AND t.org_id = $2::uuid AND d.head_id = $3::uuid
+				  AND t.archived_at IS NULL AND d.archived_at IS NULL
+			)
+		`, targetID, orgID, actorID).Scan(&ok)
+	case AppliesToUser:
+		err = s.pool.QueryRow(ctx, `
+			SELECT EXISTS(
+				SELECT 1 FROM departments d
+				WHERE d.org_id = $2::uuid AND d.head_id = $3::uuid AND (
+					EXISTS (SELECT 1 FROM department_members dm WHERE dm.department_id = d.id AND dm.user_id = $1::uuid) OR
+					EXISTS (SELECT 1 FROM team_members tm JOIN teams t ON t.id = tm.team_id WHERE t.department_id = d.id AND tm.user_id = $1::uuid)
+				)
+			)
+		`, targetID, orgID, actorID).Scan(&ok)
 	default:
 		return false, nil
 	}
-	err := s.pool.QueryRow(ctx, query, targetID, orgID).Scan(&ok)
 	return ok, err
 }
 
@@ -970,7 +1062,8 @@ func scanPolicy(r rowScanner) (*PenaltyPolicy, error) {
 	var p PenaltyPolicy
 	err := r.Scan(
 		&p.ID, &p.OrgID, &p.Name, &p.Mode, &p.Amount, &p.GraceHours, &p.MaxPenalty,
-		&p.AppliesToType, &p.AppliesToID, &p.Active, &p.IsDefault, &p.Version, &p.CreatedAt, &p.UpdatedAt,
+		&p.AppliesToType, &p.AppliesToID, &p.TargetUserID, &p.TargetName,
+		&p.Active, &p.IsDefault, &p.Version, &p.CreatedAt, &p.UpdatedAt,
 	)
 	if err != nil {
 		return nil, err

@@ -61,7 +61,7 @@ type ScoreAdjustmentsPage struct {
 // @Router       /penalty-policies [get]
 func (h *Handler) ListPolicies(w http.ResponseWriter, r *http.Request) {
 	p, _ := auth.PrincipalFromContext(r.Context())
-	res, err := h.svc.ListPolicies(r.Context(), p.OrgID, helpers.ParseListParams(r, policySorts, "createdAt"))
+	res, err := h.svc.ListPoliciesForActor(r.Context(), p.OrgID, p.UserID, helpers.ParseListParams(r, policySorts, "createdAt"))
 	if err != nil {
 		h.handleErr(w, r, err)
 		return

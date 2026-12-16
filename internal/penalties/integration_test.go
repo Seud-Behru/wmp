@@ -117,9 +117,9 @@ func TestPenaltiesIntegrationEndToEndRulesViewsSecurityAndAudit(t *testing.T) {
 	guard := func(action, resource, scope string, fn http.HandlerFunc) http.Handler {
 		return authH.RequireAuth(rbac.RequirePermission(rbacSvc, action, resource, scope)(fn))
 	}
-	mux.Handle("GET /api/v1/penalty-policies", guard("read", "penalty_policies", rbac.ScopeOrganization, penH.ListPolicies))
-	mux.Handle("POST /api/v1/penalty-policies", guard("create", "penalty_policies", rbac.ScopeOrganization, penH.CreatePolicy))
-	mux.Handle("PATCH /api/v1/penalty-policies/{id}", guard("update", "penalty_policies", rbac.ScopeOrganization, penH.UpdatePolicy))
+	mux.Handle("GET /api/v1/penalty-policies", guard("read", "penalty_policies", rbac.ScopeDepartment, penH.ListPolicies))
+	mux.Handle("POST /api/v1/penalty-policies", guard("create", "penalty_policies", rbac.ScopeDepartment, penH.CreatePolicy))
+	mux.Handle("PATCH /api/v1/penalty-policies/{id}", guard("update", "penalty_policies", rbac.ScopeDepartment, penH.UpdatePolicy))
 	mux.Handle("GET /api/v1/penalties", guard("update", "evaluations", rbac.ScopeDepartment, penH.ListPenalties))
 	mux.Handle("POST /api/v1/penalties/{id}/apply", guard("update", "evaluations", rbac.ScopeDepartment, penH.ApplyPenalty))
 	mux.Handle("POST /api/v1/penalties/{id}/waive", guard("update", "evaluations", rbac.ScopeDepartment, penH.WaivePenalty))
@@ -168,8 +168,8 @@ func TestPenaltiesIntegrationEndToEndRulesViewsSecurityAndAudit(t *testing.T) {
 
 	// Create active FIXED_PER_DAY policy: 2.00/day, 4h grace, max 5.00
 	rr = doReq(http.MethodPost, "/api/v1/penalty-policies", admin1Tok, penalties.CreatePolicyInput{
-		Name: "Project 2/day max 5", Mode: penalties.ModeFixedPerDay, Amount: 2, GraceHours: 4, MaxPenalty: 5,
-		AppliesToType: penalties.AppliesToProject, AppliesToID: &proj.ID, Active: true,
+		Name: "User 2/day max 5", Mode: penalties.ModeFixedPerDay, Amount: 2, GraceHours: 4, MaxPenalty: 5,
+		AppliesToType: penalties.AppliesToUser, TargetUserID: &mem1ID, Active: true,
 	})
 	if rr.Code != http.StatusCreated {
 		t.Fatalf("POST /penalty-policies failed: %d %s", rr.Code, rr.Body.String())

@@ -3,6 +3,8 @@ package auth
 import (
 	"context"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"regexp"
 	"strings"
 	"sync"
@@ -38,12 +40,13 @@ func (a *fakeAudit) hasAction(action string) bool {
 }
 
 type fakeStore struct {
-	mu     sync.Mutex
-	orgID  string
-	users  map[string]*User
-	otps   []*OTPCode
-	tokens map[string]*RefreshToken
-	seq    int
+	mu       sync.Mutex
+	orgID    string
+	users    map[string]*User
+	otps     []*OTPCode
+	tokens   map[string]*RefreshToken
+	seq      int
+	hasAdmin bool
 }
 
 func newFakeStore() *fakeStore {
@@ -263,6 +266,52 @@ func (s *fakeStore) RevokeRefreshFamily(_ context.Context, familyID string, now 
 	t := now
 	for _, rt := range s.tokens {
 		if rt.FamilyID == familyID && rt.RevokedAt == nil {
+			rt.RevokedAt = &t
+		}
+	}
+	return nil
+}
+
+func (s *fakeStore) HasAdminOrOwner(_ context.Context, _ string) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.hasAdmin, nil
+}
+
+func (s *fakeStore) CreateInitialAdmin(_ context.Context, orgID, email, fullName, passwordHash string, now time.Time) (*User, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.hasAdmin {
+		return nil, nil
+	}
+	u := &User{
+		ID:                 s.nextID(),
+		OrgID:              orgID,
+		Email:              strings.ToLower(email),
+		FullName:           fullName,
+		PasswordHash:       passwordHash,
+		Status:             UserStatusActive,
+		EmailVerifiedAt:    &now,
+		MustChangePassword: true,
+		CreatedAt:          now,
+	}
+	s.users[u.ID] = u
+	s.hasAdmin = true
+	return u, nil
+}
+
+func (s *fakeStore) ChangePasswordAndRevokeOtherSessions(_ context.Context, userID, passwordHash, keepTokenHash string, now time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	u, ok := s.users[userID]
+	if !ok {
+		return ErrNotFound
+	}
+	u.PasswordHash = passwordHash
+	u.MustChangePassword = false
+	t := now
+	for _, rt := range s.tokens {
+		if rt.UserID == userID && rt.RevokedAt == nil && (keepTokenHash == "" || rt.TokenHash != keepTokenHash) {
 			rt.RevokedAt = &t
 		}
 	}
@@ -568,5 +617,123 @@ func TestJWTValidationExpiredAndTampered(t *testing.T) {
 	tampered := tok[:len(tok)-4] + "XXXX"
 	if _, err := VerifyAccessToken(cfg.JWTSecret, tampered, func() time.Time { return now }); err != ErrInvalidToken {
 		t.Fatalf("expected ErrInvalidToken for tampered JWT, got %v", err)
+	}
+}
+
+func TestInitialAdminBootstrapAndForcedPasswordChange(t *testing.T) {
+	ctx := context.Background()
+	st := newFakeStore()
+	aud := &fakeAudit{}
+	now := time.Date(2026, 12, 16, 10, 0, 0, 0, time.UTC)
+
+	// Missing env vars when no admin exists -> fails fast
+	badCfg := testCfg()
+	badSvc := NewService(st, &mailer.FakeMailer{}, aud, badCfg)
+	if err := badSvc.EnsureInitialAdmin(ctx); err == nil {
+		t.Fatal("expected EnsureInitialAdmin to fail when env vars missing and no admin exists")
+	}
+
+	// First boot creates admin with mustChangePassword = true
+	cfg := testCfg()
+	cfg.AdminEmail = "admin@simbatech.et"
+	cfg.AdminInitialPassword = "TempPassword!99"
+	cfg.AdminName = "Initial Admin"
+	svc := NewService(st, &mailer.FakeMailer{}, aud, cfg)
+	svc.SetClock(func() time.Time { return now })
+	if err := svc.EnsureInitialAdmin(ctx); err != nil {
+		t.Fatalf("first EnsureInitialAdmin failed: %v", err)
+	}
+	if len(st.users) != 1 {
+		t.Fatalf("expected 1 admin user, got %d", len(st.users))
+	}
+
+	// Second boot does not duplicate
+	if err := svc.EnsureInitialAdmin(ctx); err != nil {
+		t.Fatalf("second EnsureInitialAdmin failed: %v", err)
+	}
+	if len(st.users) != 1 {
+		t.Fatalf("expected idempotent admin seed (1 user), got %d", len(st.users))
+	}
+
+	// Login includes mustChangePassword=true
+	loginRes, err := svc.Login(ctx, LoginInput{Email: "admin@simbatech.et", Password: "TempPassword!99"}, RequestMeta{IP: "127.0.0.1"})
+	if err != nil {
+		t.Fatalf("admin login failed: %v", err)
+	}
+	if loginRes.User == nil || !loginRes.User.MustChangePassword {
+		t.Fatalf("expected loginRes.User.MustChangePassword=true, got %+v", loginRes.User)
+	}
+
+	// Create a second refresh session so we can verify other tokens get revoked on change-password
+	loginRes2, err := svc.Login(ctx, LoginInput{Email: "admin@simbatech.et", Password: "TempPassword!99"}, RequestMeta{IP: "127.0.0.2"})
+	if err != nil {
+		t.Fatalf("second admin login failed: %v", err)
+	}
+
+	// Blocked-endpoint behavior while mustChangePassword is true
+	h := NewHandler(svc, cfg, nil)
+	mux := http.NewServeMux()
+	mux.Handle("GET /api/v1/me", h.RequireAuth(http.HandlerFunc(h.Me)))
+	mux.Handle("POST /api/v1/auth/change-password", h.RequireAuth(http.HandlerFunc(h.ChangePassword)))
+	mux.Handle("POST /api/v1/auth/refresh", http.HandlerFunc(h.Refresh))
+	mux.Handle("POST /api/v1/auth/logout", http.HandlerFunc(h.Logout))
+	mux.Handle("GET /api/v1/projects", h.RequireAuth(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	})))
+
+	reqBlocked := httptest.NewRequest(http.MethodGet, "/api/v1/projects", nil)
+	reqBlocked.Header.Set("Authorization", "Bearer "+loginRes.AccessToken)
+	rrBlocked := httptest.NewRecorder()
+	mux.ServeHTTP(rrBlocked, reqBlocked)
+	if rrBlocked.Code != http.StatusForbidden || !strings.Contains(rrBlocked.Body.String(), "PASSWORD_CHANGE_REQUIRED") {
+		t.Fatalf("expected 403 PASSWORD_CHANGE_REQUIRED, got %d %s", rrBlocked.Code, rrBlocked.Body.String())
+	}
+
+	reqMe := httptest.NewRequest(http.MethodGet, "/api/v1/me", nil)
+	reqMe.Header.Set("Authorization", "Bearer "+loginRes.AccessToken)
+	rrMe := httptest.NewRecorder()
+	mux.ServeHTTP(rrMe, reqMe)
+	if rrMe.Code != http.StatusOK || !strings.Contains(rrMe.Body.String(), `"mustChangePassword":true`) {
+		t.Fatalf("expected /me 200 with mustChangePassword=true, got %d %s", rrMe.Code, rrMe.Body.String())
+	}
+
+	reqRefresh := httptest.NewRequest(http.MethodPost, "/api/v1/auth/refresh", nil)
+	reqRefresh.AddCookie(&http.Cookie{Name: RefreshCookieName, Value: loginRes2.RefreshToken})
+	rrRefresh := httptest.NewRecorder()
+	mux.ServeHTTP(rrRefresh, reqRefresh)
+	if rrRefresh.Code != http.StatusForbidden || !strings.Contains(rrRefresh.Body.String(), "PASSWORD_CHANGE_REQUIRED") {
+		t.Fatalf("expected refresh 403 PASSWORD_CHANGE_REQUIRED, got %d %s", rrRefresh.Code, rrRefresh.Body.String())
+	}
+
+	// Change password clears flag and revokes other refresh sessions
+	body := strings.NewReader(`{"currentPassword":"TempPassword!99","newPassword":"NewStrongPass!42","confirmPassword":"NewStrongPass!42"}`)
+	reqChange := httptest.NewRequest(http.MethodPost, "/api/v1/auth/change-password", body)
+	reqChange.Header.Set("Authorization", "Bearer "+loginRes.AccessToken)
+	reqChange.Header.Set("Content-Type", "application/json")
+	reqChange.AddCookie(&http.Cookie{Name: RefreshCookieName, Value: loginRes.RefreshToken})
+	rrChange := httptest.NewRecorder()
+	mux.ServeHTTP(rrChange, reqChange)
+	if rrChange.Code != http.StatusOK {
+		t.Fatalf("expected change-password 200, got %d %s", rrChange.Code, rrChange.Body.String())
+	}
+	if !aud.hasAction("auth.password_changed") {
+		t.Fatal("expected auth.password_changed audit entry")
+	}
+
+	// Previously blocked route now succeeds
+	reqAllowed := httptest.NewRequest(http.MethodGet, "/api/v1/projects", nil)
+	reqAllowed.Header.Set("Authorization", "Bearer "+loginRes.AccessToken)
+	rrAllowed := httptest.NewRecorder()
+	mux.ServeHTTP(rrAllowed, reqAllowed)
+	if rrAllowed.Code != http.StatusOK {
+		t.Fatalf("expected /projects 200 after password change, got %d %s", rrAllowed.Code, rrAllowed.Body.String())
+	}
+
+	// Other session's refresh token was revoked; current session's refresh token still works
+	if _, err := svc.Refresh(ctx, loginRes2.RefreshToken, RequestMeta{}); err == nil {
+		t.Fatal("expected other session refresh token to be revoked after password change")
+	}
+	if _, err := svc.Refresh(ctx, loginRes.RefreshToken, RequestMeta{}); err != nil {
+		t.Fatalf("expected current session refresh token to remain valid, got %v", err)
 	}
 }

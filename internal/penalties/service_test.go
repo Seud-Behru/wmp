@@ -22,6 +22,15 @@ func (s *stubStore) EnsureDefaultPolicy(_ context.Context, _ string) error { ret
 func (s *stubStore) ListPolicies(_ context.Context, _ string, _ helpers.ListParams) ([]PenaltyPolicy, int, error) {
 	return s.policies, len(s.policies), nil
 }
+func (s *stubStore) ListPoliciesScoped(_ context.Context, _, _ string, _ helpers.ListParams) ([]PenaltyPolicy, int, error) {
+	return s.policies, len(s.policies), nil
+}
+func (s *stubStore) ValidatePolicyTarget(_ context.Context, _, _, _ string) (bool, string, error) {
+	return true, "", nil
+}
+func (s *stubStore) CanDepartmentHeadManageTarget(_ context.Context, _, _, _, _ string) (bool, error) {
+	return true, nil
+}
 func (s *stubStore) GetPolicy(_ context.Context, _, id string) (*PenaltyPolicy, error) {
 	for i := range s.policies {
 		if s.policies[i].ID == id {
@@ -281,14 +290,19 @@ func TestPenaltyServiceValidationAndAudit(t *testing.T) {
 
 	// Invalid policy mode -> 422
 	if _, err := svc.CreatePolicy(ctx, orgID, userID, CreatePolicyInput{
-		Name: "Bad Mode", Mode: "WEIRD", Amount: 1, AppliesToType: AppliesToOrganization,
+		Name: "Bad Mode", Mode: "WEIRD", Amount: 1, AppliesToType: AppliesToOrg,
 	}, RequestMeta{}); err == nil {
 		t.Fatal("expected validation error for invalid mode")
+	}
+	if _, err := svc.CreatePolicy(ctx, orgID, userID, CreatePolicyInput{
+		Name: "Legacy project scope", Mode: ModeFixedPerDay, Amount: 1, AppliesToType: "PROJECT",
+	}, RequestMeta{}); err == nil {
+		t.Fatal("expected validation error for unsupported project scope")
 	}
 
 	// Valid policy create logs audit entry
 	if _, err := svc.CreatePolicy(ctx, orgID, userID, CreatePolicyInput{
-		Name: "Standard", Mode: ModeFixedPerDay, Amount: 1, MaxPenalty: 5, AppliesToType: AppliesToOrganization, Active: true,
+		Name: "Standard", Mode: ModeFixedPerDay, Amount: 1, MaxPenalty: 5, AppliesToType: AppliesToOrg, Active: true,
 	}, RequestMeta{Channel: "web"}); err != nil {
 		t.Fatalf("CreatePolicy failed: %v", err)
 	}

@@ -63,31 +63,177 @@ func (s *Service) ListPolicies(ctx context.Context, orgID string, lp helpers.Lis
 	return helpers.PagedResult[PenaltyPolicy]{Items: items, Total: total, Page: lp.Page, PageSize: lp.PageSize}, nil
 }
 
+func (s *Service) ListPoliciesForActor(ctx context.Context, orgID, actorID string, lp helpers.ListParams) (helpers.PagedResult[PenaltyPolicy], error) {
+	deptHeadID := ""
+	if s.rbac != nil {
+		canOrg, canDeptHead, err := s.policyActorCapabilities(ctx, orgID, actorID, "read")
+		if err != nil {
+			return helpers.PagedResult[PenaltyPolicy]{}, err
+		}
+		if !canOrg {
+			if !canDeptHead {
+				return helpers.PagedResult[PenaltyPolicy]{}, ErrForbidden
+			}
+			deptHeadID = actorID
+		}
+	}
+	items, total, err := s.store.ListPoliciesScoped(ctx, orgID, deptHeadID, lp)
+	if err != nil {
+		return helpers.PagedResult[PenaltyPolicy]{}, err
+	}
+	return helpers.PagedResult[PenaltyPolicy]{Items: items, Total: total, Page: lp.Page, PageSize: lp.PageSize}, nil
+}
+
+func normalizeMode(m string) (string, bool) {
+	m = strings.ToUpper(strings.TrimSpace(m))
+	if m == "FLAT" {
+		m = ModeFixedPerDay
+	}
+	if m != ModeFixedPerDay && m != ModePercentPerDay {
+		return "", false
+	}
+	return m, true
+}
+
+func isValidAppliesToType(t string) bool {
+	switch t {
+	case AppliesToOrg, AppliesToDepartment, AppliesToTeam, AppliesToUser:
+		return true
+	default:
+		return false
+	}
+}
+
+func (s *Service) policyActorCapabilities(ctx context.Context, orgID, actorID, action string) (bool, bool, error) {
+	permissions, err := s.rbac.GetEffectivePermissions(ctx, orgID, actorID)
+	if err != nil {
+		return false, false, err
+	}
+	isAdmin, isDeptHead := false, false
+	for _, role := range permissions.Roles {
+		switch strings.ToUpper(role.RoleName) {
+		case "OWNER", "ADMIN":
+			isAdmin = true
+		case "DEPARTMENT_HEAD":
+			isDeptHead = true
+		}
+	}
+	canOrg, err := s.rbac.Can(ctx, actorID, action, "penalty_policies", rbac.Scope{OrgID: orgID, Type: rbac.ScopeOrganization})
+	if err != nil {
+		return false, false, err
+	}
+	canDept, err := s.rbac.Can(ctx, actorID, action, "penalty_policies", rbac.Scope{OrgID: orgID, Type: rbac.ScopeDepartment})
+	if err != nil {
+		return false, false, err
+	}
+	return isAdmin && canOrg, isDeptHead && canDept, nil
+}
+
+func (s *Service) authorizePolicyScope(ctx context.Context, orgID, actorID, action, appliesType string, appliesID, targetUserID *string) error {
+	canOrg := true
+	if s.rbac != nil {
+		var canDeptHead bool
+		var err error
+		canOrg, canDeptHead, err = s.policyActorCapabilities(ctx, orgID, actorID, action)
+		if err != nil {
+			return err
+		}
+		if !canOrg && !canDeptHead {
+			return ErrForbidden
+		}
+	}
+
+	targetID := ""
+	switch appliesType {
+	case AppliesToOrg:
+		if !canOrg {
+			return ErrForbidden
+		}
+		return nil
+	case AppliesToUser:
+		if targetUserID != nil {
+			targetID = *targetUserID
+		}
+	default:
+		if appliesID != nil {
+			targetID = *appliesID
+		}
+	}
+
+	ok, msg, err := s.store.ValidatePolicyTarget(ctx, orgID, appliesType, targetID)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return NewValidationError(msg)
+	}
+
+	if !canOrg {
+		if appliesType != AppliesToDepartment && appliesType != AppliesToTeam && appliesType != AppliesToUser {
+			return ErrForbidden
+		}
+		allowed, err := s.store.CanDepartmentHeadManageTarget(ctx, orgID, actorID, appliesType, targetID)
+		if err != nil {
+			return err
+		}
+		if !allowed {
+			return ErrForbidden
+		}
+	}
+	return nil
+}
+
 func (s *Service) CreatePolicy(ctx context.Context, orgID, actorID string, in CreatePolicyInput, meta RequestMeta) (*PenaltyPolicy, error) {
 	in.Name = strings.TrimSpace(in.Name)
 	if len(in.Name) < 2 || len(in.Name) > 120 {
 		return nil, NewValidationError("Policy name must be between 2 and 120 characters.")
 	}
-	in.Mode = strings.ToUpper(strings.TrimSpace(in.Mode))
-	if in.Mode != ModeFixedPerDay && in.Mode != ModePercentPerDay {
-		return nil, NewValidationError("mode must be FIXED_PER_DAY or PERCENT_PER_DAY.")
+	mode, ok := normalizeMode(in.Mode)
+	if !ok {
+		return nil, NewValidationError("mode must be FIXED_PER_DAY (or FLAT) or PERCENT_PER_DAY.")
 	}
+	in.Mode = mode
 	if in.Amount < 0 || in.GraceHours < 0 || in.MaxPenalty < 0 {
 		return nil, NewValidationError("amount, graceHours, and maxPenalty must be non-negative.")
 	}
+	if strings.TrimSpace(in.AppliesToType) == "" && strings.TrimSpace(in.AppliesTo) != "" {
+		in.AppliesToType = in.AppliesTo
+	}
 	in.AppliesToType = strings.ToUpper(strings.TrimSpace(in.AppliesToType))
 	if in.AppliesToType == "" {
-		in.AppliesToType = AppliesToOrganization
+		in.AppliesToType = AppliesToOrg
+	}
+	if !isValidAppliesToType(in.AppliesToType) {
+		return nil, NewValidationError("appliesToType must be ORG, DEPARTMENT, TEAM, or USER.")
+	}
+	if in.TargetID != nil && *in.TargetID != "" {
+		if in.AppliesToType == AppliesToUser && in.TargetUserID == nil {
+			in.TargetUserID = in.TargetID
+		} else if in.AppliesToID == nil {
+			in.AppliesToID = in.TargetID
+		}
 	}
 	switch in.AppliesToType {
-	case AppliesToOrganization:
+	case AppliesToOrg:
 		in.AppliesToID = nil
-	case AppliesToProject, AppliesToTeam, AppliesToProgram:
-		if in.AppliesToID == nil || !helpers.IsValidUUID(*in.AppliesToID) {
-			return nil, NewValidationError("appliesToId must be a valid UUID for PROJECT, TEAM, or PROGRAM scope.")
+		in.TargetUserID = nil
+	case AppliesToUser:
+		if in.TargetUserID == nil && in.AppliesToID != nil {
+			in.TargetUserID = in.AppliesToID
 		}
-	default:
-		return nil, NewValidationError("appliesToType must be ORGANIZATION, PROJECT, TEAM, or PROGRAM.")
+		in.AppliesToID = nil
+		if in.TargetUserID == nil || !helpers.IsValidUUID(*in.TargetUserID) {
+			return nil, NewValidationError("targetUserId must be a valid UUID for USER scope.")
+		}
+	case AppliesToDepartment, AppliesToTeam:
+		in.TargetUserID = nil
+		if in.AppliesToID == nil || !helpers.IsValidUUID(*in.AppliesToID) {
+			return nil, NewValidationError("appliesToId must be a valid UUID for DEPARTMENT or TEAM scope.")
+		}
+	}
+
+	if err := s.authorizePolicyScope(ctx, orgID, actorID, "create", in.AppliesToType, in.AppliesToID, in.TargetUserID); err != nil {
+		return nil, err
 	}
 
 	p, err := s.store.CreatePolicy(ctx, orgID, in, s.nowFn())
@@ -110,9 +256,9 @@ func (s *Service) UpdatePolicy(ctx context.Context, orgID, actorID, policyID str
 		in.Name = &n
 	}
 	if in.Mode != nil {
-		m := strings.ToUpper(strings.TrimSpace(*in.Mode))
-		if m != ModeFixedPerDay && m != ModePercentPerDay {
-			return nil, NewValidationError("mode must be FIXED_PER_DAY or PERCENT_PER_DAY.")
+		m, ok := normalizeMode(*in.Mode)
+		if !ok {
+			return nil, NewValidationError("mode must be FIXED_PER_DAY (or FLAT) or PERCENT_PER_DAY.")
 		}
 		in.Mode = &m
 	}
@@ -125,23 +271,88 @@ func (s *Service) UpdatePolicy(ctx context.Context, orgID, actorID, policyID str
 	if in.MaxPenalty != nil && *in.MaxPenalty < 0 {
 		return nil, NewValidationError("maxPenalty must be non-negative.")
 	}
+	if in.AppliesToType == nil && in.AppliesTo != nil {
+		in.AppliesToType = in.AppliesTo
+	}
 	if in.AppliesToType != nil {
 		t := strings.ToUpper(strings.TrimSpace(*in.AppliesToType))
-		switch t {
-		case AppliesToOrganization, AppliesToProject, AppliesToTeam, AppliesToProgram:
-			in.AppliesToType = &t
-		default:
-			return nil, NewValidationError("appliesToType must be ORGANIZATION, PROJECT, TEAM, or PROGRAM.")
+		if !isValidAppliesToType(t) {
+			return nil, NewValidationError("appliesToType must be ORG, DEPARTMENT, TEAM, or USER.")
 		}
+		in.AppliesToType = &t
 	}
 	if in.AppliesToID != nil && *in.AppliesToID != "" && !helpers.IsValidUUID(*in.AppliesToID) {
 		return nil, NewValidationError("appliesToId must be a valid UUID.")
+	}
+	if in.TargetUserID != nil && *in.TargetUserID != "" && !helpers.IsValidUUID(*in.TargetUserID) {
+		return nil, NewValidationError("targetUserId must be a valid UUID.")
+	}
+	if in.TargetID != nil && *in.TargetID != "" && !helpers.IsValidUUID(*in.TargetID) {
+		return nil, NewValidationError("targetId must be a valid UUID.")
 	}
 
 	before, err := s.store.GetPolicy(ctx, orgID, policyID)
 	if err != nil {
 		return nil, err
 	}
+
+	if err := s.authorizePolicyScope(ctx, orgID, actorID, "update", before.AppliesToType, before.AppliesToID, before.TargetUserID); err != nil {
+		return nil, err
+	}
+
+	effType := before.AppliesToType
+	if in.AppliesToType != nil {
+		effType = *in.AppliesToType
+	}
+	if in.TargetID != nil && *in.TargetID != "" {
+		if effType == AppliesToUser && in.TargetUserID == nil {
+			in.TargetUserID = in.TargetID
+		} else if in.AppliesToID == nil {
+			in.AppliesToID = in.TargetID
+		}
+	}
+	if effType == AppliesToUser && in.TargetUserID == nil && in.AppliesToID != nil {
+		in.TargetUserID = in.AppliesToID
+		empty := ""
+		in.AppliesToID = &empty
+	}
+
+	effAppliesID := before.AppliesToID
+	if in.AppliesToID != nil {
+		if *in.AppliesToID == "" {
+			effAppliesID = nil
+		} else {
+			effAppliesID = in.AppliesToID
+		}
+	}
+	effTargetUserID := before.TargetUserID
+	if in.TargetUserID != nil {
+		if *in.TargetUserID == "" {
+			effTargetUserID = nil
+		} else {
+			effTargetUserID = in.TargetUserID
+		}
+	}
+	switch effType {
+	case AppliesToOrg:
+		effAppliesID = nil
+		effTargetUserID = nil
+	case AppliesToUser:
+		effAppliesID = nil
+		if effTargetUserID == nil || !helpers.IsValidUUID(*effTargetUserID) {
+			return nil, NewValidationError("targetUserId must be a valid UUID for USER scope.")
+		}
+	default:
+		effTargetUserID = nil
+		if effAppliesID == nil || !helpers.IsValidUUID(*effAppliesID) {
+			return nil, NewValidationError("appliesToId must be a valid UUID for DEPARTMENT or TEAM scope.")
+		}
+	}
+
+	if err := s.authorizePolicyScope(ctx, orgID, actorID, "update", effType, effAppliesID, effTargetUserID); err != nil {
+		return nil, err
+	}
+
 	after, err := s.store.UpdatePolicy(ctx, orgID, policyID, in, s.nowFn())
 	if err != nil {
 		return nil, err

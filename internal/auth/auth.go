@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -44,12 +45,43 @@ func (h *Handler) RequireAuth(next http.Handler) http.Handler {
 			return
 		}
 
+		if h == nil || h.svc == nil || h.svc.store == nil {
+			helpers.WriteProblem(w, http.StatusInternalServerError, "INTERNAL_ERROR", "An unexpected error occurred.")
+			return
+		}
+		user, err := h.svc.store.GetUserByID(r.Context(), claims.Subject)
+		if err != nil {
+			if errors.Is(err, ErrNotFound) {
+				helpers.WriteProblem(w, http.StatusUnauthorized, "UNAUTHORIZED", "Authentication required.")
+			} else {
+				h.handleError(w, r, err)
+			}
+			return
+		}
+		if user.MustChangePassword && !isAllowedDuringPasswordChange(r.Method, r.URL.Path) {
+			writeAppError(w, ErrPasswordChangeRequired)
+			return
+		}
+
 		ctx := context.WithValue(r.Context(), principalCtxKey, &Principal{
 			UserID: claims.Subject,
 			OrgID:  claims.OrgID,
 		})
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
+}
+
+func isAllowedDuringPasswordChange(method, path string) bool {
+	if method == http.MethodPost && path == "/api/v1/auth/change-password" {
+		return true
+	}
+	if method == http.MethodGet && path == "/api/v1/me" {
+		return true
+	}
+	if method == http.MethodPost && path == "/api/v1/auth/logout" {
+		return true
+	}
+	return false
 }
 
 func extractAccessToken(r *http.Request) string {

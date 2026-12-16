@@ -63,6 +63,7 @@ func (s *PostgresStore) GetActorInviteScope(ctx context.Context, orgID, userID s
 			WHERE ur.org_id = $1::uuid
 			  AND ur.user_id = $2::uuid
 			  AND ur.scope_type = 'ORGANIZATION'
+			  AND r.name IN ('OWNER', 'ADMIN')
 			  AND p.resource = 'invitations'
 			  AND p.action = 'create'
 			  AND rp.scope = 'ORGANIZATION'
@@ -73,7 +74,14 @@ func (s *PostgresStore) GetActorInviteScope(ctx context.Context, orgID, userID s
 	}
 
 	rows, err := s.pool.Query(ctx, `
-		SELECT id::text FROM departments WHERE org_id = $1::uuid AND head_id = $2::uuid AND archived_at IS NULL
+		SELECT d.id::text
+		FROM departments d
+		WHERE d.org_id = $1::uuid AND d.head_id = $2::uuid AND d.archived_at IS NULL
+		  AND EXISTS (
+			SELECT 1 FROM user_roles ur
+			JOIN roles r ON r.id = ur.role_id
+			WHERE ur.org_id = $1::uuid AND ur.user_id = $2::uuid AND r.name = 'DEPARTMENT_HEAD'
+		  )
 		UNION
 		SELECT ur.scope_id::text
 		FROM user_roles ur
@@ -82,7 +90,7 @@ func (s *PostgresStore) GetActorInviteScope(ctx context.Context, orgID, userID s
 		  AND ur.user_id = $2::uuid
 		  AND ur.scope_type = 'DEPARTMENT'
 		  AND ur.scope_id IS NOT NULL
-		  AND r.name IN ('DEPARTMENT_HEAD', 'MANAGER')
+		  AND r.name = 'DEPARTMENT_HEAD'
 	`, orgID, userID)
 	if err != nil {
 		return scope, fmt.Errorf("list actor head departments: %w", err)
@@ -181,7 +189,7 @@ func (s *PostgresStore) CreateInvitation(ctx context.Context, orgID, actorID, em
 	var id string
 	err = tx.QueryRow(ctx, `
 		INSERT INTO invitations (org_id, email, role, department_id, team_id, invited_by, token_hash, expires_at, created_at, updated_at)
-		VALUES ($1::uuid, lower($2), $3, $4::uuid, $5::uuid, $6::uuid, $7, $8, $9, $9)
+		VALUES ($1::uuid, lower($2), $3, NULLIF($4, '')::uuid, $5::uuid, $6::uuid, $7, $8, $9, $9)
 		RETURNING id::text
 	`, orgID, email, role, deptID, teamID, actorID, tokenHash, expiresAt, now).Scan(&id)
 	if err != nil {
@@ -203,7 +211,7 @@ func invitationSelectSQL(nowParam int) string {
 		i.team_id::text, t.name, i.invited_by::text, i.expires_at, i.accepted_at, i.revoked_at, ` +
 		computeStatusSQL(nowParam) + `, i.created_at, i.updated_at
 		FROM invitations i
-		JOIN departments d ON d.id = i.department_id
+		LEFT JOIN departments d ON d.id = i.department_id
 		LEFT JOIN teams t ON t.id = i.team_id`
 }
 
@@ -213,8 +221,9 @@ type rowScanner interface {
 
 func scanInvitationRow(r rowScanner) (*Invitation, error) {
 	var inv Invitation
+	var deptID, deptName *string
 	err := r.Scan(
-		&inv.ID, &inv.OrgID, &inv.Email, &inv.Role, &inv.DepartmentID, &inv.DepartmentName,
+		&inv.ID, &inv.OrgID, &inv.Email, &inv.Role, &deptID, &deptName,
 		&inv.TeamID, &inv.TeamName, &inv.InvitedBy, &inv.ExpiresAt, &inv.AcceptedAt, &inv.RevokedAt,
 		&inv.Status, &inv.CreatedAt, &inv.UpdatedAt,
 	)
@@ -223,6 +232,12 @@ func scanInvitationRow(r rowScanner) (*Invitation, error) {
 	}
 	if err != nil {
 		return nil, fmt.Errorf("scan invitation: %w", err)
+	}
+	if deptID != nil {
+		inv.DepartmentID = *deptID
+	}
+	if deptName != nil {
+		inv.DepartmentName = *deptName
 	}
 	return &inv, nil
 }
@@ -330,14 +345,15 @@ func (s *PostgresStore) RevokeInvitation(ctx context.Context, orgID, id string, 
 func (s *PostgresStore) ValidateToken(ctx context.Context, tokenHash string, now time.Time) (*ValidateInvitationResponse, error) {
 	var res ValidateInvitationResponse
 	var inv Invitation
+	var deptName *string
 	err := s.pool.QueryRow(ctx, `
 		SELECT i.email, i.role, d.name, t.name, i.expires_at, i.accepted_at, i.revoked_at
 		FROM invitations i
-		JOIN departments d ON d.id = i.department_id
+		LEFT JOIN departments d ON d.id = i.department_id
 		LEFT JOIN teams t ON t.id = i.team_id
 		WHERE i.token_hash = $1
 	`, tokenHash).Scan(
-		&res.Email, &res.Role, &res.DepartmentName, &res.TeamName,
+		&res.Email, &res.Role, &deptName, &res.TeamName,
 		&inv.ExpiresAt, &inv.AcceptedAt, &inv.RevokedAt,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -348,6 +364,9 @@ func (s *PostgresStore) ValidateToken(ctx context.Context, tokenHash string, now
 	}
 	if stateErr := invitationStateError(inv, now); stateErr != nil {
 		return nil, stateErr
+	}
+	if deptName != nil {
+		res.DepartmentName = *deptName
 	}
 	res.ExpiresAt = inv.ExpiresAt
 	return &res, nil
@@ -361,15 +380,19 @@ func (s *PostgresStore) AcceptInviteTx(ctx context.Context, tokenHash, fullName,
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	var inv Invitation
+	var deptID *string
 	err = tx.QueryRow(ctx, `
 		SELECT id::text, org_id::text, email, role, department_id::text, team_id::text, invited_by::text, expires_at, accepted_at, revoked_at, created_at, updated_at
 		FROM invitations
 		WHERE token_hash = $1
 		FOR UPDATE
 	`, tokenHash).Scan(
-		&inv.ID, &inv.OrgID, &inv.Email, &inv.Role, &inv.DepartmentID, &inv.TeamID, &inv.InvitedBy,
+		&inv.ID, &inv.OrgID, &inv.Email, &inv.Role, &deptID, &inv.TeamID, &inv.InvitedBy,
 		&inv.ExpiresAt, &inv.AcceptedAt, &inv.RevokedAt, &inv.CreatedAt, &inv.UpdatedAt,
 	)
+	if deptID != nil {
+		inv.DepartmentID = *deptID
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil, ErrNotFound
 	}
@@ -419,12 +442,14 @@ func (s *PostgresStore) AcceptInviteTx(ctx context.Context, tokenHash, fullName,
 		return nil, nil, fmt.Errorf("system role %q not found", inv.Role)
 	}
 
-	if _, err := tx.Exec(ctx, `
-		INSERT INTO department_members (org_id, department_id, user_id, added_at)
-		VALUES ($1::uuid, $2::uuid, $3::uuid, $4)
-		ON CONFLICT (department_id, user_id) DO NOTHING
-	`, inv.OrgID, inv.DepartmentID, user.ID, now); err != nil {
-		return nil, nil, fmt.Errorf("add department member: %w", err)
+	if inv.DepartmentID != "" {
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO department_members (org_id, department_id, user_id, added_at)
+			VALUES ($1::uuid, $2::uuid, $3::uuid, $4)
+			ON CONFLICT (department_id, user_id) DO NOTHING
+		`, inv.OrgID, inv.DepartmentID, user.ID, now); err != nil {
+			return nil, nil, fmt.Errorf("add department member: %w", err)
+		}
 	}
 
 	if inv.TeamID != nil && *inv.TeamID != "" {

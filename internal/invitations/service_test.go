@@ -111,6 +111,10 @@ func (s *fakeStore) CreateInvitation(_ context.Context, orgID, actorID, email, r
 	s.seq++
 	id := fmt.Sprintf("11111111-1111-4111-8111-%012d", s.seq)
 	dept := s.depts[deptID]
+	deptName := dept.Name
+	if deptID == "" {
+		deptName = ""
+	}
 	var tName *string
 	if teamID != nil {
 		if tm, ok := s.teams[*teamID]; ok {
@@ -120,7 +124,7 @@ func (s *fakeStore) CreateInvitation(_ context.Context, orgID, actorID, email, r
 	}
 	inv := Invitation{
 		ID: id, OrgID: orgID, Email: strings.ToLower(email), Role: role,
-		DepartmentID: deptID, DepartmentName: dept.Name, TeamID: teamID, TeamName: tName,
+		DepartmentID: deptID, DepartmentName: deptName, TeamID: teamID, TeamName: tName,
 		InvitedBy: actorID, ExpiresAt: expiresAt, Status: StatusPending, CreatedAt: now, UpdatedAt: now,
 	}
 	s.invites = append(s.invites, &fakeInvRow{inv: inv, tokenHash: tokenHash})
@@ -328,7 +332,7 @@ func TestInvitationsScopeRulesExpiryAndLifecycleTableDriven(t *testing.T) {
 		wantCode string
 	}{
 		{"dept head cannot invite into other dept", headID, CreateInvitationInput{Email: "a@simbatech.et", Role: RoleIntern, DepartmentID: deptB, ExpiresAt: now.Add(24 * time.Hour)}, "FORBIDDEN"},
-		{"dept head cannot invite TEAM_LEADER", headID, CreateInvitationInput{Email: "a@simbatech.et", Role: RoleTeamLeader, DepartmentID: deptA, ExpiresAt: now.Add(24 * time.Hour)}, "FORBIDDEN"},
+		{"dept head cannot invite TEAM_LEADER", headID, CreateInvitationInput{Email: "a@simbatech.et", Role: RoleTeamLeader, DepartmentID: deptA, TeamID: &teamA, ExpiresAt: now.Add(24 * time.Hour)}, "FORBIDDEN"},
 		{"dept head cannot invite ADMIN", headID, CreateInvitationInput{Email: "a@simbatech.et", Role: RoleAdmin, DepartmentID: deptA, ExpiresAt: now.Add(24 * time.Hour)}, "FORBIDDEN"},
 		{"expiresAt below 1h rejected", adminID, CreateInvitationInput{Email: "a@simbatech.et", Role: RoleEmployee, DepartmentID: deptA, ExpiresAt: now.Add(30 * time.Minute)}, "VALIDATION_ERROR"},
 		{"expiresAt above 90d rejected", adminID, CreateInvitationInput{Email: "a@simbatech.et", Role: RoleEmployee, DepartmentID: deptA, ExpiresAt: now.Add(91 * 24 * time.Hour)}, "VALIDATION_ERROR"},
@@ -411,7 +415,7 @@ func TestInvitationsScopeRulesExpiryAndLifecycleTableDriven(t *testing.T) {
 
 	// Revoke & Expiry edge cases
 	invRevoke, err := svc.Create(ctx, orgID, adminID, CreateInvitationInput{
-		Email: "revoked@simbatech.et", Role: RoleTeamLeader, DepartmentID: deptA, ExpiresAt: now.Add(24 * time.Hour),
+		Email: "revoked@simbatech.et", Role: RoleTeamLeader, DepartmentID: deptA, TeamID: &teamA, ExpiresAt: now.Add(24 * time.Hour),
 	}, RequestMeta{})
 	if err != nil {
 		t.Fatal(err)
@@ -457,5 +461,104 @@ func TestInvitationsScopeRulesExpiryAndLifecycleTableDriven(t *testing.T) {
 		if !aud.has(act) {
 			t.Fatalf("expected audit action %s recorded", act)
 		}
+	}
+}
+
+func TestInvitationsRoleSelectionTableDriven(t *testing.T) {
+	ctx := context.Background()
+	orgID := "00000000-0000-0000-0000-000000000001"
+	adminID := "00000000-0000-0000-0000-000000000010"
+	headID := "00000000-0000-0000-0000-000000000011"
+	memberID := "00000000-0000-0000-0000-000000000012"
+	ownerID := "00000000-0000-0000-0000-000000000013"
+	deptA := "00000000-0000-0000-0000-0000000000a1"
+	deptB := "00000000-0000-0000-0000-0000000000b1"
+	teamA := "00000000-0000-0000-0000-0000000000a2"
+
+	now := time.Date(2026, 6, 1, 9, 0, 0, 0, time.UTC)
+	st := newFakeStore()
+	st.scopes[adminID] = ActorScope{IsOrgAdmin: true}
+	st.scopes[ownerID] = ActorScope{IsOrgAdmin: true}
+	st.scopes[headID] = ActorScope{HeadDeptIDs: []string{deptA}}
+	st.scopes[memberID] = ActorScope{}
+	st.depts[deptA] = DepartmentRef{ID: deptA, Name: "Engineering"}
+	st.depts[deptB] = DepartmentRef{ID: deptB, Name: "Finance"}
+	st.teams[teamA] = TeamRef{ID: teamA, Name: "Backend", DepartmentID: &deptA}
+
+	fm := &mailer.FakeMailer{}
+	aud := &fakeAudit{}
+	cfg := &config.Config{FrontendURL: "https://wmp.example.com", InviteMinTTL: time.Hour, InviteMaxTTL: 90 * 24 * time.Hour}
+	svc := NewService(st, nil, fm, aud, cfg, nil)
+	svc.SetClock(func() time.Time { return now })
+
+	roles := []string{
+		RoleOwner, RoleAdmin, RoleManager, RoleDepartmentHead, RoleTeamLead,
+		RoleTeamLeader, RoleMember, RoleEmployee, RoleIntern, RoleGuest, RoleViewer,
+	}
+	inviters := []struct {
+		name string
+		id   string
+	}{
+		{name: "owner", id: ownerID},
+		{name: "admin", id: adminID},
+		{name: "department head", id: headID},
+		{name: "employee", id: memberID},
+	}
+	for _, inviter := range inviters {
+		for _, role := range roles {
+			inviter, role := inviter, role
+			t.Run(inviter.name+"/"+role, func(t *testing.T) {
+				input := CreateInvitationInput{
+					Email:     strings.ToLower(fmt.Sprintf("%s-%s@simbatech.et", strings.ReplaceAll(inviter.name, " ", "-"), role)),
+					Role:      role,
+					ExpiresAt: now.Add(24 * time.Hour),
+				}
+				if roleRequiresDepartment(role) {
+					input.DepartmentID = deptA
+				}
+				if roleRequiresTeam(role) {
+					input.TeamID = &teamA
+				}
+				if inviter.id == headID && (role == RoleEmployee || role == RoleIntern) {
+					input.DepartmentID = deptA
+				}
+
+				inv, err := svc.Create(ctx, orgID, inviter.id, input, RequestMeta{IP: "127.0.0.1"})
+				allowed := ((inviter.id == adminID || inviter.id == ownerID) && role != RoleOwner) ||
+					(inviter.id == headID && (role == RoleEmployee || role == RoleIntern))
+				if allowed {
+					if err != nil {
+						t.Fatalf("expected invite to be allowed, got %v", err)
+					}
+					if inv.Role != role {
+						t.Fatalf("expected invited role %s, got %s", role, inv.Role)
+					}
+					return
+				}
+				ae, ok := AsAppError(err)
+				if !ok || ae.Code != "FORBIDDEN" {
+					t.Fatalf("expected FORBIDDEN, got %v", err)
+				}
+			})
+		}
+	}
+
+	for _, tc := range []struct {
+		name string
+		in   CreateInvitationInput
+		code string
+	}{
+		{"unknown role", CreateInvitationInput{Email: "unknown@simbatech.et", Role: "SUPERHERO", ExpiresAt: now.Add(24 * time.Hour)}, "VALIDATION_ERROR"},
+		{"employee missing department", CreateInvitationInput{Email: "nodept@simbatech.et", Role: RoleEmployee, ExpiresAt: now.Add(24 * time.Hour)}, "VALIDATION_ERROR"},
+		{"manager missing department", CreateInvitationInput{Email: "nomgrdept@simbatech.et", Role: RoleManager, ExpiresAt: now.Add(24 * time.Hour)}, "VALIDATION_ERROR"},
+		{"team leader missing team", CreateInvitationInput{Email: "noteam@simbatech.et", Role: RoleTeamLeader, DepartmentID: deptA, ExpiresAt: now.Add(24 * time.Hour)}, "VALIDATION_ERROR"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := svc.Create(ctx, orgID, adminID, tc.in, RequestMeta{})
+			ae, ok := AsAppError(err)
+			if !ok || ae.Code != tc.code {
+				t.Fatalf("expected %s, got %v", tc.code, err)
+			}
+		})
 	}
 }

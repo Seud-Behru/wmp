@@ -7,11 +7,17 @@ import (
 )
 
 const (
+	RoleOwner          = "OWNER"
 	RoleAdmin          = "ADMIN"
+	RoleManager        = "MANAGER"
 	RoleDepartmentHead = "DEPARTMENT_HEAD"
+	RoleTeamLead       = "TEAM_LEAD"
 	RoleTeamLeader     = "TEAM_LEADER"
+	RoleMember         = "MEMBER"
 	RoleEmployee       = "EMPLOYEE"
 	RoleIntern         = "INTERN"
+	RoleGuest          = "GUEST"
+	RoleViewer         = "VIEWER"
 
 	StatusPending  = "PENDING"
 	StatusAccepted = "ACCEPTED"
@@ -70,7 +76,7 @@ type Invitation struct {
 	OrgID          string     `json:"orgId"`
 	Email          string     `json:"email"`
 	Role           string     `json:"role"`
-	DepartmentID   string     `json:"departmentId"`
+	DepartmentID   string     `json:"departmentId,omitempty"`
 	DepartmentName string     `json:"departmentName,omitempty"`
 	TeamID         *string    `json:"teamId,omitempty"`
 	TeamName       *string    `json:"teamName,omitempty"`
@@ -86,7 +92,7 @@ type Invitation struct {
 type ValidateInvitationResponse struct {
 	Email          string    `json:"email"`
 	Role           string    `json:"role"`
-	DepartmentName string    `json:"departmentName"`
+	DepartmentName string    `json:"departmentName,omitempty"`
 	TeamName       *string   `json:"teamName,omitempty"`
 	ExpiresAt      time.Time `json:"expiresAt"`
 }

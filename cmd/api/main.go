@@ -79,6 +79,10 @@ func main() {
 	aud := &audit.Store{DB: pool, Logger: logger}
 	authStore := auth.NewPostgresStore(pool)
 	authSvc := auth.NewService(authStore, asyncMailer, aud, cfg)
+	if err := authSvc.EnsureInitialAdmin(ctx); err != nil {
+		logger.Error("initial_admin_bootstrap_failed", "error", err)
+		os.Exit(1)
+	}
 	authHandler := auth.NewHandler(authSvc, cfg, logger)
 
 	rbacStore := rbac.NewPostgresStore(pool)

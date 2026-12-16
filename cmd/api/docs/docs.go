@@ -6947,6 +6947,9 @@ const docTemplate = `{
                 "amount": {
                     "type": "number"
                 },
+                "appliesTo": {
+                    "type": "string"
+                },
                 "appliesToId": {
                     "type": "string"
                 },
@@ -6963,6 +6966,12 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "name": {
+                    "type": "string"
+                },
+                "targetId": {
+                    "type": "string"
+                },
+                "targetUserId": {
                     "type": "string"
                 }
             }
@@ -7093,6 +7102,12 @@ const docTemplate = `{
                 "orgId": {
                     "type": "string"
                 },
+                "targetName": {
+                    "type": "string"
+                },
+                "targetUserId": {
+                    "type": "string"
+                },
                 "updatedAt": {
                     "type": "string"
                 },
@@ -7204,6 +7219,9 @@ const docTemplate = `{
                 "amount": {
                     "type": "number"
                 },
+                "appliesTo": {
+                    "type": "string"
+                },
                 "appliesToId": {
                     "type": "string"
                 },
@@ -7220,6 +7238,12 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "name": {
+                    "type": "string"
+                },
+                "targetId": {
+                    "type": "string"
+                },
+                "targetUserId": {
                     "type": "string"
                 },
                 "version": {

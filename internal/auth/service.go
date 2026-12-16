@@ -28,25 +28,27 @@ const (
 
 // Service encapsulates all authentication, OTP, lockout, and token rotation business rules without HTTP details.
 type Service struct {
-	store         Store
-	mailer        mailer.Mailer
-	audit         audit.Recorder
-	cfg           *config.Config
-	nowFn         func() time.Time
-	verifyLimiter *helpers.RateLimiter
-	resendLimiter *helpers.RateLimiter
+	store                 Store
+	mailer                mailer.Mailer
+	audit                 audit.Recorder
+	cfg                   *config.Config
+	nowFn                 func() time.Time
+	verifyLimiter         *helpers.RateLimiter
+	resendLimiter         *helpers.RateLimiter
+	changePasswordLimiter *helpers.RateLimiter
 }
 
 // NewService constructs an auth Service with UTC clock and per-email OTP rate limiters.
 func NewService(store Store, mail mailer.Mailer, aud audit.Recorder, cfg *config.Config) *Service {
 	return &Service{
-		store:         store,
-		mailer:        mail,
-		audit:         aud,
-		cfg:           cfg,
-		nowFn:         func() time.Time { return time.Now().UTC() },
-		verifyLimiter: helpers.NewRateLimiter(10, 5*time.Minute),
-		resendLimiter: helpers.NewRateLimiter(1, otpResendCooldown),
+		store:                 store,
+		mailer:                mail,
+		audit:                 aud,
+		cfg:                   cfg,
+		nowFn:                 func() time.Time { return time.Now().UTC() },
+		verifyLimiter:         helpers.NewRateLimiter(10, 5*time.Minute),
+		resendLimiter:         helpers.NewRateLimiter(1, otpResendCooldown),
+		changePasswordLimiter: helpers.NewRateLimiter(5, 15*time.Minute),
 	}
 }
 
@@ -55,6 +57,7 @@ func (s *Service) SetClock(fn func() time.Time) {
 	s.nowFn = fn
 	s.verifyLimiter = helpers.NewRateLimiterWithClock(10, 5*time.Minute, fn)
 	s.resendLimiter = helpers.NewRateLimiterWithClock(1, otpResendCooldown, fn)
+	s.changePasswordLimiter = helpers.NewRateLimiterWithClock(5, 15*time.Minute, fn)
 }
 
 // Register is disabled because onboarding is strictly invitation-only.
@@ -319,6 +322,9 @@ func (s *Service) Refresh(ctx context.Context, rawRefreshToken string, meta Requ
 		_ = s.store.RevokeRefreshFamily(ctx, existing.FamilyID, now)
 		return nil, ErrInvalidToken
 	}
+	if user.MustChangePassword {
+		return nil, ErrPasswordChangeRequired
+	}
 
 	newRaw, err := GenerateOpaqueToken(32)
 	if err != nil {
@@ -541,13 +547,95 @@ func (s *Service) recordAudit(ctx context.Context, orgID, userID *string, meta R
 
 func toUserProfile(u *User) *UserProfile {
 	return &UserProfile{
-		ID:              u.ID,
-		OrgID:           u.OrgID,
-		Email:           u.Email,
-		FullName:        u.FullName,
-		Status:          u.Status,
-		EmailVerifiedAt: u.EmailVerifiedAt,
+		ID:                 u.ID,
+		OrgID:              u.OrgID,
+		Email:              u.Email,
+		FullName:           u.FullName,
+		Status:             u.Status,
+		EmailVerifiedAt:    u.EmailVerifiedAt,
+		MustChangePassword: u.MustChangePassword,
 	}
+}
+
+// EnsureInitialAdmin seeds the first OWNER account from ADMIN_EMAIL, ADMIN_INITIAL_PASSWORD, and ADMIN_NAME
+// if no ADMIN/OWNER exists yet, failing fast when those environment variables are missing.
+func (s *Service) EnsureInitialAdmin(ctx context.Context) error {
+	orgID, err := s.store.EnsureDefaultOrg(ctx, s.cfg.DefaultOrgName, s.cfg.DefaultTimezone)
+	if err != nil {
+		return err
+	}
+	hasAdmin, err := s.store.HasAdminOrOwner(ctx, orgID)
+	if err != nil {
+		return err
+	}
+	if hasAdmin {
+		return nil
+	}
+
+	email := NormalizeEmail(s.cfg.AdminEmail)
+	fullName := strings.TrimSpace(s.cfg.AdminName)
+	initialPW := s.cfg.AdminInitialPassword
+	if email == "" || initialPW == "" || fullName == "" {
+		return fmt.Errorf("no ADMIN or OWNER exists; ADMIN_EMAIL, ADMIN_INITIAL_PASSWORD, and ADMIN_NAME are required")
+	}
+	if !ValidateEmail(email) {
+		return fmt.Errorf("ADMIN_EMAIL must be a valid email address")
+	}
+	if msg := ValidatePassword(initialPW); msg != "" {
+		return fmt.Errorf("ADMIN_INITIAL_PASSWORD invalid: %s", msg)
+	}
+
+	pwHash, err := HashPassword(initialPW)
+	if err != nil {
+		return err
+	}
+	now := s.nowFn().UTC()
+	u, err := s.store.CreateInitialAdmin(ctx, orgID, email, fullName, pwHash, now)
+	if err != nil {
+		return err
+	}
+	if u != nil {
+		s.recordAudit(ctx, &orgID, &u.ID, RequestMeta{Channel: "system"}, "auth.initial_admin_seeded", "user", &u.ID)
+	}
+	return nil
+}
+
+// ChangePassword verifies currentPassword, enforces password policy, clears must_change_password, and revokes other refresh sessions.
+func (s *Service) ChangePassword(ctx context.Context, orgID, userID string, in ChangePasswordInput, currentRefreshToken string, meta RequestMeta) (*MessageResponse, error) {
+	if s.changePasswordLimiter != nil && !s.changePasswordLimiter.Allow(userID) {
+		return nil, ErrRateLimited
+	}
+	if in.NewPassword != in.ConfirmPassword {
+		return nil, NewValidationError("newPassword and confirmPassword do not match.")
+	}
+	if in.NewPassword == in.CurrentPassword {
+		return nil, NewValidationError("New password must be different from current password.")
+	}
+	if msg := ValidatePassword(in.NewPassword); msg != "" {
+		return nil, NewValidationError(msg)
+	}
+
+	user, err := s.store.GetUserByID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	if !VerifyPassword(in.CurrentPassword, user.PasswordHash) {
+		return nil, ErrInvalidCredentials
+	}
+
+	pwHash, err := HashPassword(in.NewPassword)
+	if err != nil {
+		return nil, err
+	}
+	keepHash := ""
+	if strings.TrimSpace(currentRefreshToken) != "" {
+		keepHash = HashSecret(strings.TrimSpace(currentRefreshToken))
+	}
+	if err := s.store.ChangePasswordAndRevokeOtherSessions(ctx, userID, pwHash, keepHash, s.nowFn().UTC()); err != nil {
+		return nil, err
+	}
+	s.recordAudit(ctx, &orgID, &userID, meta, "auth.password_changed", "user", &userID)
+	return &MessageResponse{Message: "Password changed successfully."}, nil
 }
 
 func isSixDigits(code string) bool {

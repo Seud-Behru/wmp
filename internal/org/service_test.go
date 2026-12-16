@@ -50,6 +50,9 @@ func (f *fakeOrgStore) IsDepartmentMember(_ context.Context, _, deptID, userID s
 func (f *fakeOrgStore) ListDepartments(context.Context, string, *string, helpers.ListParams) ([]Department, int, error) {
 	return nil, 0, nil
 }
+func (f *fakeOrgStore) ListDepartmentsScoped(context.Context, string, string, *string, helpers.ListParams) ([]Department, int, error) {
+	return nil, 0, nil
+}
 func (f *fakeOrgStore) GetDepartment(_ context.Context, orgID, deptID string) (*Department, error) {
 	d, ok := f.depts[deptID]
 	if !ok || d.OrgID != orgID {
@@ -87,6 +90,9 @@ func (f *fakeOrgStore) AddDepartmentMember(context.Context, string, string, stri
 }
 func (f *fakeOrgStore) RemoveDepartmentMember(context.Context, string, string, string) error {
 	return nil
+}
+func (f *fakeOrgStore) ListTeamsScoped(ctx context.Context, _ string, _ string, deptID *string, lp helpers.ListParams) ([]Team, int, error) {
+	return f.ListTeams(ctx, "", deptID, lp)
 }
 func (f *fakeOrgStore) ListTeams(_ context.Context, _ string, deptID *string, _ helpers.ListParams) ([]Team, int, error) {
 	var teams []Team
@@ -165,6 +171,9 @@ func (f *fakeOrgStore) RemoveProgramMember(context.Context, string, string, stri
 	return nil
 }
 func (f *fakeOrgStore) ListUsers(context.Context, string, string, bool, string, helpers.ListParams) ([]UserRecord, int, error) {
+	return nil, 0, nil
+}
+func (f *fakeOrgStore) ListUsersByScope(context.Context, string, string, string, string, helpers.ListParams) ([]UserRecord, int, error) {
 	return nil, 0, nil
 }
 func (f *fakeOrgStore) GetUser(_ context.Context, orgID, userID string) (*UserRecord, error) {

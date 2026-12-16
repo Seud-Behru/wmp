@@ -19,6 +19,7 @@ type Store interface {
 
 	// Departments
 	ListDepartments(ctx context.Context, orgID string, parentID *string, lp helpers.ListParams) ([]Department, int, error)
+	ListDepartmentsScoped(ctx context.Context, orgID, deptUserID string, parentID *string, lp helpers.ListParams) ([]Department, int, error)
 	GetDepartment(ctx context.Context, orgID, deptID string) (*Department, error)
 	CreateDepartment(ctx context.Context, orgID string, in CreateDepartmentInput) (*Department, error)
 	UpdateDepartment(ctx context.Context, orgID, deptID string, in UpdateDepartmentInput, now time.Time) (*Department, error)
@@ -29,6 +30,7 @@ type Store interface {
 
 	// Teams
 	ListTeams(ctx context.Context, orgID string, deptID *string, lp helpers.ListParams) ([]Team, int, error)
+	ListTeamsScoped(ctx context.Context, orgID, deptUserID string, deptID *string, lp helpers.ListParams) ([]Team, int, error)
 	GetTeam(ctx context.Context, orgID, teamID string) (*Team, error)
 	CreateTeam(ctx context.Context, orgID string, in CreateTeamInput) (*Team, error)
 	UpdateTeam(ctx context.Context, orgID, teamID string, in UpdateTeamInput, now time.Time) (*Team, error)
@@ -56,6 +58,7 @@ type Store interface {
 
 	// Users directory & lifecycle
 	ListUsers(ctx context.Context, orgID, viewerUserID string, teamScoped bool, status string, lp helpers.ListParams) ([]UserRecord, int, error)
+	ListUsersByScope(ctx context.Context, orgID, viewerUserID, scopeMode, status string, lp helpers.ListParams) ([]UserRecord, int, error)
 	GetUser(ctx context.Context, orgID, userID string) (*UserRecord, error)
 	UpdateUser(ctx context.Context, orgID, userID string, in UpdateUserInput, now time.Time) (*UserRecord, error)
 	DeactivateUser(ctx context.Context, orgID, userID string, now time.Time) (*UserRecord, error)
@@ -113,19 +116,32 @@ func mapPGError(err error) error {
 // --- Departments ---
 
 func (s *PostgresStore) ListDepartments(ctx context.Context, orgID string, parentID *string, lp helpers.ListParams) ([]Department, int, error) {
+	return s.ListDepartmentsScoped(ctx, orgID, "", parentID, lp)
+}
+
+func (s *PostgresStore) ListDepartmentsScoped(ctx context.Context, orgID, deptUserID string, parentID *string, lp helpers.ListParams) ([]Department, int, error) {
+	deptFilter := ""
+	args := []any{orgID, parentID, lp.Search}
+	if deptUserID != "" {
+		deptFilter = ` AND (d.head_id = $4::uuid OR EXISTS (SELECT 1 FROM department_members dm WHERE dm.department_id = d.id AND dm.user_id = $4::uuid))`
+		args = append(args, deptUserID)
+	}
+
 	var total int
 	err := s.pool.QueryRow(ctx, `
 		SELECT count(*)
-		FROM departments
-		WHERE org_id = $1::uuid
-		  AND archived_at IS NULL
-		  AND ($2::uuid IS NULL OR parent_id = $2::uuid)
-		  AND ($3 = '' OR name ILIKE '%' || $3 || '%')
-	`, orgID, parentID, lp.Search).Scan(&total)
+		FROM departments d
+		WHERE d.org_id = $1::uuid
+		  AND d.archived_at IS NULL
+		  AND ($2::uuid IS NULL OR d.parent_id = $2::uuid)
+		  AND ($3 = '' OR d.name ILIKE '%' || $3 || '%')
+	`+deptFilter, args...).Scan(&total)
 	if err != nil {
 		return nil, 0, fmt.Errorf("count departments: %w", err)
 	}
 
+	limitIdx := len(args) + 1
+	offsetIdx := len(args) + 2
 	query := fmt.Sprintf(`
 		SELECT d.id::text, d.org_id::text, d.parent_id::text, d.name, d.head_id::text, head.full_name,
 		       (SELECT count(*) FROM department_members dm WHERE dm.department_id = d.id) AS member_count,
@@ -136,11 +152,13 @@ func (s *PostgresStore) ListDepartments(ctx context.Context, orgID string, paren
 		  AND d.archived_at IS NULL
 		  AND ($2::uuid IS NULL OR d.parent_id = $2::uuid)
 		  AND ($3 = '' OR d.name ILIKE '%%' || $3 || '%%')
+		  %s
 		ORDER BY d.%s %s
-		LIMIT $4 OFFSET $5
-	`, lp.SortExpr, lp.SortDir)
+		LIMIT $%d OFFSET $%d
+	`, deptFilter, lp.SortExpr, lp.SortDir, limitIdx, offsetIdx)
 
-	rows, err := s.pool.Query(ctx, query, orgID, parentID, lp.Search, lp.PageSize, lp.Offset)
+	args = append(args, lp.PageSize, lp.Offset)
+	rows, err := s.pool.Query(ctx, query, args...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("list departments: %w", err)
 	}
@@ -296,19 +314,36 @@ func (s *PostgresStore) RemoveDepartmentMember(ctx context.Context, orgID, deptI
 // --- Teams ---
 
 func (s *PostgresStore) ListTeams(ctx context.Context, orgID string, deptID *string, lp helpers.ListParams) ([]Team, int, error) {
+	return s.ListTeamsScoped(ctx, orgID, "", deptID, lp)
+}
+
+func (s *PostgresStore) ListTeamsScoped(ctx context.Context, orgID, deptUserID string, deptID *string, lp helpers.ListParams) ([]Team, int, error) {
+	deptFilter := ""
+	args := []any{orgID, deptID, lp.Search}
+	if deptUserID != "" {
+		deptFilter = ` AND EXISTS (
+			SELECT 1 FROM departments dh
+			WHERE dh.id = t.department_id AND dh.org_id = $1::uuid
+			  AND (dh.head_id = $4::uuid OR EXISTS (SELECT 1 FROM department_members dm WHERE dm.department_id = dh.id AND dm.user_id = $4::uuid))
+		)`
+		args = append(args, deptUserID)
+	}
+
 	var total int
 	err := s.pool.QueryRow(ctx, `
 		SELECT count(*)
-		FROM teams
-		WHERE org_id = $1::uuid
-		  AND archived_at IS NULL
-		  AND ($2::uuid IS NULL OR department_id = $2::uuid)
-		  AND ($3 = '' OR name ILIKE '%' || $3 || '%')
-	`, orgID, deptID, lp.Search).Scan(&total)
+		FROM teams t
+		WHERE t.org_id = $1::uuid
+		  AND t.archived_at IS NULL
+		  AND ($2::uuid IS NULL OR t.department_id = $2::uuid)
+		  AND ($3 = '' OR t.name ILIKE '%' || $3 || '%')
+	`+deptFilter, args...).Scan(&total)
 	if err != nil {
 		return nil, 0, fmt.Errorf("count teams: %w", err)
 	}
 
+	limitIdx := len(args) + 1
+	offsetIdx := len(args) + 2
 	query := fmt.Sprintf(`
 		SELECT t.id::text, t.org_id::text, t.department_id::text, t.name, t.description, t.lead_id::text, lead.full_name,
 		       (SELECT count(*) FROM team_members tm WHERE tm.team_id = t.id) AS member_count,
@@ -319,11 +354,13 @@ func (s *PostgresStore) ListTeams(ctx context.Context, orgID string, deptID *str
 		  AND t.archived_at IS NULL
 		  AND ($2::uuid IS NULL OR t.department_id = $2::uuid)
 		  AND ($3 = '' OR t.name ILIKE '%%' || $3 || '%%')
+		  %s
 		ORDER BY t.%s %s
-		LIMIT $4 OFFSET $5
-	`, lp.SortExpr, lp.SortDir)
+		LIMIT $%d OFFSET $%d
+	`, deptFilter, lp.SortExpr, lp.SortDir, limitIdx, offsetIdx)
 
-	rows, err := s.pool.Query(ctx, query, orgID, deptID, lp.Search, lp.PageSize, lp.Offset)
+	args = append(args, lp.PageSize, lp.Offset)
+	rows, err := s.pool.Query(ctx, query, args...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("list teams: %w", err)
 	}
@@ -796,10 +833,30 @@ func (s *PostgresStore) RemoveProgramMember(ctx context.Context, orgID, programI
 // --- Users Directory & Lifecycle ---
 
 func (s *PostgresStore) ListUsers(ctx context.Context, orgID, viewerUserID string, teamScoped bool, status string, lp helpers.ListParams) ([]UserRecord, int, error) {
-	teamFilter := ""
-	args := []any{orgID, status, lp.Search}
+	mode := "org"
 	if teamScoped {
-		teamFilter = ` AND (u.id = $4::uuid OR EXISTS (
+		mode = "team"
+	}
+	return s.ListUsersByScope(ctx, orgID, viewerUserID, mode, status, lp)
+}
+
+func (s *PostgresStore) ListUsersByScope(ctx context.Context, orgID, viewerUserID, scopeMode, status string, lp helpers.ListParams) ([]UserRecord, int, error) {
+	scopeFilter := ""
+	args := []any{orgID, status, lp.Search}
+	switch scopeMode {
+	case "department":
+		scopeFilter = ` AND (u.id = $4::uuid OR EXISTS (
+			SELECT 1 FROM departments d
+			WHERE d.org_id = $1::uuid AND d.archived_at IS NULL
+			  AND (d.head_id = $4::uuid OR EXISTS (SELECT 1 FROM department_members dm1 WHERE dm1.department_id = d.id AND dm1.user_id = $4::uuid))
+			  AND (
+			    EXISTS (SELECT 1 FROM department_members dm2 WHERE dm2.department_id = d.id AND dm2.user_id = u.id) OR
+			    EXISTS (SELECT 1 FROM team_members tm JOIN teams t ON t.id = tm.team_id WHERE t.department_id = d.id AND tm.user_id = u.id)
+			  )
+		))`
+		args = append(args, viewerUserID)
+	case "team":
+		scopeFilter = ` AND (u.id = $4::uuid OR EXISTS (
 			SELECT 1 FROM team_members tm1
 			JOIN team_members tm2 ON tm1.team_id = tm2.team_id AND tm1.org_id = tm2.org_id
 			WHERE tm1.org_id = $1::uuid AND tm1.user_id = $4::uuid AND tm2.user_id = u.id
@@ -814,7 +871,7 @@ func (s *PostgresStore) ListUsers(ctx context.Context, orgID, viewerUserID strin
 		WHERE u.org_id = $1::uuid
 		  AND ($2 = '' OR u.status = $2)
 		  AND ($3 = '' OR u.full_name ILIKE '%' || $3 || '%' OR u.email ILIKE '%' || $3 || '%' OR u.job_title ILIKE '%' || $3 || '%')
-	` + teamFilter
+	` + scopeFilter
 	if err := s.pool.QueryRow(ctx, countSQL, args...).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("count users: %w", err)
 	}
@@ -831,7 +888,7 @@ func (s *PostgresStore) ListUsers(ctx context.Context, orgID, viewerUserID strin
 		%s
 		ORDER BY u.%s %s
 		LIMIT $%d OFFSET $%d
-	`, teamFilter, lp.SortExpr, lp.SortDir, limitIdx, offsetIdx)
+	`, scopeFilter, lp.SortExpr, lp.SortDir, limitIdx, offsetIdx)
 
 	args = append(args, lp.PageSize, lp.Offset)
 	rows, err := s.pool.Query(ctx, listSQL, args...)
