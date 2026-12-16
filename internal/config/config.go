@@ -39,6 +39,7 @@ type Config struct {
 	WorkerMode      string
 	SwaggerEnabled  bool
 	LogLevel        string
+	AppsScriptURL   string
 }
 
 // Load reads an optional .env file (without overriding existing env vars) and fails fast if required secrets are missing.

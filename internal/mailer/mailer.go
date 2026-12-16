@@ -33,15 +33,24 @@ type Mailer interface {
 const (
 	ProviderSMTP  = "smtp"
 	ProviderBrevo = "brevo"
+	ProviderAppsScript = "appsscript"
+
 
 	defaultBrevoEndpoint = "https://api.brevo.com/v3/smtp/email"
-	maxBrevoResponseBody = 8 << 10 // 8 KiB
+	maxProviderResponseBody = 8 << 10 // 8 KiB
 	brevoRequestTimeout  = 10 * time.Second
+	appsScriptRequestTimeout  = 15 * time.Second
 )
 
 // New selects the configured transport (smtp | brevo) so api and worker cannot drift apart.
 func New(cfg *config.Config) Mailer {
 	switch strings.ToLower(strings.TrimSpace(cfg.MailProvider)) {
+	case ProviderAppsScript:
+		return &AppsScriptMailer{
+			Endpoint: cfg.AppsScriptURL, // Add this field to wmp/internal/config
+			Token:    cfg.MailAPIKey,    // Reuse your existing API key config field for the secret token
+			Client:   &http.Client{Timeout: appsScriptRequestTimeout},
+		}	
 	case ProviderBrevo:
 		return &BrevoMailer{
 			APIKey:   cfg.MailAPIKey,
@@ -62,6 +71,88 @@ func New(cfg *config.Config) Mailer {
 	}
 }
 
+type AppsScriptMailer struct {
+	Endpoint string
+	Token    string
+	Client   *http.Client
+}
+
+type appsScriptRequest struct {
+	Token   string `json:"token"`
+	To      string `json:"to"`
+	Subject string `json:"subject"`
+	Body    string `json:"body"`
+}
+
+type appsScriptResponse struct {
+	Status  string `json:"status"`
+	Message string `json:"message,omitempty"`
+}
+
+func (m *AppsScriptMailer) Send(ctx context.Context, msg Message) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if strings.TrimSpace(m.Endpoint) == "" {
+		return fmt.Errorf("appsscript: endpoint URL is empty")
+	}
+	client := m.Client
+	if client == nil {
+		client = &http.Client{Timeout: appsScriptRequestTimeout}
+	}
+
+	payload := appsScriptRequest{
+		Token:   m.Token,
+		To:      msg.To,
+		Subject: msg.Subject,
+		Body:    msg.TextBody,
+	}
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return fmt.Errorf("appsscript: marshal request failed")
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, m.Endpoint, bytes.NewReader(body))
+	if err != nil {
+		return fmt.Errorf("appsscript: build request failed")
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+
+	resp, err := client.Do(req)
+	if err != nil {
+		if ctx.Err() != nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return fmt.Errorf("appsscript: request canceled or timed out")
+		}
+		if strings.Contains(strings.ToLower(err.Error()), "timeout") || strings.Contains(strings.ToLower(err.Error()), "deadline") {
+			return fmt.Errorf("appsscript: request canceled or timed out")
+		}
+		return fmt.Errorf("appsscript: transport error")
+	}
+	defer resp.Body.Close()
+
+	limited := io.LimitReader(resp.Body, maxProviderResponseBody)
+	respBytes, err := io.ReadAll(limited)
+	if err != nil {
+		return fmt.Errorf("appsscript: failed reading response")
+	}
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("appsscript: provider returned status %d", resp.StatusCode)
+	}
+
+	// Google Apps Script returns HTTP 200 even on script errors, with {"status": "error"} in JSON.
+	var scriptResp appsScriptResponse
+	if err := json.Unmarshal(respBytes, &scriptResp); err != nil {
+		return fmt.Errorf("appsscript: non-JSON response (verify Web App 'Who has access' is set to 'Anyone')")
+	}
+
+	if scriptResp.Status != "success" {
+		return fmt.Errorf("appsscript: execution error: %s", scriptResp.Message)
+	}
+
+	return nil
+}
 // SMTPMailer sends email over SMTP (Mailpit in development, company SMTP in production).
 type SMTPMailer struct {
 	Host     string
@@ -215,7 +306,7 @@ func (m *BrevoMailer) Send(ctx context.Context, msg Message) error {
 	}
 	defer resp.Body.Close()
 
-	limited := io.LimitReader(resp.Body, maxBrevoResponseBody)
+	limited := io.LimitReader(resp.Body, maxProviderResponseBody)
 	_, _ = io.ReadAll(limited)
 
 	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
@@ -276,7 +367,8 @@ func (a *AsyncMailer) worker() {
 	for msg := range a.queue {
 		var lastErr error
 		for attempt := 1; attempt <= 3; attempt++ {
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			// Increased from 5s to 15s to accommodate Google Apps Script cold starts and 302 redirects.
+			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 			err := a.inner.Send(ctx, msg)
 			cancel()
 			if err == nil {
@@ -292,7 +384,6 @@ func (a *AsyncMailer) worker() {
 		}
 	}
 }
-
 // FakeMailer captures sent emails in memory for fast, deterministic unit tests.
 type FakeMailer struct {
 	mu       sync.Mutex
