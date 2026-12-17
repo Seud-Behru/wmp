@@ -21,5 +21,8 @@ ALTER TABLE invitations
   ALTER COLUMN department_id SET NOT NULL;
 
 ALTER TABLE invitations
+  DROP CONSTRAINT IF EXISTS invitations_role_check;
+
+ALTER TABLE invitations
   ADD CONSTRAINT invitations_role_check
     CHECK (role IN ('ADMIN', 'DEPARTMENT_HEAD', 'TEAM_LEADER', 'EMPLOYEE', 'INTERN'));

@@ -18,6 +18,10 @@ BEGIN
   END LOOP;
 END $$;
 
+-- A previous attempt may have completed some DDL before the migration was marked dirty.
+ALTER TABLE invitations
+  DROP CONSTRAINT IF EXISTS invitations_team_department_chk;
+
 ALTER TABLE invitations
   ADD CONSTRAINT invitations_role_chk
     CHECK (role IN ('ADMIN', 'MANAGER', 'DEPARTMENT_HEAD', 'TEAM_LEAD', 'TEAM_LEADER', 'MEMBER', 'EMPLOYEE', 'INTERN', 'GUEST', 'VIEWER')),
