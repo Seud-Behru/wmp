@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"os"
 	"slices"
 	"strconv"
@@ -13,30 +14,30 @@ import (
 
 // Config holds validated runtime configuration loaded from environment variables.
 type Config struct {
-	Env             string
-	Addr            string
-	AppBaseURL      string
-	DatabaseURL     string
-	JWTSecret       string
-	AccessTokenTTL  time.Duration
-	RefreshTokenTTL time.Duration
-	CookieSecure    bool
-	CORSOrigins     []string
-	SMTPHost        string
-	SMTPPort        int
-	SMTPUser        string
-	SMTPPassword    string
-	SMTPFrom        string
-	SMTPUseTLS      bool
-	MailProvider    string
-	MailAPIKey      string
-	MailFromName    string
-	DefaultOrgName  string
-	DefaultTimezone string
-	FrontendURL     string
-	InviteMinTTL    time.Duration
-	InviteMaxTTL    time.Duration
-	WorkerMode      string
+	Env                  string
+	Addr                 string
+	AppBaseURL           string
+	DatabaseURL          string
+	JWTSecret            string
+	AccessTokenTTL       time.Duration
+	RefreshTokenTTL      time.Duration
+	CookieSecure         bool
+	CORSOrigins          []string
+	SMTPHost             string
+	SMTPPort             int
+	SMTPUser             string
+	SMTPPassword         string
+	SMTPFrom             string
+	SMTPUseTLS           bool
+	MailProvider         string
+	MailAPIKey           string
+	MailFromName         string
+	DefaultOrgName       string
+	DefaultTimezone      string
+	FrontendURL          string
+	InviteMinTTL         time.Duration
+	InviteMaxTTL         time.Duration
+	WorkerMode           string
 	SwaggerEnabled       bool
 	LogLevel             string
 	AppsScriptURL        string
@@ -75,7 +76,7 @@ func LoadFromEnv() (*Config, error) {
 	env := getEnv("APP_ENV", "development")
 	isProd := strings.EqualFold(env, "production")
 
-		mailProvider := strings.ToLower(strings.TrimSpace(getEnv("MAIL_PROVIDER", "smtp")))
+	mailProvider := strings.ToLower(strings.TrimSpace(getEnv("MAIL_PROVIDER", "smtp")))
 	mailAPIKey, err := readEnvOrFile("MAIL_API_KEY")
 	if err != nil {
 		return nil, err
@@ -86,8 +87,8 @@ func LoadFromEnv() (*Config, error) {
 		return nil, fmt.Errorf("MAIL_API_KEY is required when MAIL_PROVIDER=brevo")
 	}
 	if mailProvider == "appsscript" {
-		if appsScriptURL == "" {
-			return nil, fmt.Errorf("APPS_SCRIPT_URL is required when MAIL_PROVIDER=appsscript")
+		if err := validateAppsScriptURL(appsScriptURL); err != nil {
+			return nil, err
 		}
 		if mailAPIKey == "" {
 			return nil, fmt.Errorf("MAIL_API_KEY is required when MAIL_PROVIDER=appsscript")
@@ -96,7 +97,6 @@ func LoadFromEnv() (*Config, error) {
 	if mailProvider != "smtp" && mailProvider != "brevo" && mailProvider != "appsscript" {
 		return nil, fmt.Errorf("MAIL_PROVIDER must be smtp, brevo, or appsscript")
 	}
-
 
 	smtpPassword, err := readEnvOrFile("SMTP_PASSWORD")
 	if err != nil {
@@ -136,29 +136,30 @@ func LoadFromEnv() (*Config, error) {
 	}
 
 	return &Config{
-		Env:             env,
-		Addr:            resolveListenAddr(),
-		AppBaseURL:      appBaseURL,
-		DatabaseURL:     dbURL,
-		JWTSecret:       jwtSecret,
-		AccessTokenTTL:  getEnvDuration("ACCESS_TOKEN_TTL", 15*time.Minute),
-		RefreshTokenTTL: getEnvDuration("REFRESH_TOKEN_TTL", 7*24*time.Hour),
-		CookieSecure:    getEnvBool("COOKIE_SECURE", isProd),
-		CORSOrigins:     corsOrigins,
-		SMTPHost:        getEnv("SMTP_HOST", "127.0.0.1"),
-		SMTPPort:        getEnvInt("SMTP_PORT", 1025),
-		SMTPUser:        os.Getenv("SMTP_USER"),
-		SMTPPassword:    smtpPassword,
-		SMTPFrom:        getEnv("SMTP_FROM", "no-reply@wmp.local"),
-		SMTPUseTLS:      getEnvBool("SMTP_TLS", false),
-		MailProvider:    mailProvider,
-		MailAPIKey:      mailAPIKey,
-		MailFromName:    getEnv("MAIL_FROM_NAME", "WMP"),
-		DefaultOrgName:  getEnv("DEFAULT_ORG_NAME", "Simbatech Trading PLC"),
-		DefaultTimezone: getEnv("DEFAULT_TIMEZONE", "Africa/Addis_Ababa"),
-		FrontendURL:     frontendURL,
-		InviteMinTTL:    getEnvDuration("INVITE_MIN_TTL", time.Hour),
-		InviteMaxTTL:    getEnvDuration("INVITE_MAX_TTL", 90*24*time.Hour),
+		Env:                  env,
+		Addr:                 resolveListenAddr(),
+		AppBaseURL:           appBaseURL,
+		DatabaseURL:          dbURL,
+		JWTSecret:            jwtSecret,
+		AccessTokenTTL:       getEnvDuration("ACCESS_TOKEN_TTL", 15*time.Minute),
+		RefreshTokenTTL:      getEnvDuration("REFRESH_TOKEN_TTL", 7*24*time.Hour),
+		CookieSecure:         getEnvBool("COOKIE_SECURE", isProd),
+		CORSOrigins:          corsOrigins,
+		SMTPHost:             getEnv("SMTP_HOST", "127.0.0.1"),
+		SMTPPort:             getEnvInt("SMTP_PORT", 1025),
+		SMTPUser:             os.Getenv("SMTP_USER"),
+		SMTPPassword:         smtpPassword,
+		SMTPFrom:             getEnv("SMTP_FROM", "no-reply@wmp.local"),
+		SMTPUseTLS:           getEnvBool("SMTP_TLS", false),
+		MailProvider:         mailProvider,
+		MailAPIKey:           mailAPIKey,
+		MailFromName:         getEnv("MAIL_FROM_NAME", "WMP"),
+		AppsScriptURL:        appsScriptURL,
+		DefaultOrgName:       getEnv("DEFAULT_ORG_NAME", "Simbatech Trading PLC"),
+		DefaultTimezone:      getEnv("DEFAULT_TIMEZONE", "Africa/Addis_Ababa"),
+		FrontendURL:          frontendURL,
+		InviteMinTTL:         getEnvDuration("INVITE_MIN_TTL", time.Hour),
+		InviteMaxTTL:         getEnvDuration("INVITE_MAX_TTL", 90*24*time.Hour),
 		WorkerMode:           strings.ToLower(strings.TrimSpace(getEnv("WORKER_MODE", "embedded"))),
 		SwaggerEnabled:       getEnvBool("SWAGGER_ENABLED", !isProd),
 		LogLevel:             strings.ToLower(strings.TrimSpace(getEnv("LOG_LEVEL", "info"))),
@@ -166,6 +167,21 @@ func LoadFromEnv() (*Config, error) {
 		AdminInitialPassword: adminInitialPassword,
 		AdminName:            strings.TrimSpace(os.Getenv("ADMIN_NAME")),
 	}, nil
+}
+
+func validateAppsScriptURL(raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil ||
+		u.Scheme != "https" ||
+		!strings.EqualFold(u.Hostname(), "script.google.com") ||
+		!strings.HasPrefix(u.Path, "/macros/") ||
+		!strings.HasSuffix(u.Path, "/exec") ||
+		u.User != nil ||
+		u.RawQuery != "" ||
+		u.Fragment != "" {
+		return fmt.Errorf("APPS_SCRIPT_URL must be the full Google Apps Script HTTPS Web App URL ending in /exec")
+	}
+	return nil
 }
 
 // resolveListenAddr prefers explicit HTTP_ADDR, then platform PORT (Render/Heroku), else :8080.

@@ -70,9 +70,13 @@ services:
       - key: SMTP_TLS
         value: "true"
       - key: MAIL_PROVIDER
-        value: brevo
+        value: appsscript
+      - key: APPS_SCRIPT_URL
+        sync: false
+        # Full deployed Web App URL, ending in /exec.
       - key: MAIL_API_KEY
         sync: false
+        # Shared token expected by the Apps Script relay.
       - key: MAIL_FROM_NAME
         value: WMP
 
@@ -140,6 +144,11 @@ services:
           name: wmp-api
           type: web
           envVarKey: MAIL_PROVIDER
+      - key: APPS_SCRIPT_URL
+        fromService:
+          name: wmp-api
+          type: web
+          envVarKey: APPS_SCRIPT_URL
       - key: MAIL_API_KEY
         fromService:
           name: wmp-api

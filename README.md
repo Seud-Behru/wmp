@@ -72,7 +72,7 @@ Copy-Item cmd/api/docs/swagger.yaml docs/openapi.yaml
 
 - **Self-hosted Docker + Caddy TLS:** see **[docs/runbook.md](docs/runbook.md)** and **[docs/backup-restore.md](docs/backup-restore.md)** (`Dockerfile`, `docker-compose.prod.yml`, `Caddyfile`).
 - **GitHub Actions CI/CD:** **[.github/workflows/ci.yml](.github/workflows/ci.yml)** runs `gofmt`, `go vet`, `golangci-lint`, fail-on-skip `go test -race`, `govulncheck`, pushes to `ghcr.io/seud-behru/wmp`, and supports manual SSH deploys with automatic `/ready` rollback.
-- **Render deployment:** see **[docs/render-deploy.md](docs/render-deploy.md)** (`MAIL_PROVIDER=brevo` + `MAIL_API_KEY` required on Render free tier because SMTP ports are blocked).
+- **Render deployment:** see **[docs/render-deploy.md](docs/render-deploy.md)** (`MAIL_PROVIDER=brevo` + `MAIL_API_KEY` or `MAIL_PROVIDER=appsscript` + `APPS_SCRIPT_URL` + shared-token `MAIL_API_KEY` are HTTPS relay options on Render free tier).
 
 ## Documentation Map
 

@@ -2,6 +2,7 @@ package mailer
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -11,6 +12,99 @@ import (
 	"testing"
 	"time"
 )
+
+func TestAppsScriptMailerContract(t *testing.T) {
+	const token = "shared-relay-token"
+	msg := Message{
+		To:       "admin@example.com",
+		Subject:  "Password reset",
+		TextBody: "Your reset code is 123456",
+	}
+
+	tests := []struct {
+		name       string
+		status     int
+		response   string
+		wantErr    bool
+		errContain string
+	}{
+		{
+			name:     "success",
+			status:   http.StatusOK,
+			response: `{"status":"success"}`,
+		},
+		{
+			name:       "script error",
+			status:     http.StatusOK,
+			response:   `{"status":"error","message":"token rejected"}`,
+			wantErr:    true,
+			errContain: "token rejected",
+		},
+		{
+			name:       "non-json response",
+			status:     http.StatusOK,
+			response:   "<html>Sign in</html>",
+			wantErr:    true,
+			errContain: "non-JSON response",
+		},
+		{
+			name:       "http error",
+			status:     http.StatusForbidden,
+			response:   `{"status":"error"}`,
+			wantErr:    true,
+			errContain: "status 403",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodPost {
+					t.Errorf("expected POST, got %s", r.Method)
+				}
+				if r.Header.Get("Content-Type") != "application/json" {
+					t.Errorf("expected application/json content type, got %q", r.Header.Get("Content-Type"))
+				}
+				var request appsScriptRequest
+				if err := json.NewDecoder(r.Body).Decode(&request); err != nil {
+					t.Errorf("decode relay request: %v", err)
+					w.WriteHeader(http.StatusBadRequest)
+					return
+				}
+				if request.Token != token || request.To != msg.To || request.Subject != msg.Subject || request.Body != msg.TextBody {
+					t.Errorf("unexpected relay request: %+v", request)
+				}
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(tt.status)
+				_, _ = io.WriteString(w, tt.response)
+			}))
+			defer srv.Close()
+
+			mailer := &AppsScriptMailer{
+				Endpoint: srv.URL,
+				Token:    token,
+				Client:   srv.Client(),
+			}
+			err := mailer.Send(context.Background(), msg)
+			if tt.wantErr && err == nil {
+				t.Fatal("expected error")
+			}
+			if !tt.wantErr && err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if tt.errContain != "" && (err == nil || !strings.Contains(err.Error(), tt.errContain)) {
+				t.Fatalf("expected error containing %q, got %v", tt.errContain, err)
+			}
+			if err != nil {
+				for _, secret := range []string{token, msg.To, msg.TextBody} {
+					if strings.Contains(err.Error(), secret) {
+						t.Fatalf("error leaked sensitive value %q: %v", secret, err)
+					}
+				}
+			}
+		})
+	}
+}
 
 func TestAsyncMailerRetriesAndDrains(t *testing.T) {
 	attempts := 0

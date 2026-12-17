@@ -21,7 +21,7 @@ docker compose down           # Keeps pgdata volume; use 'docker compose down -v
    - `JWT_SECRET` (minimum 32 random bytes, e.g. `openssl rand -base64 48`)
    - `APP_DOMAIN` (e.g. `wmp.example.com`) and `CORS_ORIGINS` (exact origin, e.g. `https://wmp.example.com`)
    - `COOKIE_SECURE=true`, `SWAGGER_ENABLED=false`, `WORKER_MODE=external`, `LOG_LEVEL=info`
-   - Email transport: `MAIL_PROVIDER=smtp` (`SMTP_*`) or `MAIL_PROVIDER=brevo` + `MAIL_API_KEY` (required when outbound SMTP ports are blocked, such as Render free tier)
+   - Email transport: `MAIL_PROVIDER=smtp` (`SMTP_*`), `MAIL_PROVIDER=brevo` + Brevo `MAIL_API_KEY`, or `MAIL_PROVIDER=appsscript` + `APPS_SCRIPT_URL` + shared-token `MAIL_API_KEY` (HTTPS relays for Render free tier)
 2. Start / upgrade containers:
    ```bash
    docker compose -f docker-compose.prod.yml pull
@@ -66,6 +66,18 @@ curl -fsS "https://${APP_DOMAIN}/ready"
 ```
 
 ## 4. Rotating Secrets
+
+### Emergency admin account recovery
+
+Use this local-only command when the password-reset email relay is unavailable. It connects directly to the Render database using its **External Database URL**; it is not included in the production Docker image.
+
+```powershell
+$env:DATABASE_URL = Read-Host "Render External Database URL"
+go run ./cmd/recover-admin -new-email admin@example.com
+Remove-Item Env:DATABASE_URL
+```
+
+Replace `admin@example.com` with the intended sign-in email. The command lists `ADMIN`/`OWNER` accounts in the default organization, asks you to select one, and requires explicit confirmation. For an `INVITED` account, it requires typing `ACTIVATE` and activates/verifies that account as part of recovery. It prompts for the temporary password without echoing it, updates only the selected account, requires a password change at next sign-in, clears login lockout, invalidates existing OTPs, revokes refresh sessions, and writes an audit event. Do not share the database URL or temporary password.
 
 1. **`JWT_SECRET`** (invalidates active access tokens cleanly):
    - Generate a new >= 32-char secret (`openssl rand -base64 48`), update `.env` or `/run/secrets/jwt_secret`.

@@ -57,6 +57,39 @@ func TestLoadFromEnvBrevoRequiresAPIKey(t *testing.T) {
 	}
 }
 
+func TestLoadFromEnvAppsScriptRequiresFullWebAppURLAndToken(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://wmp:simba-tech@127.0.0.1:5433/wmp")
+	t.Setenv("JWT_SECRET", "this-is-a-secure-secret-at-least-32-chars")
+	t.Setenv("MAIL_PROVIDER", "appsscript")
+	t.Setenv("MAIL_API_KEY", "shared-relay-token")
+
+	for _, invalidURL := range []string{
+		"/exec",
+		"http://script.google.com/macros/s/test/exec",
+		"https://example.com/macros/s/test/exec",
+	} {
+		t.Setenv("APPS_SCRIPT_URL", invalidURL)
+		if _, err := LoadFromEnv(); err == nil || !strings.Contains(err.Error(), "full Google Apps Script") {
+			t.Fatalf("expected invalid Apps Script URL error for %q, got %v", invalidURL, err)
+		}
+	}
+
+	t.Setenv("MAIL_API_KEY", "")
+	t.Setenv("APPS_SCRIPT_URL", "https://script.google.com/macros/s/test-deployment/exec")
+	if _, err := LoadFromEnv(); err == nil || !strings.Contains(err.Error(), "MAIL_API_KEY") {
+		t.Fatalf("expected shared token error, got %v", err)
+	}
+
+	t.Setenv("MAIL_API_KEY", "shared-relay-token")
+	cfg, err := LoadFromEnv()
+	if err != nil {
+		t.Fatalf("expected valid Apps Script config, got %v", err)
+	}
+	if cfg.MailProvider != "appsscript" || cfg.AppsScriptURL != "https://script.google.com/macros/s/test-deployment/exec" {
+		t.Fatalf("unexpected Apps Script config: provider=%q url=%q", cfg.MailProvider, cfg.AppsScriptURL)
+	}
+}
+
 func TestLoadFromEnvProductionAndSecretsFile(t *testing.T) {
 	dir := t.TempDir()
 	jwtPath := filepath.Join(dir, "jwt_secret")
