@@ -130,6 +130,7 @@ type OutboxMessage struct {
 	RecipientUserID string
 	RecipientEmail  string
 	RecipientName   string
+	TelegramChatID  *int64
 	EventType       string
 	Channel         string
 	Subject         string

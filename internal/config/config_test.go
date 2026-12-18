@@ -90,6 +90,37 @@ func TestLoadFromEnvAppsScriptRequiresFullWebAppURLAndToken(t *testing.T) {
 	}
 }
 
+func TestLoadFromEnvTelegramConfiguration(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://wmp:simba-tech@127.0.0.1:5433/wmp")
+	t.Setenv("JWT_SECRET", "this-is-a-secure-secret-at-least-32-chars")
+	t.Setenv("TELEGRAM_BOT_TOKEN", "")
+	t.Setenv("TELEGRAM_BOT_USERNAME", "")
+	t.Setenv("TELEGRAM_WEBHOOK_SECRET", "")
+	if _, err := LoadFromEnv(); err != nil {
+		t.Fatalf("Telegram should be optional: %v", err)
+	}
+
+	t.Setenv("TELEGRAM_BOT_TOKEN", "123456:bot-token")
+	if _, err := LoadFromEnv(); err == nil || !strings.Contains(err.Error(), "must be set together") {
+		t.Fatalf("expected incomplete Telegram config to fail, got %v", err)
+	}
+
+	t.Setenv("TELEGRAM_BOT_USERNAME", "@wmp_notification_bot")
+	t.Setenv("TELEGRAM_WEBHOOK_SECRET", "secret-with-at-least-32-characters")
+	cfg, err := LoadFromEnv()
+	if err != nil {
+		t.Fatalf("expected valid Telegram config: %v", err)
+	}
+	if cfg.TelegramBotUsername != "wmp_notification_bot" {
+		t.Fatalf("unexpected Telegram bot username %q", cfg.TelegramBotUsername)
+	}
+
+	t.Setenv("TELEGRAM_WEBHOOK_SECRET", "not/valid")
+	if _, err := LoadFromEnv(); err == nil || !strings.Contains(err.Error(), "TELEGRAM_WEBHOOK_SECRET") {
+		t.Fatalf("expected invalid webhook secret to fail, got %v", err)
+	}
+}
+
 func TestLoadFromEnvProductionAndSecretsFile(t *testing.T) {
 	dir := t.TempDir()
 	jwtPath := filepath.Join(dir, "jwt_secret")

@@ -38,6 +38,30 @@ docker compose down           # Keeps pgdata volume; use 'docker compose down -v
    docker compose -f docker-compose.prod.yml stop
    ```
 
+### Optional Telegram bot setup
+
+1. Create a Telegram bot with BotFather. Configure `TELEGRAM_BOT_TOKEN`,
+   `TELEGRAM_BOT_USERNAME` (without `@`), and a random
+   `TELEGRAM_WEBHOOK_SECRET` of at least 32 letters, digits, `_`, or `-` on
+   both the API and worker services. Render's Blueprint shares these values
+   from `wmp-api` to `wmp-worker`.
+2. Deploy the application and apply migrations. Register the webhook over
+   HTTPS, using the same secret configured on the API:
+   ```bash
+   curl -fsS "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/setWebhook" \
+     --data-urlencode "url=${APP_BASE_URL}/api/v1/telegram/webhook" \
+     --data-urlencode "secret_token=${TELEGRAM_WEBHOOK_SECRET}"
+   ```
+3. An authenticated user calls `POST /api/v1/me/telegram/link`, opens the
+   returned `linkUrl` in a **private** chat with the bot within 10 minutes,
+   then enables the `telegram` channel for desired events in
+   `PUT /api/v1/me/notification-prefs`. `GET /api/v1/me/telegram` reports link
+   status; `DELETE /api/v1/me/telegram` unlinks the chat, disables Telegram
+   preferences, and skips queued Telegram deliveries.
+4. Verify a test notification arrives and inspect API/worker logs for
+   `telegram_*` or `outbox_delivery_failed` events. Never place the bot token
+   or webhook secret in source control or public logs.
+
 ## 3. Backups & Restores (`NFR-REL-02`, `NFR-REL-03`)
 
 Full restore-drill instructions live in **[docs/backup-restore.md](backup-restore.md)**.

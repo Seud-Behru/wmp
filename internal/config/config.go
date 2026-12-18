@@ -14,36 +14,39 @@ import (
 
 // Config holds validated runtime configuration loaded from environment variables.
 type Config struct {
-	Env                  string
-	Addr                 string
-	AppBaseURL           string
-	DatabaseURL          string
-	JWTSecret            string
-	AccessTokenTTL       time.Duration
-	RefreshTokenTTL      time.Duration
-	CookieSecure         bool
-	CORSOrigins          []string
-	SMTPHost             string
-	SMTPPort             int
-	SMTPUser             string
-	SMTPPassword         string
-	SMTPFrom             string
-	SMTPUseTLS           bool
-	MailProvider         string
-	MailAPIKey           string
-	MailFromName         string
-	DefaultOrgName       string
-	DefaultTimezone      string
-	FrontendURL          string
-	InviteMinTTL         time.Duration
-	InviteMaxTTL         time.Duration
-	WorkerMode           string
-	SwaggerEnabled       bool
-	LogLevel             string
-	AppsScriptURL        string
-	AdminEmail           string
-	AdminInitialPassword string
-	AdminName            string
+	Env                   string
+	Addr                  string
+	AppBaseURL            string
+	DatabaseURL           string
+	JWTSecret             string
+	AccessTokenTTL        time.Duration
+	RefreshTokenTTL       time.Duration
+	CookieSecure          bool
+	CORSOrigins           []string
+	SMTPHost              string
+	SMTPPort              int
+	SMTPUser              string
+	SMTPPassword          string
+	SMTPFrom              string
+	SMTPUseTLS            bool
+	MailProvider          string
+	MailAPIKey            string
+	MailFromName          string
+	DefaultOrgName        string
+	DefaultTimezone       string
+	FrontendURL           string
+	InviteMinTTL          time.Duration
+	InviteMaxTTL          time.Duration
+	WorkerMode            string
+	SwaggerEnabled        bool
+	LogLevel              string
+	AppsScriptURL         string
+	TelegramBotToken      string
+	TelegramBotUsername   string
+	TelegramWebhookSecret string
+	AdminEmail            string
+	AdminInitialPassword  string
+	AdminName             string
 }
 
 // Load reads an optional .env file (without overriding existing env vars) and fails fast if required secrets are missing.
@@ -82,6 +85,15 @@ func LoadFromEnv() (*Config, error) {
 		return nil, err
 	}
 	appsScriptURL := strings.TrimSpace(os.Getenv("APPS_SCRIPT_URL"))
+	telegramBotToken, err := readEnvOrFile("TELEGRAM_BOT_TOKEN")
+	if err != nil {
+		return nil, err
+	}
+	telegramBotUsername := strings.TrimPrefix(strings.TrimSpace(os.Getenv("TELEGRAM_BOT_USERNAME")), "@")
+	telegramWebhookSecret, err := readEnvOrFile("TELEGRAM_WEBHOOK_SECRET")
+	if err != nil {
+		return nil, err
+	}
 
 	if mailProvider == "brevo" && mailAPIKey == "" {
 		return nil, fmt.Errorf("MAIL_API_KEY is required when MAIL_PROVIDER=brevo")
@@ -96,6 +108,17 @@ func LoadFromEnv() (*Config, error) {
 	}
 	if mailProvider != "smtp" && mailProvider != "brevo" && mailProvider != "appsscript" {
 		return nil, fmt.Errorf("MAIL_PROVIDER must be smtp, brevo, or appsscript")
+	}
+	if telegramBotToken != "" || telegramBotUsername != "" || telegramWebhookSecret != "" {
+		if telegramBotToken == "" || telegramBotUsername == "" || telegramWebhookSecret == "" {
+			return nil, fmt.Errorf("TELEGRAM_BOT_TOKEN, TELEGRAM_BOT_USERNAME, and TELEGRAM_WEBHOOK_SECRET must be set together")
+		}
+		if len(telegramBotUsername) < 5 || len(telegramBotUsername) > 32 || !validTelegramBotUsername(telegramBotUsername) {
+			return nil, fmt.Errorf("TELEGRAM_BOT_USERNAME must be a valid Telegram bot username")
+		}
+		if len(telegramWebhookSecret) < 32 || len(telegramWebhookSecret) > 256 || !validTelegramSecret(telegramWebhookSecret) {
+			return nil, fmt.Errorf("TELEGRAM_WEBHOOK_SECRET must contain 32-256 letters, digits, underscores, or hyphens")
+		}
 	}
 
 	smtpPassword, err := readEnvOrFile("SMTP_PASSWORD")
@@ -136,37 +159,58 @@ func LoadFromEnv() (*Config, error) {
 	}
 
 	return &Config{
-		Env:                  env,
-		Addr:                 resolveListenAddr(),
-		AppBaseURL:           appBaseURL,
-		DatabaseURL:          dbURL,
-		JWTSecret:            jwtSecret,
-		AccessTokenTTL:       getEnvDuration("ACCESS_TOKEN_TTL", 15*time.Minute),
-		RefreshTokenTTL:      getEnvDuration("REFRESH_TOKEN_TTL", 7*24*time.Hour),
-		CookieSecure:         getEnvBool("COOKIE_SECURE", isProd),
-		CORSOrigins:          corsOrigins,
-		SMTPHost:             getEnv("SMTP_HOST", "127.0.0.1"),
-		SMTPPort:             getEnvInt("SMTP_PORT", 1025),
-		SMTPUser:             os.Getenv("SMTP_USER"),
-		SMTPPassword:         smtpPassword,
-		SMTPFrom:             getEnv("SMTP_FROM", "no-reply@wmp.local"),
-		SMTPUseTLS:           getEnvBool("SMTP_TLS", false),
-		MailProvider:         mailProvider,
-		MailAPIKey:           mailAPIKey,
-		MailFromName:         getEnv("MAIL_FROM_NAME", "WMP"),
-		AppsScriptURL:        appsScriptURL,
-		DefaultOrgName:       getEnv("DEFAULT_ORG_NAME", "Simbatech Trading PLC"),
-		DefaultTimezone:      getEnv("DEFAULT_TIMEZONE", "Africa/Addis_Ababa"),
-		FrontendURL:          frontendURL,
-		InviteMinTTL:         getEnvDuration("INVITE_MIN_TTL", time.Hour),
-		InviteMaxTTL:         getEnvDuration("INVITE_MAX_TTL", 90*24*time.Hour),
-		WorkerMode:           strings.ToLower(strings.TrimSpace(getEnv("WORKER_MODE", "embedded"))),
-		SwaggerEnabled:       getEnvBool("SWAGGER_ENABLED", !isProd),
-		LogLevel:             strings.ToLower(strings.TrimSpace(getEnv("LOG_LEVEL", "info"))),
-		AdminEmail:           strings.TrimSpace(os.Getenv("ADMIN_EMAIL")),
-		AdminInitialPassword: adminInitialPassword,
-		AdminName:            strings.TrimSpace(os.Getenv("ADMIN_NAME")),
+		Env:                   env,
+		Addr:                  resolveListenAddr(),
+		AppBaseURL:            appBaseURL,
+		DatabaseURL:           dbURL,
+		JWTSecret:             jwtSecret,
+		AccessTokenTTL:        getEnvDuration("ACCESS_TOKEN_TTL", 15*time.Minute),
+		RefreshTokenTTL:       getEnvDuration("REFRESH_TOKEN_TTL", 7*24*time.Hour),
+		CookieSecure:          getEnvBool("COOKIE_SECURE", isProd),
+		CORSOrigins:           corsOrigins,
+		SMTPHost:              getEnv("SMTP_HOST", "127.0.0.1"),
+		SMTPPort:              getEnvInt("SMTP_PORT", 1025),
+		SMTPUser:              os.Getenv("SMTP_USER"),
+		SMTPPassword:          smtpPassword,
+		SMTPFrom:              getEnv("SMTP_FROM", "no-reply@wmp.local"),
+		SMTPUseTLS:            getEnvBool("SMTP_TLS", false),
+		MailProvider:          mailProvider,
+		MailAPIKey:            mailAPIKey,
+		MailFromName:          getEnv("MAIL_FROM_NAME", "WMP"),
+		AppsScriptURL:         appsScriptURL,
+		TelegramBotToken:      telegramBotToken,
+		TelegramBotUsername:   telegramBotUsername,
+		TelegramWebhookSecret: telegramWebhookSecret,
+		DefaultOrgName:        getEnv("DEFAULT_ORG_NAME", "Simbatech Trading PLC"),
+		DefaultTimezone:       getEnv("DEFAULT_TIMEZONE", "Africa/Addis_Ababa"),
+		FrontendURL:           frontendURL,
+		InviteMinTTL:          getEnvDuration("INVITE_MIN_TTL", time.Hour),
+		InviteMaxTTL:          getEnvDuration("INVITE_MAX_TTL", 90*24*time.Hour),
+		WorkerMode:            strings.ToLower(strings.TrimSpace(getEnv("WORKER_MODE", "embedded"))),
+		SwaggerEnabled:        getEnvBool("SWAGGER_ENABLED", !isProd),
+		LogLevel:              strings.ToLower(strings.TrimSpace(getEnv("LOG_LEVEL", "info"))),
+		AdminEmail:            strings.TrimSpace(os.Getenv("ADMIN_EMAIL")),
+		AdminInitialPassword:  adminInitialPassword,
+		AdminName:             strings.TrimSpace(os.Getenv("ADMIN_NAME")),
 	}, nil
+}
+
+func validTelegramBotUsername(value string) bool {
+	for _, r := range value {
+		if !(r >= 'a' && r <= 'z') && !(r >= 'A' && r <= 'Z') && !(r >= '0' && r <= '9') && r != '_' {
+			return false
+		}
+	}
+	return strings.HasSuffix(strings.ToLower(value), "bot")
+}
+
+func validTelegramSecret(value string) bool {
+	for _, r := range value {
+		if !(r >= 'a' && r <= 'z') && !(r >= 'A' && r <= 'Z') && !(r >= '0' && r <= '9') && r != '_' && r != '-' {
+			return false
+		}
+	}
+	return true
 }
 
 func validateAppsScriptURL(raw string) error {

@@ -377,7 +377,7 @@ func TestPenaltyScopeMigrationPreservesExistingPolicies(t *testing.T) {
 		CREATE TABLE users (id uuid PRIMARY KEY, org_id uuid NOT NULL REFERENCES organizations(id));
 		CREATE TABLE roles (id uuid PRIMARY KEY, name text NOT NULL);
 		CREATE TABLE permissions (id uuid PRIMARY KEY, resource text NOT NULL, action text NOT NULL);
-		CREATE TABLE role_permissions (role_id uuid, permission_id uuid, scope_type text);
+		CREATE TABLE role_permissions (role_id uuid, permission_id uuid, scope text);
 		CREATE TABLE penalty_policies (
 			id uuid PRIMARY KEY,
 			org_id uuid NOT NULL REFERENCES organizations(id),

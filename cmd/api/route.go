@@ -23,6 +23,7 @@ import (
 	"wmp/internal/projects"
 	"wmp/internal/rbac"
 	"wmp/internal/tasks"
+	"wmp/internal/telegram"
 	"wmp/internal/worklogs"
 )
 
@@ -43,6 +44,7 @@ type RouterDeps struct {
 	CollaborationHandler *collaboration.Handler
 	DashboardsHandler    *dashboards.Handler
 	NotificationsHandler *notifications.Handler
+	TelegramHandler      *telegram.Handler
 	ImportsHandler       *imports.Handler
 	InvitationsHandler   *invitations.Handler
 }
@@ -64,6 +66,7 @@ func newRouter(deps RouterDeps) http.Handler {
 	registerWorkLogRoutes(mux, deps.AuthHandler, deps.RBACService, deps.WorkLogsHandler)
 	registerAuditCollabDashboardRoutes(mux, deps.AuthHandler, deps.RBACService, deps.AuditHandler, deps.CollaborationHandler, deps.DashboardsHandler)
 	registerNotificationRoutes(mux, deps.AuthHandler, deps.NotificationsHandler)
+	registerTelegramRoutes(mux, deps.AuthHandler, deps.TelegramHandler)
 	registerImportRoutes(mux, deps.AuthHandler, deps.RBACService, deps.ImportsHandler)
 	registerInvitationRoutes(mux, deps.AuthHandler, deps.RBACService, deps.InvitationsHandler)
 
@@ -333,6 +336,20 @@ func registerNotificationRoutes(mux *http.ServeMux, authH *auth.Handler, notifH 
 	mux.Handle("POST /api/v1/me/notifications/read-all", authH.RequireAuth(http.HandlerFunc(notifH.MarkAllRead)))
 	mux.Handle("GET /api/v1/me/notification-prefs", authH.RequireAuth(http.HandlerFunc(notifH.ListPrefs)))
 	mux.Handle("PUT /api/v1/me/notification-prefs", authH.RequireAuth(http.HandlerFunc(notifH.UpsertPref)))
+}
+
+func registerTelegramRoutes(mux *http.ServeMux, authH *auth.Handler, telegramH *telegram.Handler) {
+	if telegramH == nil {
+		return
+	}
+	mux.Handle("POST /api/v1/telegram/webhook", http.HandlerFunc(telegramH.Webhook))
+	if authH == nil {
+		return
+	}
+	limiter := helpers.NewRateLimiter(10, time.Minute).Middleware("telegram_link")
+	mux.Handle("GET /api/v1/me/telegram", authH.RequireAuth(http.HandlerFunc(telegramH.LinkStatus)))
+	mux.Handle("POST /api/v1/me/telegram/link", limiter(authH.RequireAuth(http.HandlerFunc(telegramH.StartLink))))
+	mux.Handle("DELETE /api/v1/me/telegram", limiter(authH.RequireAuth(http.HandlerFunc(telegramH.Unlink))))
 }
 
 func registerImportRoutes(mux *http.ServeMux, authH *auth.Handler, rbacSvc *rbac.Service, impH *imports.Handler) {

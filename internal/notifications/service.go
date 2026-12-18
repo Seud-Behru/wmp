@@ -11,10 +11,15 @@ import (
 )
 
 type Service struct {
-	store Store
-	audit audit.Recorder
-	nowFn func() time.Time
-	loc   *time.Location
+	store           Store
+	audit           audit.Recorder
+	nowFn           func() time.Time
+	loc             *time.Location
+	telegramEnabled bool
+}
+
+func (s *Service) SetTelegramEnabled(enabled bool) {
+	s.telegramEnabled = enabled
 }
 
 func NewService(store Store, aud audit.Recorder) *Service {
@@ -68,6 +73,18 @@ func (s *Service) UpsertPref(ctx context.Context, orgID, userID string, in Upser
 	in.Channel = strings.ToLower(strings.TrimSpace(in.Channel))
 	if in.Channel != ChannelInApp && in.Channel != ChannelEmail && in.Channel != ChannelTelegram {
 		return nil, NewValidationError("channel must be in_app, email, or telegram.")
+	}
+	if in.Channel == ChannelTelegram && in.Enabled {
+		if !s.telegramEnabled {
+			return nil, NewValidationError("Telegram notifications are not configured.")
+		}
+		linked, err := s.store.HasTelegramLink(ctx, orgID, userID)
+		if err != nil {
+			return nil, err
+		}
+		if !linked {
+			return nil, NewValidationError("Link your Telegram account before enabling Telegram notifications.")
+		}
 	}
 	if IsSecurityEvent(in.EventType) && !in.Enabled {
 		return nil, NewValidationError("Security notifications cannot be disabled.")
@@ -134,6 +151,18 @@ func (s *Service) Notify(ctx context.Context, orgID string, in DispatchInput) er
 		ch = strings.ToLower(strings.TrimSpace(ch))
 		if ch != ChannelInApp && ch != ChannelEmail && ch != ChannelTelegram {
 			continue
+		}
+		if ch == ChannelTelegram {
+			if !s.telegramEnabled {
+				continue
+			}
+			linked, err := s.store.HasTelegramLink(ctx, orgID, in.RecipientUserID)
+			if err != nil {
+				return err
+			}
+			if !linked {
+				continue
+			}
 		}
 		if isSec {
 			activeChannels = append(activeChannels, ch)

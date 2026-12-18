@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"wmp/internal/mailer"
 )
@@ -30,11 +31,30 @@ func (e emailSender) SendMessage(ctx context.Context, msg OutboxMessage) error {
 	})
 }
 
-type telegramStubSender struct{}
+type TelegramMessenger interface {
+	SendText(ctx context.Context, chatID int64, text string) error
+}
 
-func (telegramStubSender) SendMessage(_ context.Context, _ OutboxMessage) error {
-	// Telegram bot delivery arrives in SRS Phase 2; keep channel interface generic (FR-NTF-03).
-	return nil
+type telegramSender struct {
+	messenger TelegramMessenger
+}
+
+func (s telegramSender) SendMessage(ctx context.Context, msg OutboxMessage) error {
+	if s.messenger == nil {
+		return fmt.Errorf("telegram sender is not configured")
+	}
+	if msg.TelegramChatID == nil {
+		return fmt.Errorf("Telegram recipient has no linked private chat")
+	}
+	text := msg.Subject
+	if msg.Body != "" {
+		text += "\n\n" + msg.Body
+	}
+	if utf8.RuneCountInString(text) > 4096 {
+		runes := []rune(text)
+		text = string(runes[:4093]) + "..."
+	}
+	return s.messenger.SendText(ctx, *msg.TelegramChatID, text)
 }
 
 // Worker drains the transactional outbox with PostgreSQL row locks, quiet hours, retries, and graceful shutdown.
@@ -59,12 +79,16 @@ func NewWorker(workerID string, store Store, svc *Service, mail mailer.Mailer, l
 		svc:      svc,
 		senders: map[string]ChannelSender{
 			ChannelEmail:    emailSender{mailer: mail},
-			ChannelTelegram: telegramStubSender{},
+			ChannelTelegram: telegramSender{},
 		},
 		logger:       logger,
 		pollInterval: 3 * time.Second,
 		batchSize:    25,
 	}
+}
+
+func (w *Worker) SetTelegramMessenger(messenger TelegramMessenger) {
+	w.senders[ChannelTelegram] = telegramSender{messenger: messenger}
 }
 
 func (w *Worker) Start(ctx context.Context) {

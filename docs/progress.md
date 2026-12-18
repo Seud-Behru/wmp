@@ -16,7 +16,7 @@
 | Late-Submission Penalties (`008`) | Penalty | tested | `TestComputeDaysLateAndGracePeriodTableDriven`, `TestComputePenaltyAmountTableDriven`, `TestNightlyPenaltyJobExemptionsAndScoringFloor`, `TestPenaltiesIntegrationEndToEndRulesViewsSecurityAndAudit` |
 | `FR-LOG-01..06`, `BR-05`, `BR-06` | M5 / M10 | tested | `TestQuarterHourAndLogDateValidationTableDriven`, `TestComputeMissingWorkDaysTableDriven`, `TestWorkLogsServiceValidationAndAudit`, `TestWorkLogsBR05BR06EdgeCasesTableDriven`, `TestWorkLogsIntegrationConstraintsCapsPeriodsAndCrossOrg` |
 | `FR-AUD-01..03`, `FR-COL-01, 02`, `FR-DSH-01, 04` | M6 | tested | `TestAuditStoreIntegration`, `TestParseMentionEmailsTableDriven`, `TestCollaborationServiceValidationAndAudit`, `TestCollaborationAndAuditIntegration`, `TestDashboardsKPIHelpersTableDriven`, `TestDashboardsIntegrationPersonalAndProjectKPIs` |
-| `FR-NTF-01..07`, `BR-12` | M7 | tested | `TestComputeBackoffAndQuietHoursTableDriven`, `TestNotificationPrefsSecurityLockedAndWorkerRetry`, `TestNotificationsOutboxWorkerPrefsAndHooksIntegration`, `TestBrevoMailerTableDriven`, `TestAsyncMailerRetriesAndDrains` |
+| `FR-NTF-01..07`, `BR-12` | M7 | tested | `TestComputeBackoffAndQuietHoursTableDriven`, `TestNotificationPrefsSecurityLockedAndWorkerRetry`, `TestNotificationsOutboxWorkerPrefsAndHooksIntegration`, `TestTelegramPreferenceRequiresConfiguredLinkedAccount`, `TestWorkerSendsTelegramOutboxMessageToLinkedPrivateChat`, `TestTelegramLinkStoreLifecycle`, `TestBrevoMailerTableDriven`, `TestAsyncMailerRetriesAndDrains` |
 | `FR-IMP-01, 02, 04, 05`, `FR-EVL-14` | M8 | tested | `TestParseRealCohort1TrackerWorkbook`, `TestParseWorkbookValidationCasesTableDriven`, `TestImportsDryRunCommitIdempotencyRollbackAndCrossOrg` |
 | `FR-AI-03` (Prepared Interface) | M10 | tested (interface) | `internal/aiguard`: `TestAuthorizeAIQueryAndSanitizePayloadTableDriven` (AI runtime endpoints remain Phase 3) |
 | `SRS-5 / SRS-13`, `NFR-REL-02, 03` Packaging | M9 | tested | `TestLoadFromEnvProductionAndSecretsFile`, `TestProductionDisablesSwaggerAndEnforcesStrictCORS`, `TestRouteGroupRateLimitsAndHealthExemption`, `Dockerfile`, `docker-compose.prod.yml`, `Caddyfile`, `.github/workflows/ci.yml`, `migrate.sh` / `backup.sh` / `restore.sh` |
@@ -41,12 +41,12 @@
 | `AT-13` | Phase 2/3 acceptance case (Telegram / Scoring / AI / unmapped in workspace) | not started | Verify exact SRS `AT-13` criteria against source PDF |
 | `AT-14` | Phase 2/3 acceptance case (Telegram / Scoring / AI / unmapped in workspace) | not started | Verify exact SRS `AT-14` criteria against source PDF |
 | `AT-15` | Phase 2/3 or work-log length rule (note: `activity >= 20 chars` IS tested in `TestWorkLogsServiceValidationAndAudit`) | not started | Verify exact SRS `AT-15` criteria against source PDF |
-| `AT-16` | Phase 2/3 acceptance case (Telegram / Scoring / AI) | not started | Telegram bot & evaluation modules not built in Part 3 |
-| `AT-17` | Phase 2/3 acceptance case (Telegram / Scoring / AI) | not started | Telegram bot & evaluation modules not built in Part 3 |
-| `AT-18` | Phase 2/3 acceptance case (Telegram / Scoring / AI) | not started | Telegram bot & evaluation modules not built in Part 3 |
-| `AT-19` | Phase 2/3 acceptance case (Telegram / Scoring / AI) | not started | Telegram bot & evaluation modules not built in Part 3 |
-| `AT-20` | Phase 2/3 acceptance case (Telegram / Scoring / AI) | not started | Telegram bot & evaluation modules not built in Part 3 |
-| `AT-21` | Phase 2/3 acceptance case (Telegram / Scoring / AI) | not started | Telegram bot & evaluation modules not built in Part 3 |
+| `AT-16` | Phase 2/3 acceptance case (Telegram / Scoring / AI) | not started | Telegram notification linking/delivery implemented; verify exact SRS acceptance criteria and remaining command/evaluation behavior |
+| `AT-17` | Phase 2/3 acceptance case (Telegram / Scoring / AI) | not started | Telegram notification linking/delivery implemented; verify exact SRS acceptance criteria and remaining command/evaluation behavior |
+| `AT-18` | Phase 2/3 acceptance case (Telegram / Scoring / AI) | not started | Telegram notification linking/delivery implemented; verify exact SRS acceptance criteria and remaining command/evaluation behavior |
+| `AT-19` | Phase 2/3 acceptance case (Telegram / Scoring / AI) | not started | Telegram notification linking/delivery implemented; verify exact SRS acceptance criteria and remaining command/evaluation behavior |
+| `AT-20` | Phase 2/3 acceptance case (Telegram / Scoring / AI) | not started | Telegram notification linking/delivery implemented; verify exact SRS acceptance criteria and remaining command/evaluation behavior |
+| `AT-21` | Phase 2/3 acceptance case (Telegram / Scoring / AI) | not started | Telegram notification linking/delivery implemented; verify exact SRS acceptance criteria and remaining command/evaluation behavior |
 | `AT-22` | Cohort 1 Excel import dry-run, commit idempotency & Week 1 reconciliation (`avg = 75`) | tested | `TestParseRealCohort1TrackerWorkbook`, `TestImportsDryRunCommitIdempotencyRollbackAndCrossOrg` |
 | `AT-23` | Audit log recorded on state-changing domain mutations | tested | `TestCollaborationAndAuditIntegration`, `TestPenaltiesIntegrationEndToEndRulesViewsSecurityAndAudit`, `TestWorkLogsServiceValidationAndAudit` |
 | `AT-24` | Phase 2/3 acceptance case (AI / Scoring / Deployment) | not started | Verify exact SRS `AT-24` criteria against source PDF |

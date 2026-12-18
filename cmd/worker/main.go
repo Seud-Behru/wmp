@@ -16,6 +16,7 @@ import (
 	"wmp/internal/notifications"
 	"wmp/internal/penalties"
 	"wmp/internal/rbac"
+	"wmp/internal/telegram"
 )
 
 func main() {
@@ -54,6 +55,7 @@ func main() {
 
 	notifStore := notifications.NewPostgresStore(pool)
 	notifSvc := notifications.NewService(notifStore, aud)
+	notifSvc.SetTelegramEnabled(cfg.TelegramBotToken != "")
 	bridge := notifications.NewEventBridge(notifSvc)
 
 	penSvc := penalties.NewService(penalties.NewPostgresStore(pool), rbacSvc, aud)
@@ -62,6 +64,9 @@ func main() {
 
 	hostname, _ := os.Hostname()
 	worker := notifications.NewWorker("worker-"+hostname, notifStore, notifSvc, asyncMailer, logger)
+	if cfg.TelegramBotToken != "" {
+		worker.SetTelegramMessenger(telegram.NewClient(cfg.TelegramBotToken, nil))
+	}
 	worker.Start(ctx)
 
 	logger.Info("wmp_worker_started", "env", cfg.Env)

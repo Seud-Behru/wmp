@@ -39,6 +39,16 @@ $env:WORKER_MODE = "external"; go run ./cmd/api
 go run ./cmd/worker
 ```
 
+### Optional Telegram notifications
+
+Set `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_USERNAME` (without `@`), and a random
+`TELEGRAM_WEBHOOK_SECRET` of at least 32 URL-safe characters. Configure the bot
+webhook as described in [docs/runbook.md](docs/runbook.md), run migrations, and
+restart both API and worker. Users then create a short-lived link in
+`POST /api/v1/me/telegram/link`, open it in a private chat with the bot, and
+enable Telegram per event in their notification preferences. `DELETE
+/api/v1/me/telegram` unlinks the chat and disables Telegram preferences.
+
 ## Testing & Security Checks
 
 Integration tests run automatically against live PostgreSQL 18 (`127.0.0.1:5433`) and Mailpit (`127.0.0.1:1025`/`8025`):

@@ -20,6 +20,7 @@ type Store interface {
 	ListPrefs(ctx context.Context, orgID, userID string) ([]NotificationPref, error)
 	UpsertPref(ctx context.Context, orgID, userID string, in UpsertPrefInput, now time.Time) (*NotificationPref, error)
 	IsChannelEnabled(ctx context.Context, orgID, userID, eventType, channel string) (bool, error)
+	HasTelegramLink(ctx context.Context, orgID, userID string) (bool, error)
 
 	Enqueue(ctx context.Context, orgID string, in DispatchInput, channels []string, isSecurity bool, now time.Time) error
 	ClaimBatch(ctx context.Context, workerID string, limit int, now time.Time) ([]OutboxMessage, error)
@@ -169,6 +170,22 @@ func (s *PostgresStore) IsChannelEnabled(ctx context.Context, orgID, userID, eve
 	return enabled, nil
 }
 
+func (s *PostgresStore) HasTelegramLink(ctx context.Context, orgID, userID string) (bool, error) {
+	var linked bool
+	err := s.pool.QueryRow(ctx, `
+		SELECT telegram_chat_id IS NOT NULL
+		FROM users
+		WHERE org_id = $1::uuid AND id = $2::uuid AND status = 'ACTIVE'
+	`, orgID, userID).Scan(&linked)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("check Telegram account link: %w", err)
+	}
+	return linked, nil
+}
+
 // Enqueue persists in-app notifications and transactional outbox entries inside a single transaction (NFR-DAT-02).
 func (s *PostgresStore) Enqueue(ctx context.Context, orgID string, in DispatchInput, channels []string, isSecurity bool, now time.Time) error {
 	tx, err := s.pool.Begin(ctx)
@@ -264,7 +281,8 @@ func (s *PostgresStore) ClaimBatch(ctx context.Context, workerID string, limit i
 		SELECT c.id::text, c.org_id::text, o.timezone, c.recipient_user_id::text, u.email, u.full_name,
 		       c.event_type, c.channel, c.subject, c.body, c.entity_type, c.entity_id, c.dedupe_key,
 		       c.is_security, c.status, c.attempts, c.max_attempts,
-		       to_char(np.quiet_start, 'HH24:MI'), to_char(np.quiet_end, 'HH24:MI')
+		       to_char(np.quiet_start, 'HH24:MI'), to_char(np.quiet_end, 'HH24:MI'),
+		       u.telegram_chat_id
 		FROM claimed c
 		JOIN organizations o ON o.id = c.org_id
 		JOIN users u ON u.id = c.recipient_user_id
@@ -280,13 +298,15 @@ func (s *PostgresStore) ClaimBatch(ctx context.Context, workerID string, limit i
 	var msgs []OutboxMessage
 	for rows.Next() {
 		var m OutboxMessage
+		var telegramChatID *int64
 		if err := rows.Scan(
 			&m.ID, &m.OrgID, &m.OrgTimezone, &m.RecipientUserID, &m.RecipientEmail, &m.RecipientName,
 			&m.EventType, &m.Channel, &m.Subject, &m.Body, &m.EntityType, &m.EntityID, &m.DedupeKey,
-			&m.IsSecurity, &m.Status, &m.Attempts, &m.MaxAttempts, &m.QuietStart, &m.QuietEnd,
+			&m.IsSecurity, &m.Status, &m.Attempts, &m.MaxAttempts, &m.QuietStart, &m.QuietEnd, &telegramChatID,
 		); err != nil {
 			return nil, err
 		}
+		m.TelegramChatID = telegramChatID
 		msgs = append(msgs, m)
 	}
 	if err := rows.Err(); err != nil {

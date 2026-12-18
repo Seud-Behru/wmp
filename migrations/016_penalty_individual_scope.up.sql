@@ -36,14 +36,14 @@ CREATE INDEX IF NOT EXISTS penalty_policies_org_target_user_idx
   ON penalty_policies (org_id, target_user_id)
   WHERE target_user_id IS NOT NULL;
 
-INSERT INTO role_permissions (role_id, permission_id, scope_type)
+INSERT INTO role_permissions (role_id, permission_id, scope)
 SELECT r.id, p.id, 'DEPARTMENT'
 FROM roles r
 JOIN permissions p ON p.resource = 'penalty_policies' AND p.action IN ('read', 'create', 'update')
 WHERE r.name = 'DEPARTMENT_HEAD'
 ON CONFLICT DO NOTHING;
 
-INSERT INTO role_permissions (role_id, permission_id, scope_type)
+INSERT INTO role_permissions (role_id, permission_id, scope)
 SELECT r.id, p.id, 'DEPARTMENT'
 FROM roles r
 JOIN permissions p ON p.resource IN ('departments', 'teams', 'users') AND p.action = 'read'

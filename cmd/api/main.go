@@ -27,6 +27,7 @@ import (
 	"wmp/internal/projects"
 	"wmp/internal/rbac"
 	"wmp/internal/tasks"
+	"wmp/internal/telegram"
 	"wmp/internal/worklogs"
 )
 
@@ -136,6 +137,15 @@ func main() {
 
 	notifStore := notifications.NewPostgresStore(pool)
 	notifSvc := notifications.NewService(notifStore, aud)
+	var telegramHandler *telegram.Handler
+	var telegramClient *telegram.Client
+	if cfg.TelegramBotToken != "" {
+		telegramClient = telegram.NewClient(cfg.TelegramBotToken, nil)
+		telegramSvc := telegram.NewService(telegram.NewPostgresStore(pool), cfg.TelegramBotUsername)
+		telegramSvc.SetAuditRecorder(aud)
+		telegramHandler = telegram.NewHandler(telegramSvc, telegramClient, cfg.TelegramWebhookSecret, logger)
+		notifSvc.SetTelegramEnabled(true)
+	}
 	notifBridge := notifications.NewEventBridge(notifSvc)
 	taskSvc.SetNotifyHook(notifBridge)
 	collabSvc.SetNotifyHook(notifBridge)
@@ -143,6 +153,9 @@ func main() {
 	wlSvc.SetNotifyHook(notifBridge)
 	if cfg.WorkerMode == "embedded" || cfg.WorkerMode == "" {
 		notifWorker := notifications.NewWorker("api-embedded", notifStore, notifSvc, asyncMailer, logger)
+		if telegramClient != nil {
+			notifWorker.SetTelegramMessenger(telegramClient)
+		}
 		notifWorker.Start(ctx)
 	}
 	notifHandler := notifications.NewHandler(notifSvc, logger)
@@ -171,6 +184,7 @@ func main() {
 		CollaborationHandler: collabHandler,
 		DashboardsHandler:    dashHandler,
 		NotificationsHandler: notifHandler,
+		TelegramHandler:      telegramHandler,
 		ImportsHandler:       impHandler,
 		InvitationsHandler:   invHandler,
 	})

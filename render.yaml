@@ -79,6 +79,12 @@ services:
         # Shared token expected by the Apps Script relay.
       - key: MAIL_FROM_NAME
         value: WMP
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_BOT_USERNAME
+        sync: false
+      - key: TELEGRAM_WEBHOOK_SECRET
+        sync: false
 
   # ---------------------------------------------------------------------------
   # Background worker (outbox + penalty scheduler)
@@ -159,3 +165,18 @@ services:
           name: wmp-api
           type: web
           envVarKey: MAIL_FROM_NAME
+      - key: TELEGRAM_BOT_TOKEN
+        fromService:
+          name: wmp-api
+          type: web
+          envVarKey: TELEGRAM_BOT_TOKEN
+      - key: TELEGRAM_BOT_USERNAME
+        fromService:
+          name: wmp-api
+          type: web
+          envVarKey: TELEGRAM_BOT_USERNAME
+      - key: TELEGRAM_WEBHOOK_SECRET
+        fromService:
+          name: wmp-api
+          type: web
+          envVarKey: TELEGRAM_WEBHOOK_SECRET

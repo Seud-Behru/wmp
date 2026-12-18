@@ -18,7 +18,7 @@ flowchart TB
 
   subgraph API["cmd/api (HTTP Server + Middleware)"]
     MW["RequestID -> Recover -> StructuredLogger -> BodyLimit -> SecurityHeaders -> CORS -> RateLimiter"]
-    Handlers["Module Handlers (Auth, RBAC, Org, Projects, Tasks, WorkLogs, Penalties, Audit, Collaboration, Dashboards, Notifications, Imports)"]
+    Handlers["Module Handlers (Auth, RBAC, Org, Projects, Tasks, WorkLogs, Penalties, Audit, Collaboration, Dashboards, Notifications, Telegram, Imports)"]
     Services["Domain Services (Business Rules + Audit Recorder)"]
     Stores["pgxpool Stores (Parameterized SQL)"]
     MW --> Handlers --> Services --> Stores
@@ -31,12 +31,14 @@ flowchart TB
 
   PG[("PostgreSQL 18 (org_id isolated, audit_log append-only)")]
   Mail["Mailer Interface (SMTP/Mailpit or Brevo HTTPS)"]
+  Telegram["Telegram Bot API (private chats)"]
 
   Client --> Caddy --> MW
   Stores --> PG
   Services -->|Transactional Outbox| PG
   Worker --> PG
   OutboxPoller --> Mail
+  OutboxPoller --> Telegram
   Services -->|OTP / Transactional Email| Mail
 ```
 
@@ -65,6 +67,7 @@ flowchart TB
 | `internal/collaboration` | Task comments with `@mentions` and unified activity stream |
 | `internal/dashboards` | Personal & project KPI read models (`v_personal_kpis`, `v_project_kpis`) |
 | `internal/notifications` | Channel-agnostic (`in_app|email|telegram`) preferences, quiet hours, security override, transactional `outbox`, retry worker, daily digest |
+| `internal/telegram` | Expiring one-time deep-link account linking, secret-header webhook handling, private-chat bot messaging, and audited link lifecycle |
 | `internal/imports` | `.xlsx` parser (`excelize/v2`), zero-write dry run, single-tx commit, `is_estimated` tracking (`FR-EVL-14`), untouched-row rollback, reconciliation report |
 | `internal/mailer` | `Mailer` interface with `SMTPMailer`, `BrevoMailer` (HTTPS), `AsyncMailer`, and `FakeMailer` |
 
@@ -77,13 +80,16 @@ sequenceDiagram
   participant O as outbox table
   participant W as Outbox Worker
   participant M as Mailer (SMTP / Brevo)
+  participant T as Telegram Bot API
 
   S->>N: EventHook (task assigned / @mention / due soon / overdue / penalty)
   N->>O: INSERT in-app notification + pending outbox row
   W->>O: Claim batch (FOR UPDATE SKIP LOCKED)
   W->>M: Dispatch email (if channel=email & outside quiet hours)
+  W->>T: Dispatch Telegram message to linked private chat
   W->>O: Mark sent OR schedule exponential backoff retry
 ```
 
 - Security notices (`is_security = true`) bypass quiet hours (`BR-12`).
+- Telegram remains opt-in and disabled until a user links their private chat; webhook link tokens are hashed at rest and expire after 10 minutes.
 - Evaluation / penalty notifications strictly omit numeric score totals and peer data (`BR-07`, `FR-EVL-12`).

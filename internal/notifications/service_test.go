@@ -3,23 +3,26 @@ package notifications
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"wmp/internal/helpers"
 	"wmp/internal/mailer"
 )
 
 type stubNotifStore struct {
-	enabled     bool
-	enqueued    []DispatchInput
-	enqueuedCh  [][]string
-	claimed     []OutboxMessage
-	sentIDs     []string
-	deferredIDs []string
-	failedIDs   []string
-	failedDead  []bool
-	prefs       []NotificationPref
+	enabled        bool
+	telegramLinked bool
+	enqueued       []DispatchInput
+	enqueuedCh     [][]string
+	claimed        []OutboxMessage
+	sentIDs        []string
+	deferredIDs    []string
+	failedIDs      []string
+	failedDead     []bool
+	prefs          []NotificationPref
 }
 
 func (s *stubNotifStore) ListMyNotifications(_ context.Context, _, _ string, _ bool, _ helpers.ListParams) ([]NotificationItem, int, int, error) {
@@ -42,6 +45,9 @@ func (s *stubNotifStore) UpsertPref(_ context.Context, orgID, userID string, in 
 }
 func (s *stubNotifStore) IsChannelEnabled(_ context.Context, _, _, _, _ string) (bool, error) {
 	return s.enabled, nil
+}
+func (s *stubNotifStore) HasTelegramLink(_ context.Context, _, _ string) (bool, error) {
+	return s.telegramLinked, nil
 }
 func (s *stubNotifStore) Enqueue(_ context.Context, _ string, in DispatchInput, channels []string, _ bool, _ time.Time) error {
 	s.enqueued = append(s.enqueued, in)
@@ -77,6 +83,65 @@ type failingMailer struct{}
 
 func (failingMailer) Send(_ context.Context, _ mailer.Message) error {
 	return errors.New("smtp timeout")
+}
+
+type recordingTelegramMessenger struct {
+	chatID int64
+	text   string
+}
+
+func (m *recordingTelegramMessenger) SendText(_ context.Context, chatID int64, text string) error {
+	m.chatID = chatID
+	m.text = text
+	return nil
+}
+
+func TestTelegramPreferenceRequiresConfiguredLinkedAccount(t *testing.T) {
+	st := &stubNotifStore{}
+	svc := NewService(st, nil)
+	input := UpsertPrefInput{EventType: EventTaskAssigned, Channel: ChannelTelegram, Enabled: true}
+
+	if _, err := svc.UpsertPref(context.Background(), "org", "user", input, "", ""); err == nil {
+		t.Fatal("expected Telegram preference to fail when bot is not configured")
+	}
+	svc.SetTelegramEnabled(true)
+	if _, err := svc.UpsertPref(context.Background(), "org", "user", input, "", ""); err == nil {
+		t.Fatal("expected Telegram preference to fail when user is not linked")
+	}
+	st.telegramLinked = true
+	if _, err := svc.UpsertPref(context.Background(), "org", "user", input, "", ""); err != nil {
+		t.Fatalf("expected linked Telegram preference to succeed: %v", err)
+	}
+}
+
+func TestWorkerSendsTelegramOutboxMessageToLinkedPrivateChat(t *testing.T) {
+	chatID := int64(456)
+	st := &stubNotifStore{
+		claimed: []OutboxMessage{{
+			ID: "telegram-message", Channel: ChannelTelegram, TelegramChatID: &chatID,
+			Subject: "Task assigned", Body: "A task was assigned to you.",
+		}},
+	}
+	svc := NewService(st, nil)
+	messenger := &recordingTelegramMessenger{}
+	worker := NewWorker("telegram-test", st, svc, &mailer.FakeMailer{}, nil)
+	worker.SetTelegramMessenger(messenger)
+
+	processed, err := worker.ProcessOnce(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if processed != 1 || messenger.chatID != chatID || messenger.text != "Task assigned\n\nA task was assigned to you." {
+		t.Fatalf("unexpected Telegram delivery: processed=%d chat=%d text=%q", processed, messenger.chatID, messenger.text)
+	}
+
+	st.claimed = []OutboxMessage{{ID: "long-telegram-message", Channel: ChannelTelegram, TelegramChatID: &chatID, Body: strings.Repeat("a", 4097)}}
+	if _, err := worker.ProcessOnce(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := utf8.RuneCountInString(messenger.text); got != 4096 || !strings.HasSuffix(messenger.text, "...") {
+		t.Fatalf("long Telegram message length=%d suffix=%q; want 4096 chars ending in ellipsis", got, messenger.text[len(messenger.text)-3:])
+	}
 }
 
 func TestComputeBackoffAndQuietHoursTableDriven(t *testing.T) {
