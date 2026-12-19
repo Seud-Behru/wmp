@@ -3,11 +3,9 @@ package collaboration
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"wmp/internal/helpers"
 )
@@ -28,59 +26,34 @@ func NewPostgresStore(pool *pgxpool.Pool) *PostgresStore {
 	return &PostgresStore{pool: pool}
 }
 
-func (s *PostgresStore) CheckTaskAccess(ctx context.Context, orgID, userID, taskID string, canReadAll, isGuest bool) (bool, error) {
-	var projID, visibility string
-	var deptID, teamID, ownerID *string
+func (s *PostgresStore) CheckTaskAccess(ctx context.Context, orgID, userID, taskID string, canReadAll, _ bool) (bool, error) {
+	var allowed bool
 	err := s.pool.QueryRow(ctx, `
-		SELECT p.id::text, p.visibility, p.department_id::text, p.team_id::text, p.owner_id::text
-		FROM tasks t
-		JOIN projects p ON p.id = t.project_id
-		WHERE t.id = $1::uuid AND t.org_id = $2::uuid AND t.archived_at IS NULL
-	`, taskID, orgID).Scan(&projID, &visibility, &deptID, &teamID, &ownerID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return false, ErrNotFound
-	}
+		SELECT EXISTS (
+			SELECT 1
+			FROM tasks t
+			JOIN projects p ON p.id = t.project_id
+			WHERE t.id = $1::uuid AND t.org_id = $2::uuid AND t.archived_at IS NULL
+			  AND (
+				$3::boolean
+				OR p.owner_id = $4::uuid
+				OR EXISTS (SELECT 1 FROM project_members pm WHERE pm.org_id = p.org_id AND pm.project_id = p.id AND pm.user_id = $4::uuid)
+				OR EXISTS (SELECT 1 FROM team_members tm WHERE tm.org_id = p.org_id AND tm.team_id = p.team_id AND tm.user_id = $4::uuid)
+				OR EXISTS (
+					SELECT 1 FROM department_members dm
+					WHERE dm.org_id = p.org_id AND dm.department_id = p.department_id AND dm.user_id = $4::uuid
+					UNION ALL
+					SELECT 1 FROM team_members tm
+					JOIN teams t2 ON t2.id = tm.team_id AND t2.org_id = tm.org_id
+					WHERE tm.org_id = p.org_id AND t2.department_id = p.department_id AND tm.user_id = $4::uuid
+				)
+			  )
+		)
+	`, taskID, orgID, canReadAll, userID).Scan(&allowed)
 	if err != nil {
 		return false, err
 	}
-	if canReadAll {
-		return true, nil
-	}
-	if ownerID != nil && *ownerID == userID {
-		return true, nil
-	}
-	var isMember bool
-	if err := s.pool.QueryRow(ctx, `
-		SELECT EXISTS(SELECT 1 FROM project_members WHERE org_id = $1::uuid AND project_id = $2::uuid AND user_id = $3::uuid)
-	`, orgID, projID, userID).Scan(&isMember); err != nil {
-		return false, err
-	}
-	if isMember {
-		return true, nil
-	}
-	if isGuest {
-		return false, nil
-	}
-	switch visibility {
-	case "COMPANY":
-		return true, nil
-	case "DEPARTMENT":
-		if deptID == nil {
-			return false, nil
-		}
-		var ok bool
-		_ = s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM department_members WHERE org_id = $1::uuid AND department_id = $2::uuid AND user_id = $3::uuid)`, orgID, *deptID, userID).Scan(&ok)
-		return ok, nil
-	case "TEAM":
-		if teamID == nil {
-			return false, nil
-		}
-		var ok bool
-		_ = s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM team_members WHERE org_id = $1::uuid AND team_id = $2::uuid AND user_id = $3::uuid)`, orgID, *teamID, userID).Scan(&ok)
-		return ok, nil
-	default:
-		return false, nil
-	}
+	return allowed, nil
 }
 
 func (s *PostgresStore) ResolveMentionUserIDs(ctx context.Context, orgID string, explicitIDs []string, emails []string) ([]string, error) {

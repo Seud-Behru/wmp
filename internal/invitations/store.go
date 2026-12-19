@@ -58,15 +58,11 @@ func (s *PostgresStore) GetActorInviteScope(ctx context.Context, orgID, userID s
 			SELECT 1
 			FROM user_roles ur
 			JOIN roles r ON r.id = ur.role_id
-			JOIN role_permissions rp ON rp.role_id = r.id
-			JOIN permissions p ON p.id = rp.permission_id
 			WHERE ur.org_id = $1::uuid
 			  AND ur.user_id = $2::uuid
 			  AND ur.scope_type = 'ORGANIZATION'
-			  AND r.name IN ('OWNER', 'ADMIN')
-			  AND p.resource = 'invitations'
-			  AND p.action = 'create'
-			  AND rp.scope = 'ORGANIZATION'
+			  AND ur.scope_id IS NULL
+			  AND upper(r.name) IN ('OWNER', 'ADMIN')
 		)
 	`, orgID, userID).Scan(&scope.IsOrgAdmin)
 	if err != nil {
@@ -80,7 +76,7 @@ func (s *PostgresStore) GetActorInviteScope(ctx context.Context, orgID, userID s
 		  AND EXISTS (
 			SELECT 1 FROM user_roles ur
 			JOIN roles r ON r.id = ur.role_id
-			WHERE ur.org_id = $1::uuid AND ur.user_id = $2::uuid AND r.name = 'DEPARTMENT_HEAD'
+			WHERE ur.org_id = $1::uuid AND ur.user_id = $2::uuid AND upper(r.name) IN ('DEPARTMENT_HEAD', 'DEPT_HEAD')
 		  )
 		UNION
 		SELECT ur.scope_id::text
@@ -90,7 +86,7 @@ func (s *PostgresStore) GetActorInviteScope(ctx context.Context, orgID, userID s
 		  AND ur.user_id = $2::uuid
 		  AND ur.scope_type = 'DEPARTMENT'
 		  AND ur.scope_id IS NOT NULL
-		  AND r.name = 'DEPARTMENT_HEAD'
+		  AND upper(r.name) IN ('DEPARTMENT_HEAD', 'DEPT_HEAD')
 	`, orgID, userID)
 	if err != nil {
 		return scope, fmt.Errorf("list actor head departments: %w", err)
@@ -401,6 +397,41 @@ func (s *PostgresStore) AcceptInviteTx(ctx context.Context, tokenHash, fullName,
 	}
 	if stateErr := invitationStateError(inv, now); stateErr != nil {
 		return nil, nil, stateErr
+	}
+	if inv.Role == RoleOwner || !isValidInviteRole(inv.Role) {
+		return nil, nil, ErrForbidden
+	}
+	if roleRequiresDepartment(inv.Role) && inv.DepartmentID == "" {
+		return nil, nil, ErrForbidden
+	}
+	if inv.DepartmentID != "" {
+		var valid bool
+		if err := tx.QueryRow(ctx, `
+			SELECT EXISTS (
+				SELECT 1 FROM departments
+				WHERE id = $1::uuid AND org_id = $2::uuid AND archived_at IS NULL
+			)
+		`, inv.DepartmentID, inv.OrgID).Scan(&valid); err != nil {
+			return nil, nil, fmt.Errorf("validate invitation department: %w", err)
+		}
+		if !valid {
+			return nil, nil, ErrNotFound
+		}
+	}
+	if inv.TeamID != nil && *inv.TeamID != "" {
+		var valid bool
+		if err := tx.QueryRow(ctx, `
+			SELECT EXISTS (
+				SELECT 1 FROM teams
+				WHERE id = $1::uuid AND org_id = $2::uuid AND department_id = $3::uuid
+				  AND archived_at IS NULL
+			)
+		`, *inv.TeamID, inv.OrgID, inv.DepartmentID).Scan(&valid); err != nil {
+			return nil, nil, fmt.Errorf("validate invitation team: %w", err)
+		}
+		if !valid {
+			return nil, nil, ErrNotFound
+		}
 	}
 
 	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtext($1))`, inv.OrgID+":"+inv.Email); err != nil {

@@ -85,11 +85,15 @@ func (s *Service) ListMyTasks(ctx context.Context, orgID, userID, view string, l
 	default:
 		return helpers.PagedResult[Task]{}, NewValidationError("view must be all, today, week, or overdue.")
 	}
+	canReadAll, _, err := s.viewerCapabilities(ctx, orgID, userID)
+	if err != nil {
+		return helpers.PagedResult[Task]{}, err
+	}
 	localNow := s.nowFn().In(s.loc)
 	todayStr := localNow.Format("2006-01-02")
 	weekEndStr := localNow.AddDate(0, 0, 7).Format("2006-01-02")
 
-	items, total, err := s.store.ListMyTasks(ctx, orgID, userID, v, todayStr, weekEndStr, lp)
+	items, total, err := s.store.ListMyTasks(ctx, orgID, userID, canReadAll, v, todayStr, weekEndStr, lp)
 	if err != nil {
 		return helpers.PagedResult[Task]{}, err
 	}
@@ -192,6 +196,9 @@ func (s *Service) CreateTask(ctx context.Context, orgID, actorID string, in Crea
 		if err != nil {
 			return nil, err
 		}
+	}
+	if err := s.authorizeAssignees(ctx, orgID, actorID, resolvedUsers, sourceRefID, includeLate); err != nil {
+		return nil, err
 	}
 
 	tk, err := s.store.CreateTask(ctx, orgID, actorID, in, resolvedUsers, sourceRefID, assignMode, includeLate, s.nowFn())
@@ -342,6 +349,9 @@ func (s *Service) AssignTask(ctx context.Context, orgID, actorID, taskID string,
 	if len(userIDs) == 0 {
 		return nil, NewValidationError("At least one assignee must be selected.")
 	}
+	if err := s.authorizeAssignees(ctx, orgID, actorID, userIDs, sourceRefID, includeLate); err != nil {
+		return nil, err
+	}
 
 	assignees, err := s.store.ReplaceTaskAssignees(ctx, orgID, actorID, taskID, mode, sourceRefID, includeLate, userIDs, proj.CompletionRule, s.nowFn())
 	if err != nil {
@@ -480,6 +490,9 @@ func (s *Service) BulkUpdate(ctx context.Context, orgID, actorID string, in Bulk
 		}
 		resolvedUsers, sourceRefID, err = s.store.ResolveAssigneeUserIDs(ctx, orgID, firstTask.ProjectID, *in.Assign)
 		if err != nil {
+			return nil, err
+		}
+		if err := s.authorizeAssignees(ctx, orgID, actorID, resolvedUsers, sourceRefID, includeLate); err != nil {
 			return nil, err
 		}
 	}
@@ -669,7 +682,7 @@ func (s *Service) viewerCapabilities(ctx context.Context, orgID, userID string) 
 	if s.rbac == nil {
 		return false, false, nil
 	}
-	canReadAll, err = s.rbac.Can(ctx, userID, "read", "projects", rbac.Scope{OrgID: orgID, Type: rbac.ScopeOrganization})
+	canReadAll, err = s.rbac.IsOrganizationOwnerOrAdmin(ctx, orgID, userID)
 	if err != nil {
 		return false, false, err
 	}
@@ -678,6 +691,34 @@ func (s *Service) viewerCapabilities(ctx context.Context, orgID, userID string) 
 		return false, false, err
 	}
 	return canReadAll, !canReadUsers, nil
+}
+
+func (s *Service) authorizeAssignees(ctx context.Context, orgID, actorID string, userIDs []string, sourceRefID *string, includeLate bool) error {
+	isOrgAdmin := false
+	var err error
+	if s.rbac != nil {
+		isOrgAdmin, err = s.rbac.IsOrganizationOwnerOrAdmin(ctx, orgID, actorID)
+		if err != nil {
+			return err
+		}
+	}
+	if len(userIDs) == 0 {
+		if isOrgAdmin {
+			return nil
+		}
+		return ErrForbidden
+	}
+	canAssign, err := s.store.CanAssignUsers(ctx, orgID, actorID, userIDs)
+	if err != nil {
+		return err
+	}
+	if !canAssign {
+		return ErrForbidden
+	}
+	if !isOrgAdmin && includeLate && sourceRefID != nil {
+		return ErrForbidden
+	}
+	return nil
 }
 
 func (s *Service) ensureCanAccessTaskProject(ctx context.Context, orgID, userID, projectID string) error {

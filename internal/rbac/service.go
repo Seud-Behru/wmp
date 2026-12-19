@@ -86,11 +86,61 @@ func (s *Service) GetEffectivePermissions(ctx context.Context, orgID, userID str
 	}, nil
 }
 
+// HasAnyRole checks persisted role assignments without treating permission grants as role membership.
+func (s *Service) HasAnyRole(ctx context.Context, orgID, userID string, roleNames ...string) (bool, error) {
+	assignments, err := s.store.ListUserRoleAssignments(ctx, orgID, userID)
+	if err != nil {
+		return false, fmt.Errorf("list user roles: %w", err)
+	}
+	wanted := make(map[string]struct{}, len(roleNames))
+	for _, name := range roleNames {
+		wanted[NormalizeRoleName(name)] = struct{}{}
+	}
+	for _, assignment := range assignments {
+		if _, ok := wanted[NormalizeRoleName(assignment.RoleName)]; ok {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// IsOrganizationOwnerOrAdmin requires an organization-scoped OWNER or ADMIN assignment.
+func (s *Service) IsOrganizationOwnerOrAdmin(ctx context.Context, orgID, userID string) (bool, error) {
+	assignments, err := s.store.ListUserRoleAssignments(ctx, orgID, userID)
+	if err != nil {
+		return false, fmt.Errorf("list user roles: %w", err)
+	}
+	for _, assignment := range assignments {
+		role := NormalizeRoleName(assignment.RoleName)
+		scope := normalizeScope(assignment.ScopeType)
+		if (role == "OWNER" || role == "ADMIN") && scope == ScopeOrganization &&
+			(assignment.ScopeID == nil || strings.TrimSpace(*assignment.ScopeID) == "") {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// NormalizeRoleName maps supported legacy role aliases to their canonical names.
+func NormalizeRoleName(role string) string {
+	name := strings.ToUpper(strings.TrimSpace(role))
+	switch name {
+	case "TEAM_LEAD":
+		return "TEAM_LEADER"
+	case "DEPT_HEAD":
+		return "DEPARTMENT_HEAD"
+	case "EMPLOYEE":
+		return "MEMBER"
+	default:
+		return name
+	}
+}
+
 func resolvePrimaryRole(roles []UserRoleAssignment) string {
 	best := ""
 	bestRank := 0
 	for _, r := range roles {
-		name := strings.ToUpper(strings.TrimSpace(r.RoleName))
+		name := NormalizeRoleName(r.RoleName)
 		if rank := rolePrecedence(name); rank > bestRank {
 			bestRank = rank
 			best = name

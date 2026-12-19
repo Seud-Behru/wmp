@@ -338,7 +338,7 @@ func TestInvitationsScopeRulesExpiryAndLifecycleTableDriven(t *testing.T) {
 		{"expiresAt above 90d rejected", adminID, CreateInvitationInput{Email: "a@simbatech.et", Role: RoleEmployee, DepartmentID: deptA, ExpiresAt: now.Add(91 * 24 * time.Hour)}, "VALIDATION_ERROR"},
 		{"team in wrong department rejected", adminID, CreateInvitationInput{Email: "a@simbatech.et", Role: RoleEmployee, DepartmentID: deptA, TeamID: &teamB, ExpiresAt: now.Add(24 * time.Hour)}, "VALIDATION_ERROR"},
 		{"already registered email rejected 409", adminID, CreateInvitationInput{Email: "Existing@simbatech.et", Role: RoleEmployee, DepartmentID: deptA, ExpiresAt: now.Add(24 * time.Hour)}, "ACCOUNT_EXISTS"},
-		{"dept head invites INTERN in own dept", headID, CreateInvitationInput{Email: "intern1@simbatech.et", Role: RoleIntern, DepartmentID: deptA, TeamID: &teamA, ExpiresAt: now.Add(48 * time.Hour)}, ""},
+		{"admin invites INTERN", adminID, CreateInvitationInput{Email: "intern1@simbatech.et", Role: RoleIntern, DepartmentID: deptA, TeamID: &teamA, ExpiresAt: now.Add(48 * time.Hour)}, ""},
 	}
 
 	for _, tc := range cases {
@@ -524,8 +524,7 @@ func TestInvitationsRoleSelectionTableDriven(t *testing.T) {
 				}
 
 				inv, err := svc.Create(ctx, orgID, inviter.id, input, RequestMeta{IP: "127.0.0.1"})
-				allowed := ((inviter.id == adminID || inviter.id == ownerID) && role != RoleOwner) ||
-					(inviter.id == headID && (role == RoleEmployee || role == RoleIntern))
+				allowed := (inviter.id == adminID || inviter.id == ownerID) && role != RoleOwner
 				if allowed {
 					if err != nil {
 						t.Fatalf("expected invite to be allowed, got %v", err)

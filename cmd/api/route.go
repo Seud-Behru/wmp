@@ -155,10 +155,13 @@ func registerOrgRoutes(mux *http.ServeMux, authH *auth.Handler, rbacSvc *rbac.Se
 	guard := func(action, resource, scope string, fn http.HandlerFunc) http.Handler {
 		return authH.RequireAuth(rbac.RequirePermission(rbacSvc, action, resource, scope)(fn))
 	}
+	ownerAdmin := func(fn http.HandlerFunc) http.Handler {
+		return authH.RequireAuth(rbac.RequireOrganizationOwnerOrAdmin(rbacSvc)(fn))
+	}
 
 	// Departments (tree)
 	mux.Handle("GET /api/v1/departments", guard("read", "teams", rbac.ScopeTeam, orgH.ListDepartments))
-	mux.Handle("POST /api/v1/departments", guard("create", "teams", rbac.ScopeDepartment, orgH.CreateDepartment))
+	mux.Handle("POST /api/v1/departments", ownerAdmin(orgH.CreateDepartment))
 	mux.Handle("GET /api/v1/departments/{id}", guard("read", "teams", rbac.ScopeTeam, orgH.GetDepartment))
 	mux.Handle("PATCH /api/v1/departments/{id}", guard("update", "teams", rbac.ScopeDepartment, orgH.UpdateDepartment))
 	mux.Handle("GET /api/v1/departments/{id}/members", guard("read", "teams", rbac.ScopeTeam, orgH.ListDepartmentMembers))
@@ -208,13 +211,16 @@ func registerProjectRoutes(mux *http.ServeMux, authH *auth.Handler, rbacSvc *rba
 	guard := func(action, resource, scope string, fn http.HandlerFunc) http.Handler {
 		return authH.RequireAuth(rbac.RequirePermission(rbacSvc, action, resource, scope)(fn))
 	}
+	ownerAdmin := func(fn http.HandlerFunc) http.Handler {
+		return authH.RequireAuth(rbac.RequireOrganizationOwnerOrAdmin(rbacSvc)(fn))
+	}
 
 	mux.Handle("GET /api/v1/project-categories", guard("read", "projects", rbac.ScopeProject, projH.ListCategories))
 	mux.Handle("POST /api/v1/project-categories", guard("create", "projects", rbac.ScopeDepartment, projH.CreateCategory))
 	mux.Handle("PATCH /api/v1/project-categories/{id}", guard("update", "projects", rbac.ScopeDepartment, projH.UpdateCategory))
 
 	mux.Handle("GET /api/v1/projects", guard("read", "projects", rbac.ScopeProject, projH.ListProjects))
-	mux.Handle("POST /api/v1/projects", guard("create", "projects", rbac.ScopeDepartment, projH.CreateProject))
+	mux.Handle("POST /api/v1/projects", ownerAdmin(projH.CreateProject))
 	mux.Handle("GET /api/v1/projects/{id}", guard("read", "projects", rbac.ScopeProject, projH.GetProject))
 	// Update, members, and milestones enforce project-level role or department RBAC inside the service (FR-RBAC-03).
 	mux.Handle("PATCH /api/v1/projects/{id}", authH.RequireAuth(http.HandlerFunc(projH.UpdateProject)))
@@ -360,11 +366,14 @@ func registerImportRoutes(mux *http.ServeMux, authH *auth.Handler, rbacSvc *rbac
 	guard := func(action, resource, scope string, fn http.HandlerFunc) http.Handler {
 		return authH.RequireAuth(rbac.RequirePermission(rbacSvc, action, resource, scope)(fn))
 	}
+	ownerAdmin := func(fn http.HandlerFunc) http.Handler {
+		return authH.RequireAuth(rbac.RequireOrganizationOwnerOrAdmin(rbacSvc)(fn))
+	}
 
-	mux.Handle("POST /api/v1/imports", uploadRL(guard("create", "imports", rbac.ScopeOrganization, impH.Upload)))
+	mux.Handle("POST /api/v1/imports", uploadRL(ownerAdmin(impH.Upload)))
 	mux.Handle("GET /api/v1/imports/{id}", guard("read", "imports", rbac.ScopeOrganization, impH.GetBatch))
-	mux.Handle("POST /api/v1/imports/{id}/commit", guard("create", "imports", rbac.ScopeOrganization, impH.Commit))
-	mux.Handle("POST /api/v1/imports/{id}/rollback", guard("create", "imports", rbac.ScopeOrganization, impH.Rollback))
+	mux.Handle("POST /api/v1/imports/{id}/commit", ownerAdmin(impH.Commit))
+	mux.Handle("POST /api/v1/imports/{id}/rollback", ownerAdmin(impH.Rollback))
 }
 
 func registerInvitationRoutes(mux *http.ServeMux, authH *auth.Handler, rbacSvc *rbac.Service, invH *invitations.Handler) {
@@ -375,11 +384,14 @@ func registerInvitationRoutes(mux *http.ServeMux, authH *auth.Handler, rbacSvc *
 	guard := func(action, resource, scope string, fn http.HandlerFunc) http.Handler {
 		return authH.RequireAuth(rbac.RequirePermission(rbacSvc, action, resource, scope)(fn))
 	}
+	ownerAdmin := func(fn http.HandlerFunc) http.Handler {
+		return authH.RequireAuth(rbac.RequireOrganizationOwnerOrAdmin(rbacSvc)(fn))
+	}
 
 	mux.Handle("GET /api/v1/invitations/validate", pubRL(http.HandlerFunc(invH.Validate)))
 	mux.Handle("POST /api/v1/auth/accept-invite", pubRL(http.HandlerFunc(invH.AcceptInvite)))
 
-	mux.Handle("POST /api/v1/invitations", guard("create", "invitations", rbac.ScopeDepartment, invH.Create))
+	mux.Handle("POST /api/v1/invitations", ownerAdmin(invH.Create))
 	mux.Handle("GET /api/v1/invitations", guard("read", "invitations", rbac.ScopeDepartment, invH.List))
 	mux.Handle("POST /api/v1/invitations/{id}/resend", guard("update", "invitations", rbac.ScopeDepartment, invH.Resend))
 	mux.Handle("DELETE /api/v1/invitations/{id}", guard("delete", "invitations", rbac.ScopeDepartment, invH.Revoke))

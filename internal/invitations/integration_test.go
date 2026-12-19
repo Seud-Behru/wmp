@@ -50,7 +50,7 @@ func TestInvitationsPostgresAndAuditIntegration(t *testing.T) {
 	defer pool.Close()
 
 	ctx := context.Background()
-	var orgID, deptID, teamID, adminID string
+	var orgID, deptID, teamID, adminID, managerID string
 	if err := pool.QueryRow(ctx, `INSERT INTO organizations (name) VALUES ($1) RETURNING id::text`, fmt.Sprintf("Inv Org %d", time.Now().UnixNano())).Scan(&orgID); err != nil {
 		t.Fatalf("insert org: %v", err)
 	}
@@ -73,6 +73,12 @@ func TestInvitationsPostgresAndAuditIntegration(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := pool.Exec(ctx, `INSERT INTO user_roles (org_id, user_id, role_id, scope_type) SELECT $1::uuid, $2::uuid, id, 'ORGANIZATION' FROM roles WHERE is_system = true AND name = 'ADMIN'`, orgID, adminID); err != nil {
+		t.Fatal(err)
+	}
+	if err := pool.QueryRow(ctx, `INSERT INTO users (org_id, email, full_name, status, email_verified_at) VALUES ($1::uuid, 'manager@inv.test', 'Manager', 'ACTIVE', now()) RETURNING id::text`, orgID).Scan(&managerID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, `INSERT INTO user_roles (org_id, user_id, role_id, scope_type) SELECT $1::uuid, $2::uuid, id, 'ORGANIZATION' FROM roles WHERE is_system = true AND name = 'MANAGER'`, orgID, managerID); err != nil {
 		t.Fatal(err)
 	}
 	if err := pool.QueryRow(ctx, `INSERT INTO departments (org_id, name) VALUES ($1::uuid, 'Engineering') RETURNING id::text`, orgID).Scan(&deptID); err != nil {
@@ -102,12 +108,16 @@ func TestInvitationsPostgresAndAuditIntegration(t *testing.T) {
 	mux.HandleFunc("GET /api/v1/invitations/validate", invH.Validate)
 	mux.HandleFunc("POST /api/v1/auth/accept-invite", invH.AcceptInvite)
 	mux.Handle("GET /api/v1/me/permissions", authH.RequireAuth(http.HandlerFunc(rbacH.MePermissions)))
-	mux.Handle("POST /api/v1/invitations", authH.RequireAuth(rbac.RequirePermission(rbacSvc, "create", "invitations", rbac.ScopeDepartment)(http.HandlerFunc(invH.Create))))
+	mux.Handle("POST /api/v1/invitations", authH.RequireAuth(rbac.RequireOrganizationOwnerOrAdmin(rbacSvc)(http.HandlerFunc(invH.Create))))
 	mux.Handle("GET /api/v1/invitations", authH.RequireAuth(rbac.RequirePermission(rbacSvc, "read", "invitations", rbac.ScopeDepartment)(http.HandlerFunc(invH.List))))
 	mux.Handle("POST /api/v1/invitations/{id}/resend", authH.RequireAuth(rbac.RequirePermission(rbacSvc, "update", "invitations", rbac.ScopeDepartment)(http.HandlerFunc(invH.Resend))))
 	mux.Handle("DELETE /api/v1/invitations/{id}", authH.RequireAuth(rbac.RequirePermission(rbacSvc, "delete", "invitations", rbac.ScopeDepartment)(http.HandlerFunc(invH.Revoke))))
 
 	adminTok, err := auth.SignAccessToken(cfg.JWTSecret, adminID, orgID, time.Now().UTC(), 15*time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	managerTok, err := auth.SignAccessToken(cfg.JWTSecret, managerID, orgID, time.Now().UTC(), 15*time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,8 +170,15 @@ func TestInvitationsPostgresAndAuditIntegration(t *testing.T) {
 		t.Fatalf("expected 403 on /auth/register, got %d", rr.Code)
 	}
 
-	// 2. Create invitation
+	// 2. Broad manager permissions do not authorize employee invitation.
 	exp1 := time.Now().UTC().Add(48 * time.Hour).Format(time.RFC3339)
+	if rr := doReq(http.MethodPost, "/api/v1/invitations", managerTok, map[string]any{
+		"email": "manager-invite@inv.test", "role": "INTERN", "departmentId": deptID, "expiresAt": exp1,
+	}); rr.Code != http.StatusForbidden {
+		t.Fatalf("expected MANAGER invitation to be forbidden, got %d: %s", rr.Code, rr.Body.String())
+	}
+
+	// Only organization administrators may create invitations.
 	rr := doReq(http.MethodPost, "/api/v1/invitations", adminTok, map[string]any{
 		"email": "newintern@inv.test", "role": "INTERN", "departmentId": deptID, "teamId": teamID, "expiresAt": exp1,
 	})

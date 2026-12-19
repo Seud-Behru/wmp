@@ -37,10 +37,13 @@ func (s *stubStore) GetProjectMemberRole(_ context.Context, _, _, _ string) (str
 func (s *stubStore) ResolveAssigneeUserIDs(_ context.Context, _, _ string, _ AssignTaskInput) ([]string, *string, error) {
 	return nil, nil, nil
 }
+func (s *stubStore) CanAssignUsers(context.Context, string, string, []string) (bool, error) {
+	return true, nil
+}
 func (s *stubStore) ListTasks(_ context.Context, _, _ string, _, _ bool, _, _, _ string, _ helpers.ListParams) ([]Task, int, error) {
 	return []Task{}, 0, nil
 }
-func (s *stubStore) ListMyTasks(_ context.Context, _, _, view, todayStr, weekEndStr string, _ helpers.ListParams) ([]Task, int, error) {
+func (s *stubStore) ListMyTasks(_ context.Context, _, _ string, _ bool, view, todayStr, weekEndStr string, _ helpers.ListParams) ([]Task, int, error) {
 	s.myTasksViewSeen = view
 	s.myTasksToday = todayStr
 	s.myTasksWeekEnd = weekEndStr

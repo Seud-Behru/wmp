@@ -120,7 +120,7 @@ func (s *Service) ensureCanAccessTask(ctx context.Context, orgID, userID, taskID
 	var canReadAll, isGuest bool
 	if s.rbac != nil {
 		var err error
-		canReadAll, err = s.rbac.Can(ctx, userID, "read", "projects", rbac.Scope{OrgID: orgID, Type: rbac.ScopeOrganization})
+		canReadAll, err = s.rbac.IsOrganizationOwnerOrAdmin(ctx, orgID, userID)
 		if err != nil {
 			return err
 		}

@@ -35,7 +35,7 @@ func (s *Service) GetProjectDashboard(ctx context.Context, orgID, viewerID, proj
 	canReadAll := false
 	if s.rbac != nil {
 		var err error
-		canReadAll, err = s.rbac.Can(ctx, viewerID, "read", "projects", rbac.Scope{OrgID: orgID, Type: rbac.ScopeOrganization})
+		canReadAll, err = s.rbac.IsOrganizationOwnerOrAdmin(ctx, orgID, viewerID)
 		if err != nil {
 			return nil, err
 		}

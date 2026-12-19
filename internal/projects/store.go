@@ -198,22 +198,18 @@ func (s *PostgresStore) ResolveRoleID(ctx context.Context, orgID, roleID, roleNa
 	return id, err
 }
 
-func (s *PostgresStore) ListProjects(ctx context.Context, orgID, viewerID string, canReadAll, isGuest bool, status, categoryID string, lp helpers.ListParams) ([]Project, int, error) {
+func (s *PostgresStore) ListProjects(ctx context.Context, orgID, viewerID string, canReadAll, _ bool, status, categoryID string, lp helpers.ListParams) ([]Project, int, error) {
 	visClause := ""
 	args := []any{orgID, status, nullableStr(categoryID), lp.Search}
 	if !canReadAll {
 		args = append(args, viewerID)
-		if isGuest {
-			visClause = ` AND EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id = p.id AND pm.user_id = $5::uuid)`
-		} else {
-			visClause = ` AND (
+		visClause = ` AND (
 				p.owner_id = $5::uuid
 				OR EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id = p.id AND pm.user_id = $5::uuid)
-				OR p.visibility = 'COMPANY'
-				OR (p.visibility = 'TEAM' AND p.team_id IS NOT NULL AND EXISTS (
+				OR (p.team_id IS NOT NULL AND EXISTS (
 					SELECT 1 FROM team_members tm WHERE tm.team_id = p.team_id AND tm.user_id = $5::uuid
 				))
-				OR (p.visibility = 'DEPARTMENT' AND p.department_id IS NOT NULL AND (
+				OR (p.department_id IS NOT NULL AND (
 					EXISTS (SELECT 1 FROM department_members dm WHERE dm.department_id = p.department_id AND dm.user_id = $5::uuid)
 					OR EXISTS (
 						SELECT 1 FROM team_members tm
@@ -222,7 +218,6 @@ func (s *PostgresStore) ListProjects(ctx context.Context, orgID, viewerID string
 					)
 				))
 			)`
-		}
 	}
 
 	var total int
@@ -496,7 +491,7 @@ func (s *PostgresStore) ArchiveOrDeleteProject(ctx context.Context, orgID, proje
 	return &DeleteProjectResult{Archived: false, Deleted: true, Status: "DELETED"}, nil
 }
 
-func (s *PostgresStore) CanUserAccessProject(ctx context.Context, orgID, userID string, proj *Project, isGuest bool) (bool, error) {
+func (s *PostgresStore) CanUserAccessProject(ctx context.Context, orgID, userID string, proj *Project, _ bool) (bool, error) {
 	if proj.OwnerID != nil && *proj.OwnerID == userID {
 		return true, nil
 	}
@@ -509,26 +504,19 @@ func (s *PostgresStore) CanUserAccessProject(ctx context.Context, orgID, userID 
 	if isMember {
 		return true, nil
 	}
-	if isGuest {
-		return false, nil
-	}
-
-	switch proj.Visibility {
-	case "COMPANY":
-		return true, nil
-	case "TEAM":
-		if proj.TeamID == nil {
-			return false, nil
-		}
+	if proj.TeamID != nil {
 		var inTeam bool
 		err := s.pool.QueryRow(ctx, `
 			SELECT EXISTS(SELECT 1 FROM team_members WHERE org_id = $1::uuid AND team_id = $2::uuid AND user_id = $3::uuid)
 		`, orgID, *proj.TeamID, userID).Scan(&inTeam)
-		return inTeam, err
-	case "DEPARTMENT":
-		if proj.DepartmentID == nil {
-			return false, nil
+		if err != nil {
+			return false, err
 		}
+		if inTeam {
+			return true, nil
+		}
+	}
+	if proj.DepartmentID != nil {
 		var inDept bool
 		err := s.pool.QueryRow(ctx, `
 			SELECT EXISTS(
@@ -539,10 +527,14 @@ func (s *PostgresStore) CanUserAccessProject(ctx context.Context, orgID, userID 
 				WHERE tm.org_id = $1::uuid AND t.department_id = $2::uuid AND tm.user_id = $3::uuid
 			)
 		`, orgID, *proj.DepartmentID, userID).Scan(&inDept)
-		return inDept, err
-	default: // PRIVATE
-		return false, nil
+		if err != nil {
+			return false, err
+		}
+		if inDept {
+			return true, nil
+		}
 	}
+	return false, nil
 }
 
 func (s *PostgresStore) GetProjectMemberRole(ctx context.Context, orgID, projectID, userID string) (string, error) {

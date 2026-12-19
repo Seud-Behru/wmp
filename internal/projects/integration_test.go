@@ -92,7 +92,8 @@ func TestProjectsIntegrationVisibilityMembersMilestonesAndCrossOrg(t *testing.T)
 		return uid, tok
 	}
 
-	_, owner1Tok := createUser(org1ID, "owner@p1.test", "OWNER")
+	owner1ID, owner1Tok := createUser(org1ID, "owner@p1.test", "OWNER")
+	_, manager1Tok := createUser(org1ID, "manager@p1.test", "MANAGER")
 	member1ID, member1Tok := createUser(org1ID, "member@p1.test", "MEMBER")
 	_, guest1Tok := createUser(org1ID, "guest@p1.test", "GUEST")
 	_, owner2Tok := createUser(org2ID, "owner@p2.test", "OWNER")
@@ -106,11 +107,14 @@ func TestProjectsIntegrationVisibilityMembersMilestonesAndCrossOrg(t *testing.T)
 	guard := func(action, resource, scope string, fn http.HandlerFunc) http.Handler {
 		return authH.RequireAuth(rbac.RequirePermission(rbacSvc, action, resource, scope)(fn))
 	}
+	ownerAdmin := func(fn http.HandlerFunc) http.Handler {
+		return authH.RequireAuth(rbac.RequireOrganizationOwnerOrAdmin(rbacSvc)(fn))
+	}
 
 	mux := http.NewServeMux()
 	mux.Handle("POST /api/v1/project-categories", guard("create", "projects", rbac.ScopeDepartment, projH.CreateCategory))
 	mux.Handle("GET /api/v1/projects", guard("read", "projects", rbac.ScopeProject, projH.ListProjects))
-	mux.Handle("POST /api/v1/projects", guard("create", "projects", rbac.ScopeDepartment, projH.CreateProject))
+	mux.Handle("POST /api/v1/projects", ownerAdmin(projH.CreateProject))
 	mux.Handle("GET /api/v1/projects/{id}", guard("read", "projects", rbac.ScopeProject, projH.GetProject))
 	mux.Handle("PATCH /api/v1/projects/{id}", authH.RequireAuth(http.HandlerFunc(projH.UpdateProject)))
 	mux.Handle("POST /api/v1/projects/{id}/members", authH.RequireAuth(http.HandlerFunc(projH.AddMember)))
@@ -134,12 +138,31 @@ func TestProjectsIntegrationVisibilityMembersMilestonesAndCrossOrg(t *testing.T)
 	var cat projects.Category
 	_ = json.Unmarshal(rec.Body.Bytes(), &cat)
 
+	if rec = doReq(http.MethodPost, "/api/v1/projects", manager1Tok, `{"key":"MGR","name":"Manager project","visibility":"COMPANY"}`); rec.Code != http.StatusForbidden {
+		t.Fatalf("expected MANAGER project creation to be forbidden, got %d: %s", rec.Code, rec.Body.String())
+	}
 	rec = doReq(http.MethodPost, "/api/v1/projects", owner1Tok, fmt.Sprintf(`{"key":"ERP","name":"ERP Core","categoryId":%q,"visibility":"PRIVATE","status":"ACTIVE"}`, cat.ID))
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("create project = %d: %s", rec.Code, rec.Body.String())
 	}
 	var privProj projects.Project
 	_ = json.Unmarshal(rec.Body.Bytes(), &privProj)
+
+	// COMPANY visibility alone does not grant access or reveal projects in list totals.
+	companyProj, err := projSvc.CreateProject(ctx, org1ID, owner1ID, projects.CreateProjectInput{
+		Key: "COMP", Name: "Unassigned Company Project", Visibility: "COMPANY",
+	}, projects.RequestMeta{})
+	if err != nil {
+		t.Fatalf("create COMPANY project: %v", err)
+	}
+	if rec = doReq(http.MethodGet, "/api/v1/projects/"+companyProj.ID, member1Tok, ""); rec.Code != http.StatusForbidden {
+		t.Fatalf("expected unassigned member denied on COMPANY project, got %d", rec.Code)
+	}
+	rec = doReq(http.MethodGet, "/api/v1/projects", member1Tok, "")
+	var memberProjects projects.ProjectsPage
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &memberProjects) != nil || memberProjects.Total != 0 {
+		t.Fatalf("expected empty accessible project list and total, got %d: %s", rec.Code, rec.Body.String())
+	}
 
 	// 2. AT-08: Non-member in org1 denied 403 on PRIVATE project; guest also denied
 	if rec = doReq(http.MethodGet, "/api/v1/projects/"+privProj.ID, member1Tok, ""); rec.Code != http.StatusForbidden {

@@ -97,6 +97,16 @@ func (s *Service) GetProject(ctx context.Context, orgID, viewerID, projectID str
 }
 
 func (s *Service) CreateProject(ctx context.Context, orgID, actorID string, in CreateProjectInput, meta RequestMeta) (*Project, error) {
+	if s.rbac != nil {
+		allowed, err := s.rbac.IsOrganizationOwnerOrAdmin(ctx, orgID, actorID)
+		if err != nil {
+			return nil, err
+		}
+		if !allowed {
+			return nil, ErrForbidden
+		}
+	}
+
 	in.Key = strings.ToUpper(strings.TrimSpace(in.Key))
 	in.Name = strings.TrimSpace(in.Name)
 	in.Description = strings.TrimSpace(in.Description)
@@ -433,7 +443,7 @@ func (s *Service) viewerCapabilities(ctx context.Context, orgID, userID string) 
 	if s.rbac == nil {
 		return false, false, nil
 	}
-	canReadAll, err = s.rbac.Can(ctx, userID, "read", "projects", rbac.Scope{OrgID: orgID, Type: rbac.ScopeOrganization})
+	canReadAll, err = s.rbac.IsOrganizationOwnerOrAdmin(ctx, orgID, userID)
 	if err != nil {
 		return false, false, err
 	}
@@ -465,6 +475,9 @@ func (s *Service) ensureCanReadProject(ctx context.Context, orgID, userID string
 }
 
 func (s *Service) ensureCanManageProject(ctx context.Context, orgID, userID string, proj *Project) error {
+	if err := s.ensureCanReadProject(ctx, orgID, userID, proj); err != nil {
+		return err
+	}
 	if proj.OwnerID != nil && *proj.OwnerID == userID {
 		return nil
 	}

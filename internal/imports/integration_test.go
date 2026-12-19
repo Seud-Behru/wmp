@@ -106,6 +106,7 @@ func TestImportsDryRunCommitIdempotencyRollbackAndCrossOrg(t *testing.T) {
 	}
 
 	_, admin1Tok := createUser(org1ID, "admin@imp1.test", "ADMIN")
+	_, manager1Tok := createUser(org1ID, "manager@imp1.test", "MANAGER")
 	_, mem1Tok := createUser(org1ID, "mem@imp1.test", "MEMBER")
 	_, admin2Tok := createUser(org2ID, "admin@imp2.test", "ADMIN")
 
@@ -119,10 +120,13 @@ func TestImportsDryRunCommitIdempotencyRollbackAndCrossOrg(t *testing.T) {
 	guard := func(action, resource, scope string, fn http.HandlerFunc) http.Handler {
 		return authH.RequireAuth(rbac.RequirePermission(rbacSvc, action, resource, scope)(fn))
 	}
-	mux.Handle("POST /api/v1/imports", guard("create", "imports", rbac.ScopeOrganization, impH.Upload))
+	ownerAdmin := func(fn http.HandlerFunc) http.Handler {
+		return authH.RequireAuth(rbac.RequireOrganizationOwnerOrAdmin(rbacSvc)(fn))
+	}
+	mux.Handle("POST /api/v1/imports", ownerAdmin(impH.Upload))
 	mux.Handle("GET /api/v1/imports/{id}", guard("read", "imports", rbac.ScopeOrganization, impH.GetBatch))
-	mux.Handle("POST /api/v1/imports/{id}/commit", guard("create", "imports", rbac.ScopeOrganization, impH.Commit))
-	mux.Handle("POST /api/v1/imports/{id}/rollback", guard("create", "imports", rbac.ScopeOrganization, impH.Rollback))
+	mux.Handle("POST /api/v1/imports/{id}/commit", ownerAdmin(impH.Commit))
+	mux.Handle("POST /api/v1/imports/{id}/rollback", ownerAdmin(impH.Rollback))
 
 	rawXLSX, err := os.ReadFile(filepath.Join("..", "..", "Intern_Training_Tracker.xlsx"))
 	if err != nil {
@@ -143,10 +147,20 @@ func TestImportsDryRunCommitIdempotencyRollbackAndCrossOrg(t *testing.T) {
 		mux.ServeHTTP(rr, req)
 		return rr
 	}
+	doReq := func(method, path, tok string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, nil)
+		req.Header.Set("Authorization", "Bearer "+tok)
+		rr := httptest.NewRecorder()
+		mux.ServeHTTP(rr, req)
+		return rr
+	}
 
 	// Non-admin denied 403
 	if rr := uploadWorkbook(mem1Tok); rr.Code != http.StatusForbidden {
 		t.Fatalf("expected 403 for member uploading import, got %d", rr.Code)
+	}
+	if rr := uploadWorkbook(manager1Tok); rr.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for MANAGER uploading import, got %d", rr.Code)
 	}
 
 	// 1. Dry-run upload writes 0 projects
@@ -158,6 +172,9 @@ func TestImportsDryRunCommitIdempotencyRollbackAndCrossOrg(t *testing.T) {
 	_ = json.Unmarshal(rr.Body.Bytes(), &batch1)
 	if batch1.Status != imports.StatusDryRun || !batch1.ValidationReport.Valid {
 		t.Fatalf("expected valid DRY_RUN batch, got %+v", batch1)
+	}
+	if rr := doReq(http.MethodPost, "/api/v1/imports/"+batch1.ID+"/commit", manager1Tok); rr.Code != http.StatusForbidden {
+		t.Fatalf("expected MANAGER provisioning commit to be forbidden, got %d: %s", rr.Code, rr.Body.String())
 	}
 	var projCnt int
 	_ = pool.QueryRow(ctx, `SELECT count(*) FROM projects WHERE org_id = $1::uuid`, org1ID).Scan(&projCnt)

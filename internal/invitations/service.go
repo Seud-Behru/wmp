@@ -100,15 +100,7 @@ func (s *Service) Create(ctx context.Context, orgID, actorID string, in CreateIn
 		return nil, err
 	}
 	if !actorScope.IsOrgAdmin {
-		if len(actorScope.HeadDeptIDs) == 0 {
-			return nil, ErrForbidden
-		}
-		if role != RoleEmployee && role != RoleIntern {
-			return nil, ErrForbidden
-		}
-		if in.DepartmentID == "" || !slices.Contains(actorScope.HeadDeptIDs, in.DepartmentID) {
-			return nil, ErrForbidden
-		}
+		return nil, ErrForbidden
 	}
 
 	deptName := "Organization"

@@ -99,6 +99,7 @@ func TestOrgCRUDMembersDirectoryPaginationAndCrossOrgIsolation(t *testing.T) {
 	}
 
 	_, owner1Tok := createUser(org1ID, "owner@o1.test", "OWNER")
+	_, manager1Tok := createUser(org1ID, "manager@o1.test", "MANAGER")
 	member1ID, member1Tok := createUser(org1ID, "member@o1.test", "MEMBER")
 	_, guest1Tok := createUser(org1ID, "guest@o1.test", "GUEST")
 	_, owner2Tok := createUser(org2ID, "owner@o2.test", "OWNER")
@@ -112,10 +113,13 @@ func TestOrgCRUDMembersDirectoryPaginationAndCrossOrgIsolation(t *testing.T) {
 	guard := func(action, resource, scope string, fn http.HandlerFunc) http.Handler {
 		return authH.RequireAuth(rbac.RequirePermission(rbacSvc, action, resource, scope)(fn))
 	}
+	ownerAdmin := func(fn http.HandlerFunc) http.Handler {
+		return authH.RequireAuth(rbac.RequireOrganizationOwnerOrAdmin(rbacSvc)(fn))
+	}
 
 	mux := http.NewServeMux()
 	mux.Handle("GET /api/v1/departments", guard("read", "teams", rbac.ScopeTeam, orgH.ListDepartments))
-	mux.Handle("POST /api/v1/departments", guard("create", "teams", rbac.ScopeDepartment, orgH.CreateDepartment))
+	mux.Handle("POST /api/v1/departments", ownerAdmin(orgH.CreateDepartment))
 	mux.Handle("GET /api/v1/departments/{id}", guard("read", "teams", rbac.ScopeTeam, orgH.GetDepartment))
 	mux.Handle("GET /api/v1/teams", guard("read", "teams", rbac.ScopeTeam, orgH.ListTeams))
 	mux.Handle("POST /api/v1/teams", guard("create", "teams", rbac.ScopeDepartment, orgH.CreateTeam))
@@ -146,6 +150,9 @@ func TestOrgCRUDMembersDirectoryPaginationAndCrossOrgIsolation(t *testing.T) {
 	}
 
 	// 1. Department tree + team + group + program creation in org1
+	if rec := doReq(http.MethodPost, "/api/v1/departments", manager1Tok, `{"name":"Manager department"}`); rec.Code != http.StatusForbidden {
+		t.Fatalf("expected MANAGER department creation to be forbidden, got %d: %s", rec.Code, rec.Body.String())
+	}
 	rec := doReq(http.MethodPost, "/api/v1/departments", owner1Tok, `{"name":"Technology"}`)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("create dept = %d: %s", rec.Code, rec.Body.String())

@@ -87,6 +87,16 @@ func (s *Service) GetDepartment(ctx context.Context, orgID, deptID string) (*Dep
 
 // CreateDepartment validates name and same-org parent/head before inserting into the department tree (FR-ORG-02).
 func (s *Service) CreateDepartment(ctx context.Context, orgID, actorID string, in CreateDepartmentInput, meta RequestMeta) (*Department, error) {
+	if s.rbac != nil {
+		allowed, err := s.rbac.IsOrganizationOwnerOrAdmin(ctx, orgID, actorID)
+		if err != nil {
+			return nil, err
+		}
+		if !allowed {
+			return nil, ErrForbidden
+		}
+	}
+
 	in.Name = strings.TrimSpace(in.Name)
 	if len(in.Name) < 2 || len(in.Name) > 120 {
 		return nil, NewValidationError("Department name must be between 2 and 120 characters.")

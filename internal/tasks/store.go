@@ -21,9 +21,10 @@ type Store interface {
 	CanAccessProject(ctx context.Context, orgID, userID string, proj *ProjectRef, isGuest bool) (bool, error)
 	GetProjectMemberRole(ctx context.Context, orgID, projectID, userID string) (string, error)
 	ResolveAssigneeUserIDs(ctx context.Context, orgID, projectID string, in AssignTaskInput) ([]string, *string, error)
+	CanAssignUsers(ctx context.Context, orgID, actorID string, userIDs []string) (bool, error)
 
 	ListTasks(ctx context.Context, orgID, viewerID string, canReadAll, isGuest bool, projectID, status, priority string, lp helpers.ListParams) ([]Task, int, error)
-	ListMyTasks(ctx context.Context, orgID, userID, view, todayStr, weekEndStr string, lp helpers.ListParams) ([]Task, int, error)
+	ListMyTasks(ctx context.Context, orgID, userID string, canReadAll bool, view, todayStr, weekEndStr string, lp helpers.ListParams) ([]Task, int, error)
 	GetTask(ctx context.Context, orgID, taskID string) (*Task, error)
 	CreateTask(ctx context.Context, orgID, actorID string, in CreateTaskInput, resolvedUsers []string, sourceRefID *string, assignMode string, includeLate bool, now time.Time) (*Task, error)
 	UpdateTask(ctx context.Context, orgID, actorID, taskID string, in UpdateTaskInput, now time.Time) (*Task, error)
@@ -88,7 +89,7 @@ func (s *PostgresStore) MilestoneExistsInProject(ctx context.Context, orgID, pro
 	return ok, err
 }
 
-func (s *PostgresStore) CanAccessProject(ctx context.Context, orgID, userID string, proj *ProjectRef, isGuest bool) (bool, error) {
+func (s *PostgresStore) CanAccessProject(ctx context.Context, orgID, userID string, proj *ProjectRef, _ bool) (bool, error) {
 	if proj.OwnerID != nil && *proj.OwnerID == userID {
 		return true, nil
 	}
@@ -101,25 +102,19 @@ func (s *PostgresStore) CanAccessProject(ctx context.Context, orgID, userID stri
 	if isMember {
 		return true, nil
 	}
-	if isGuest {
-		return false, nil
-	}
-	switch proj.Visibility {
-	case "COMPANY":
-		return true, nil
-	case "TEAM":
-		if proj.TeamID == nil {
-			return false, nil
-		}
+	if proj.TeamID != nil {
 		var ok bool
 		err := s.pool.QueryRow(ctx, `
 			SELECT EXISTS(SELECT 1 FROM team_members WHERE org_id = $1::uuid AND team_id = $2::uuid AND user_id = $3::uuid)
 		`, orgID, *proj.TeamID, userID).Scan(&ok)
-		return ok, err
-	case "DEPARTMENT":
-		if proj.DepartmentID == nil {
-			return false, nil
+		if err != nil {
+			return false, err
 		}
+		if ok {
+			return true, nil
+		}
+	}
+	if proj.DepartmentID != nil {
 		var ok bool
 		err := s.pool.QueryRow(ctx, `
 			SELECT EXISTS(
@@ -129,10 +124,14 @@ func (s *PostgresStore) CanAccessProject(ctx context.Context, orgID, userID stri
 				WHERE tm.org_id = $1::uuid AND t.department_id = $2::uuid AND tm.user_id = $3::uuid
 			)
 		`, orgID, *proj.DepartmentID, userID).Scan(&ok)
-		return ok, err
-	default:
-		return false, nil
+		if err != nil {
+			return false, err
+		}
+		if ok {
+			return true, nil
+		}
 	}
+	return false, nil
 }
 
 func (s *PostgresStore) GetProjectMemberRole(ctx context.Context, orgID, projectID, userID string) (string, error) {
@@ -147,6 +146,81 @@ func (s *PostgresStore) GetProjectMemberRole(ctx context.Context, orgID, project
 		return "", nil
 	}
 	return name, err
+}
+
+// CanAssignUsers checks every resolved assignee against the actor's persisted role scopes.
+func (s *PostgresStore) CanAssignUsers(ctx context.Context, orgID, actorID string, userIDs []string) (bool, error) {
+	if len(userIDs) == 0 {
+		return false, nil
+	}
+	var allowed bool
+	err := s.pool.QueryRow(ctx, `
+		SELECT
+			EXISTS (
+				SELECT 1
+				FROM user_roles ur
+				JOIN roles r ON r.id = ur.role_id
+				WHERE ur.org_id = $1::uuid AND ur.user_id = $2::uuid
+				  AND ur.scope_type = 'ORGANIZATION' AND ur.scope_id IS NULL
+				  AND upper(r.name) IN ('OWNER', 'ADMIN')
+			)
+			OR NOT EXISTS (
+				SELECT 1
+				FROM unnest($3::uuid[]) AS target(user_id)
+				WHERE target.user_id <> $2::uuid
+				  AND NOT (
+					EXISTS (
+						SELECT 1
+						FROM departments d
+						WHERE d.org_id = $1::uuid AND d.archived_at IS NULL
+						  AND (
+							d.head_id = $2::uuid
+							OR EXISTS (
+								SELECT 1 FROM user_roles ur
+								JOIN roles r ON r.id = ur.role_id
+								WHERE ur.org_id = $1::uuid AND ur.user_id = $2::uuid
+								  AND ur.scope_type = 'DEPARTMENT' AND ur.scope_id = d.id
+								  AND upper(r.name) IN ('DEPARTMENT_HEAD', 'DEPT_HEAD')
+							)
+						  )
+						  AND (
+							EXISTS (
+								SELECT 1 FROM department_members dm
+								WHERE dm.org_id = $1::uuid AND dm.department_id = d.id
+								  AND dm.user_id = target.user_id
+							)
+							OR EXISTS (
+								SELECT 1 FROM team_members tm
+								JOIN teams t ON t.id = tm.team_id AND t.org_id = tm.org_id
+								WHERE tm.org_id = $1::uuid AND t.department_id = d.id
+								  AND tm.user_id = target.user_id
+							)
+						  )
+					)
+					OR EXISTS (
+						SELECT 1
+						FROM teams t
+						WHERE t.org_id = $1::uuid AND t.archived_at IS NULL
+						  AND (
+							t.lead_id = $2::uuid
+							OR EXISTS (
+								SELECT 1 FROM user_roles ur
+								JOIN roles r ON r.id = ur.role_id
+								WHERE ur.org_id = $1::uuid AND ur.user_id = $2::uuid
+								  AND ur.scope_type = 'TEAM' AND ur.scope_id = t.id
+								  AND upper(r.name) IN ('TEAM_LEADER', 'TEAM_LEAD')
+							)
+						  )
+						  AND EXISTS (
+							SELECT 1 FROM team_members tm
+							WHERE tm.org_id = $1::uuid AND tm.team_id = t.id
+							  AND tm.user_id = target.user_id
+						  )
+					)
+				  )
+			)
+	`, orgID, actorID, userIDs).Scan(&allowed)
+	return allowed, err
 }
 
 // ResolveAssigneeUserIDs expands ONE, SELECTED, TEAM, GROUP, PROGRAM, ROLE, or PROJECT into active org user UUIDs (BR-03).
@@ -193,6 +267,13 @@ func (s *PostgresStore) ResolveAssigneeUserIDs(ctx context.Context, orgID, proje
 		}
 		if len(out) == 0 {
 			return nil, nil, NewValidationError("At least one active assignee in this organization must be selected.")
+		}
+		requested := make(map[string]struct{}, len(in.UserIds))
+		for _, id := range in.UserIds {
+			requested[id] = struct{}{}
+		}
+		if len(out) != len(requested) {
+			return nil, nil, NewValidationError("Every selected assignee must be active and belong to this organization.")
 		}
 		return out, nil, rows.Err()
 
@@ -276,27 +357,22 @@ func (s *PostgresStore) ResolveAssigneeUserIDs(ctx context.Context, orgID, proje
 	}
 }
 
-func (s *PostgresStore) ListTasks(ctx context.Context, orgID, viewerID string, canReadAll, isGuest bool, projectID, status, priority string, lp helpers.ListParams) ([]Task, int, error) {
+func (s *PostgresStore) ListTasks(ctx context.Context, orgID, viewerID string, canReadAll, _ bool, projectID, status, priority string, lp helpers.ListParams) ([]Task, int, error) {
 	visClause := ""
 	args := []any{orgID, nullableStr(projectID), status, priority, lp.Search}
 	if !canReadAll {
 		args = append(args, viewerID)
-		if isGuest {
-			visClause = ` AND EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id = t.project_id AND pm.user_id = $6::uuid)`
-		} else {
-			visClause = ` AND (
+		visClause = ` AND (
 				p.owner_id = $6::uuid
 				OR EXISTS (SELECT 1 FROM project_members pm WHERE pm.project_id = t.project_id AND pm.user_id = $6::uuid)
-				OR p.visibility = 'COMPANY'
-				OR (p.visibility = 'TEAM' AND p.team_id IS NOT NULL AND EXISTS (
+				OR (p.team_id IS NOT NULL AND EXISTS (
 					SELECT 1 FROM team_members tm WHERE tm.team_id = p.team_id AND tm.user_id = $6::uuid
 				))
-				OR (p.visibility = 'DEPARTMENT' AND p.department_id IS NOT NULL AND (
+				OR (p.department_id IS NOT NULL AND (
 					EXISTS (SELECT 1 FROM department_members dm WHERE dm.department_id = p.department_id AND dm.user_id = $6::uuid)
 					OR EXISTS (SELECT 1 FROM team_members tm JOIN teams tm2 ON tm2.id = tm.team_id WHERE tm2.department_id = p.department_id AND tm.user_id = $6::uuid)
 				))
 			)`
-		}
 	}
 
 	var total int
@@ -362,7 +438,7 @@ func (s *PostgresStore) ListTasks(ctx context.Context, orgID, viewerID string, c
 	return items, total, nil
 }
 
-func (s *PostgresStore) ListMyTasks(ctx context.Context, orgID, userID, view, todayStr, weekEndStr string, lp helpers.ListParams) ([]Task, int, error) {
+func (s *PostgresStore) ListMyTasks(ctx context.Context, orgID, userID string, canReadAll bool, view, todayStr, weekEndStr string, lp helpers.ListParams) ([]Task, int, error) {
 	viewFilter := ""
 	args := []any{orgID, userID}
 	switch view {
@@ -385,11 +461,29 @@ func (s *PostgresStore) ListMyTasks(ctx context.Context, orgID, userID, view, to
 			AND (t.due_at < now() OR (t.due_at IS NULL AND t.due_date < $3::date))`
 		args = append(args, todayStr)
 	}
+	if !canReadAll {
+		viewerArg := len(args) + 1
+		viewFilter += fmt.Sprintf(` AND (
+			p.owner_id = $%d::uuid
+			OR EXISTS (SELECT 1 FROM project_members pm WHERE pm.org_id = p.org_id AND pm.project_id = p.id AND pm.user_id = $%d::uuid)
+			OR EXISTS (SELECT 1 FROM team_members tm WHERE tm.org_id = p.org_id AND tm.team_id = p.team_id AND tm.user_id = $%d::uuid)
+			OR EXISTS (
+				SELECT 1 FROM department_members dm
+				WHERE dm.org_id = p.org_id AND dm.department_id = p.department_id AND dm.user_id = $%d::uuid
+				UNION ALL
+				SELECT 1 FROM team_members tm
+				JOIN teams t ON t.id = tm.team_id AND t.org_id = tm.org_id
+				WHERE tm.org_id = p.org_id AND t.department_id = p.department_id AND tm.user_id = $%d::uuid
+			)
+		)`, viewerArg, viewerArg, viewerArg, viewerArg, viewerArg)
+		args = append(args, userID)
+	}
 
 	var total int
 	countSQL := `
 		SELECT count(*)
 		FROM tasks t
+		JOIN projects p ON p.id = t.project_id
 		JOIN task_assignees ta ON ta.task_id = t.id AND ta.user_id = $2::uuid AND ta.withdrawn_at IS NULL
 		WHERE t.org_id = $1::uuid AND t.archived_at IS NULL
 	` + viewFilter

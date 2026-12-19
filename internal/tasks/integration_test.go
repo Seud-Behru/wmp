@@ -157,6 +157,149 @@ func TestTasksIntegrationConcurrencyCompletionRulesLateJoinersAndHierarchy(t *te
 	if err != nil {
 		t.Fatalf("create project any_done: %v", err)
 	}
+	if _, err := projSvc.AddMember(ctx, org1ID, owner1ID, projAll.ID, projects.AddProjectMemberInput{UserID: memberAID}, projects.RequestMeta{}); err != nil {
+		t.Fatalf("add memberA to project: %v", err)
+	}
+
+	// Members may create only self-assigned tasks; indirect groups are validated after expansion.
+	rr := doReq(http.MethodPost, "/api/v1/tasks", memberATok, tasks.CreateTaskInput{
+		ProjectID: projAll.ID, Title: "Self-assigned member task",
+		Assign: &tasks.AssignTaskInput{Mode: "ONE", UserID: memberAID},
+	})
+	if rr.Code != http.StatusCreated {
+		t.Fatalf("member self-assignment failed: %d %s", rr.Code, rr.Body.String())
+	}
+	var selfTask tasks.Task
+	if err := json.Unmarshal(rr.Body.Bytes(), &selfTask); err != nil || len(selfTask.Assignees) != 1 || selfTask.Assignees[0].UserID != memberAID {
+		t.Fatalf("expected exactly the member as assignee, got %+v err=%v", selfTask.Assignees, err)
+	}
+	var seqBefore, seqAfter int
+	if err := pool.QueryRow(ctx, `SELECT last_seq FROM project_counters WHERE project_id = $1::uuid`, projAll.ID).Scan(&seqBefore); err != nil {
+		t.Fatalf("read project sequence before denied request: %v", err)
+	}
+	if rr := doReq(http.MethodPost, "/api/v1/tasks", memberATok, tasks.CreateTaskInput{
+		ProjectID: projAll.ID, Title: "Assign another member",
+		Assign: &tasks.AssignTaskInput{Mode: "ONE", UserID: memberBID},
+	}); rr.Code != http.StatusForbidden {
+		t.Fatalf("expected forbidden when member assigns another user, got %d: %s", rr.Code, rr.Body.String())
+	}
+	if err := pool.QueryRow(ctx, `SELECT last_seq FROM project_counters WHERE project_id = $1::uuid`, projAll.ID).Scan(&seqAfter); err != nil || seqAfter != seqBefore {
+		t.Fatalf("unauthorized task creation consumed sequence: before=%d after=%d err=%v", seqBefore, seqAfter, err)
+	}
+	taskGroup, err := orgSvc.CreateGroup(ctx, org1ID, owner1ID, org.CreateGroupInput{Name: "Mixed member task group"}, org.RequestMeta{})
+	if err != nil {
+		t.Fatalf("create mixed task group: %v", err)
+	}
+	for _, uid := range []string{memberAID, memberBID} {
+		if err := orgSvc.AddGroupMember(ctx, org1ID, owner1ID, taskGroup.ID, uid, org.RequestMeta{}); err != nil {
+			t.Fatalf("add group member: %v", err)
+		}
+	}
+	if rr := doReq(http.MethodPost, "/api/v1/tasks", memberATok, tasks.CreateTaskInput{
+		ProjectID: projAll.ID, Title: "Assign group members",
+		Assign: &tasks.AssignTaskInput{Mode: "GROUP", TargetID: taskGroup.ID},
+	}); rr.Code != http.StatusForbidden {
+		t.Fatalf("expected forbidden when resolved group includes another user, got %d: %s", rr.Code, rr.Body.String())
+	}
+
+	// Department heads and team leads may assign within their persisted scope only.
+	scopeDept, err := orgSvc.CreateDepartment(ctx, org1ID, owner1ID, org.CreateDepartmentInput{Name: "Task Assignment Scope"}, org.RequestMeta{})
+	if err != nil {
+		t.Fatalf("create task assignment department: %v", err)
+	}
+	scopeTeam, err := orgSvc.CreateTeam(ctx, org1ID, owner1ID, org.CreateTeamInput{Name: "Task Assignment Team", DepartmentID: &scopeDept.ID}, org.RequestMeta{})
+	if err != nil {
+		t.Fatalf("create task assignment team: %v", err)
+	}
+	if err := orgSvc.AddDepartmentMember(ctx, org1ID, owner1ID, scopeDept.ID, memberAID, org.RequestMeta{}); err != nil {
+		t.Fatalf("add department assignee: %v", err)
+	}
+	if err := orgSvc.AddTeamMember(ctx, org1ID, owner1ID, scopeTeam.ID, memberAID, org.RequestMeta{}); err != nil {
+		t.Fatalf("add team assignee: %v", err)
+	}
+	var deptHeadID, teamLeadID, deptHeadRoleID string
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO users (org_id, email, full_name, status, email_verified_at)
+		VALUES ($1::uuid, $2, 'Department Head', 'ACTIVE', now()) RETURNING id::text
+	`, org1ID, fmt.Sprintf("dept-head-%d@tasks.test", time.Now().UnixNano())).Scan(&deptHeadID); err != nil {
+		t.Fatalf("insert department head: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO roles (org_id, name, is_system) VALUES ($1::uuid, 'DEPARTMENT_HEAD', false) RETURNING id::text
+	`, org1ID).Scan(&deptHeadRoleID); err != nil {
+		t.Fatalf("insert department head role: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO role_permissions (role_id, permission_id, scope)
+		SELECT $1::uuid, id, 'PROJECT' FROM permissions WHERE resource = 'tasks' AND action = 'create'
+	`, deptHeadRoleID); err != nil {
+		t.Fatalf("grant department head task creation: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO user_roles (org_id, user_id, role_id, scope_type, scope_id)
+		VALUES ($1::uuid, $2::uuid, $3::uuid, 'DEPARTMENT', $4::uuid)
+	`, org1ID, deptHeadID, deptHeadRoleID, scopeDept.ID); err != nil {
+		t.Fatalf("assign department head role: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE departments SET head_id = $2::uuid WHERE id = $1::uuid`, scopeDept.ID, deptHeadID); err != nil {
+		t.Fatalf("set department head: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO users (org_id, email, full_name, status, email_verified_at)
+		VALUES ($1::uuid, $2, 'Team Lead', 'ACTIVE', now()) RETURNING id::text
+	`, org1ID, fmt.Sprintf("team-lead-%d@tasks.test", time.Now().UnixNano())).Scan(&teamLeadID); err != nil {
+		t.Fatalf("insert team lead: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO user_roles (org_id, user_id, role_id, scope_type, scope_id)
+		SELECT $1::uuid, $2::uuid, id, 'TEAM', $3::uuid FROM roles WHERE is_system = true AND name = 'TEAM_LEAD'
+	`, org1ID, teamLeadID, scopeTeam.ID); err != nil {
+		t.Fatalf("assign team lead role: %v", err)
+	}
+	for _, entry := range []struct {
+		userID string
+		role   string
+	}{
+		{deptHeadID, "department head"},
+		{teamLeadID, "team lead"},
+	} {
+		if _, err := projSvc.AddMember(ctx, org1ID, owner1ID, projAll.ID, projects.AddProjectMemberInput{UserID: entry.userID}, projects.RequestMeta{}); err != nil {
+			t.Fatalf("add %s to project: %v", entry.role, err)
+		}
+	}
+	deptHeadTok, _ := auth.SignAccessToken(cfg.JWTSecret, deptHeadID, org1ID, time.Now().UTC(), 15*time.Minute)
+	teamLeadTok, _ := auth.SignAccessToken(cfg.JWTSecret, teamLeadID, org1ID, time.Now().UTC(), 15*time.Minute)
+	for _, tc := range []struct {
+		name  string
+		token string
+		allow bool
+	}{
+		{"department head in scope", deptHeadTok, true},
+		{"team lead in scope", teamLeadTok, true},
+	} {
+		rr := doReq(http.MethodPost, "/api/v1/tasks", tc.token, tasks.CreateTaskInput{
+			ProjectID: projAll.ID, Title: tc.name,
+			Assign: &tasks.AssignTaskInput{Mode: "ONE", UserID: memberAID},
+		})
+		if rr.Code != http.StatusCreated {
+			t.Fatalf("%s could not assign within scope: %d %s", tc.name, rr.Code, rr.Body.String())
+		}
+	}
+	for _, tc := range []struct {
+		name  string
+		token string
+	}{
+		{"department head outside scope", deptHeadTok},
+		{"team lead outside scope", teamLeadTok},
+	} {
+		rr := doReq(http.MethodPost, "/api/v1/tasks", tc.token, tasks.CreateTaskInput{
+			ProjectID: projAll.ID, Title: tc.name,
+			Assign: &tasks.AssignTaskInput{Mode: "ONE", UserID: memberBID},
+		})
+		if rr.Code != http.StatusForbidden {
+			t.Fatalf("expected %s assignment denied, got %d: %s", tc.name, rr.Code, rr.Body.String())
+		}
+	}
 
 	// 1. 50 concurrent task creations -> 50 unique keys CONC-1..CONC-50
 	const totalConcurrent = 50
@@ -167,7 +310,7 @@ func TestTasksIntegrationConcurrencyCompletionRulesLateJoinersAndHierarchy(t *te
 		wg.Add(1)
 		go func(idx int) {
 			defer wg.Done()
-			rr := doReq(http.MethodPost, "/api/v1/tasks", owner1Tok, tasks.CreateTaskInput{
+			rr = doReq(http.MethodPost, "/api/v1/tasks", owner1Tok, tasks.CreateTaskInput{
 				ProjectID: projAll.ID,
 				Title:     fmt.Sprintf("Concurrent task %d", idx),
 			})
@@ -201,7 +344,7 @@ func TestTasksIntegrationConcurrencyCompletionRulesLateJoinersAndHierarchy(t *te
 	}
 
 	// 2. AT-01: ALL_DONE stays IN_PROGRESS until all active assignees are DONE
-	rr := doReq(http.MethodPost, "/api/v1/tasks", owner1Tok, tasks.CreateTaskInput{
+	rr = doReq(http.MethodPost, "/api/v1/tasks", owner1Tok, tasks.CreateTaskInput{
 		ProjectID: projAll.ID,
 		Title:     "All Done Rule Task",
 		Assign:    &tasks.AssignTaskInput{Mode: "SELECTED", UserIds: []string{memberAID, memberBID}},

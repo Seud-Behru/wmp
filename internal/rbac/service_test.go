@@ -7,14 +7,15 @@ import (
 
 type fakeStore struct {
 	grants map[string][]GrantRow
+	roles  map[string][]UserRoleAssignment
 }
 
 func (f *fakeStore) ListUserGrants(_ context.Context, orgID, userID string) ([]GrantRow, error) {
 	return f.grants[orgID+":"+userID], nil
 }
 
-func (f *fakeStore) ListUserRoleAssignments(context.Context, string, string) ([]UserRoleAssignment, error) {
-	return nil, nil
+func (f *fakeStore) ListUserRoleAssignments(_ context.Context, orgID, userID string) ([]UserRoleAssignment, error) {
+	return f.roles[orgID+":"+userID], nil
 }
 func (f *fakeStore) ListRoles(context.Context, string) ([]Role, error) { return nil, nil }
 func (f *fakeStore) GetRoleByID(context.Context, string, string) (*Role, error) {
@@ -137,5 +138,55 @@ func TestGetEffectivePermissionsPrecedenceAndEmptyDefaults(t *testing.T) {
 	}
 	if emptyEff.Roles == nil || emptyEff.Permissions == nil {
 		t.Fatalf("expected non-nil empty slices for JSON marshaling")
+	}
+}
+
+func TestRoleChecksIgnorePermissionWildcardsAndNormalizeAliases(t *testing.T) {
+	ctx := context.Background()
+	orgID := "org-1"
+	managerScopeID := "dept-1"
+	store := &fakeStore{
+		grants: map[string][]GrantRow{
+			orgID + ":manager": {
+				{RoleName: "MANAGER", ScopeType: ScopeOrganization, Resource: "*", Action: "*", PermScope: ScopeOrganization},
+			},
+		},
+		roles: map[string][]UserRoleAssignment{
+			orgID + ":manager": {{RoleName: "MANAGER", ScopeType: ScopeOrganization}},
+			orgID + ":lead": {
+				{RoleName: "TEAM_LEAD", ScopeType: ScopeTeam, ScopeID: &managerScopeID},
+				{RoleName: "DEPT_HEAD", ScopeType: ScopeDepartment, ScopeID: &managerScopeID},
+			},
+			orgID + ":owner":        {{RoleName: "OWNER", ScopeType: ScopeOrganization}},
+			orgID + ":scoped-admin": {{RoleName: "ADMIN", ScopeType: ScopeDepartment, ScopeID: &managerScopeID}},
+		},
+	}
+	svc := NewService(store, nil)
+
+	for _, tc := range []struct {
+		userID string
+		role   string
+		want   bool
+	}{
+		{userID: "manager", role: "OWNER", want: false},
+		{userID: "manager", role: "ADMIN", want: false},
+		{userID: "lead", role: "TEAM_LEADER", want: true},
+		{userID: "lead", role: "DEPARTMENT_HEAD", want: true},
+		{userID: "owner", role: "OWNER", want: true},
+	} {
+		got, err := svc.HasAnyRole(ctx, orgID, tc.userID, tc.role)
+		if err != nil || got != tc.want {
+			t.Fatalf("HasAnyRole(%q, %q) = %v, %v; want %v", tc.userID, tc.role, got, err, tc.want)
+		}
+	}
+
+	if allowed, err := svc.IsOrganizationOwnerOrAdmin(ctx, orgID, "manager"); err != nil || allowed {
+		t.Fatalf("manager's wildcard permissions must not grant owner/admin: %v, %v", allowed, err)
+	}
+	if allowed, err := svc.IsOrganizationOwnerOrAdmin(ctx, orgID, "scoped-admin"); err != nil || allowed {
+		t.Fatalf("scoped admin assignment must not grant organization-wide access: %v, %v", allowed, err)
+	}
+	if allowed, err := svc.IsOrganizationOwnerOrAdmin(ctx, orgID, "owner"); err != nil || !allowed {
+		t.Fatalf("organization owner should be recognized: %v, %v", allowed, err)
 	}
 }

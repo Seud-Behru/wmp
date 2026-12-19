@@ -118,48 +118,35 @@ func (s *PostgresStore) GetPersonalDashboardData(ctx context.Context, orgID, use
 }
 
 func (s *PostgresStore) CanAccessProjectDashboard(ctx context.Context, orgID, userID, projectID string, canReadAll bool) (bool, error) {
-	var visibility string
-	var deptID, teamID, ownerID *string
+	var allowed bool
 	err := s.pool.QueryRow(ctx, `
-		SELECT visibility, department_id::text, team_id::text, owner_id::text
-		FROM projects WHERE id = $1::uuid AND org_id = $2::uuid
-	`, projectID, orgID).Scan(&visibility, &deptID, &teamID, &ownerID)
+		SELECT EXISTS (
+			SELECT 1
+			FROM projects p
+			WHERE p.id = $1::uuid AND p.org_id = $2::uuid
+			  AND (
+				$3::boolean
+				OR p.owner_id = $4::uuid
+				OR EXISTS (SELECT 1 FROM project_members pm WHERE pm.org_id = p.org_id AND pm.project_id = p.id AND pm.user_id = $4::uuid)
+				OR EXISTS (SELECT 1 FROM team_members tm WHERE tm.org_id = p.org_id AND tm.team_id = p.team_id AND tm.user_id = $4::uuid)
+				OR EXISTS (
+					SELECT 1 FROM department_members dm
+					WHERE dm.org_id = p.org_id AND dm.department_id = p.department_id AND dm.user_id = $4::uuid
+					UNION ALL
+					SELECT 1 FROM team_members tm
+					JOIN teams t ON t.id = tm.team_id AND t.org_id = tm.org_id
+					WHERE tm.org_id = p.org_id AND t.department_id = p.department_id AND tm.user_id = $4::uuid
+				)
+			  )
+		)
+	`, projectID, orgID, canReadAll, userID).Scan(&allowed)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, ErrNotFound
 	}
 	if err != nil {
 		return false, err
 	}
-	if canReadAll || (ownerID != nil && *ownerID == userID) {
-		return true, nil
-	}
-	var isMember bool
-	if err := s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM project_members WHERE org_id = $1::uuid AND project_id = $2::uuid AND user_id = $3::uuid)`, orgID, projectID, userID).Scan(&isMember); err != nil {
-		return false, err
-	}
-	if isMember {
-		return true, nil
-	}
-	switch visibility {
-	case "COMPANY":
-		return true, nil
-	case "DEPARTMENT":
-		if deptID == nil {
-			return false, nil
-		}
-		var ok bool
-		_ = s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM department_members WHERE org_id = $1::uuid AND department_id = $2::uuid AND user_id = $3::uuid)`, orgID, *deptID, userID).Scan(&ok)
-		return ok, nil
-	case "TEAM":
-		if teamID == nil {
-			return false, nil
-		}
-		var ok bool
-		_ = s.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM team_members WHERE org_id = $1::uuid AND team_id = $2::uuid AND user_id = $3::uuid)`, orgID, *teamID, userID).Scan(&ok)
-		return ok, nil
-	default:
-		return false, nil
-	}
+	return allowed, nil
 }
 
 func (s *PostgresStore) GetProjectKPIs(ctx context.Context, orgID, projectID string) (*ProjectKPIs, []float64, error) {
