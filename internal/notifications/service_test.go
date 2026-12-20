@@ -23,6 +23,8 @@ type stubNotifStore struct {
 	failedIDs      []string
 	failedDead     []bool
 	prefs          []NotificationPref
+	digestOrgIDs   []string
+	digestTargets  []DigestCandidate
 }
 
 func (s *stubNotifStore) ListMyNotifications(_ context.Context, _, _ string, _ bool, _ helpers.ListParams) ([]NotificationItem, int, int, error) {
@@ -73,10 +75,10 @@ func (s *stubNotifStore) MarkFailed(_ context.Context, id string, _ int, _ time.
 func (s *stubNotifStore) TryAdvisoryLock(_ context.Context, _ string) (bool, error) { return true, nil }
 func (s *stubNotifStore) ReleaseAdvisoryLock(_ context.Context, _ string) error     { return nil }
 func (s *stubNotifStore) ListOrgsForDigestHour(_ context.Context, _ int) ([]string, error) {
-	return nil, nil
+	return s.digestOrgIDs, nil
 }
 func (s *stubNotifStore) ListDailyDigestTargets(_ context.Context, _, _ string) ([]DigestCandidate, error) {
-	return nil, nil
+	return s.digestTargets, nil
 }
 
 type failingMailer struct{}
@@ -230,5 +232,64 @@ func TestNotificationPrefsSecurityLockedAndWorkerRetry(t *testing.T) {
 	}
 	if len(st.failedDead) != 1 || !st.failedDead[0] {
 		t.Fatalf("expected message marked DEAD on final attempt, got %+v", st.failedDead)
+	}
+}
+
+func TestTelegramChannelIncludedInDefaultAndBridgeNotifications(t *testing.T) {
+	ctx := context.Background()
+	st := &stubNotifStore{
+		enabled:        true,
+		telegramLinked: true,
+		digestOrgIDs:   []string{"org-1"},
+		digestTargets:  []DigestCandidate{{OrgID: "org-1", UserID: "user-1", FullName: "Test User", OpenCount: 2, OverdueCount: 1}},
+	}
+	svc := NewService(st, nil)
+	svc.SetTelegramEnabled(true)
+	bridge := NewEventBridge(svc)
+
+	if err := svc.Notify(ctx, "org-1", DispatchInput{
+		RecipientUserID: "user-1",
+		EventType:       EventTaskAssigned,
+		Title:           "Default channels",
+		Body:            "Body",
+	}); err != nil {
+		t.Fatalf("Notify default channels: %v", err)
+	}
+	if err := bridge.NotifyTaskAssigned(ctx, "org-1", "user-1", "t1", "T-1", "Task 1"); err != nil {
+		t.Fatalf("NotifyTaskAssigned: %v", err)
+	}
+	if err := bridge.NotifyMentionEmail(ctx, "org-1", "user-1", "t1"); err != nil {
+		t.Fatalf("NotifyMentionEmail: %v", err)
+	}
+	if err := bridge.NotifyDueSoon(ctx, "org-1", "user-1", "t1", "T-1", "Task 1", "2026-12-21"); err != nil {
+		t.Fatalf("NotifyDueSoon: %v", err)
+	}
+	if err := bridge.NotifyOverdue(ctx, "org-1", "user-1", "t1", "T-1", "Task 1", "2026-12-19"); err != nil {
+		t.Fatalf("NotifyOverdue: %v", err)
+	}
+	if err := bridge.NotifyPenaltyProposed(ctx, "org-1", "user-1", "p1", 1); err != nil {
+		t.Fatalf("NotifyPenaltyProposed: %v", err)
+	}
+	if err := bridge.NotifyWorkLogReviewed(ctx, "org-1", "user-1", "w1", "APPROVED", ""); err != nil {
+		t.Fatalf("NotifyWorkLogReviewed: %v", err)
+	}
+	if _, err := svc.SendDailyDigests(ctx); err != nil {
+		t.Fatalf("SendDailyDigests: %v", err)
+	}
+
+	if len(st.enqueuedCh) != 8 {
+		t.Fatalf("expected 8 enqueued notifications, got %d", len(st.enqueuedCh))
+	}
+	for i, chs := range st.enqueuedCh {
+		hasTelegram := false
+		for _, ch := range chs {
+			if ch == ChannelTelegram {
+				hasTelegram = true
+				break
+			}
+		}
+		if !hasTelegram {
+			t.Fatalf("notification %d (%s) missing %q channel: got %v", i, st.enqueued[i].EventType, ChannelTelegram, chs)
+		}
 	}
 }

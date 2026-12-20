@@ -19,7 +19,7 @@ func (b *EventBridge) NotifyTaskAssigned(ctx context.Context, orgID, recipientID
 	return b.svc.Notify(ctx, orgID, DispatchInput{
 		RecipientUserID: recipientID,
 		EventType:       EventTaskAssigned,
-		Channels:        []string{ChannelInApp, ChannelEmail},
+		Channels:        []string{ChannelInApp, ChannelEmail, ChannelTelegram},
 		Title:           fmt.Sprintf("Assigned to %s", taskKey),
 		Body:            fmt.Sprintf("You were assigned to task %s (%s).", taskKey, taskTitle),
 		EntityType:      "task",
@@ -32,7 +32,7 @@ func (b *EventBridge) NotifyMentionEmail(ctx context.Context, orgID, recipientID
 	return b.svc.Notify(ctx, orgID, DispatchInput{
 		RecipientUserID: recipientID,
 		EventType:       EventCommentMention,
-		Channels:        []string{ChannelEmail},
+		Channels:        []string{ChannelEmail, ChannelTelegram},
 		Title:           "Mentioned in task comment",
 		Body:            fmt.Sprintf("You were mentioned in a comment on task %s.", taskID),
 		EntityType:      "task",
@@ -45,7 +45,7 @@ func (b *EventBridge) NotifyDueSoon(ctx context.Context, orgID, userID, taskID, 
 	return b.svc.Notify(ctx, orgID, DispatchInput{
 		RecipientUserID: userID,
 		EventType:       EventTaskDueSoon,
-		Channels:        []string{ChannelInApp, ChannelEmail},
+		Channels:        []string{ChannelInApp, ChannelEmail, ChannelTelegram},
 		Title:           "Task due soon reminder",
 		Body:            fmt.Sprintf("Task %s (%s) is due on %s. Please complete it before the deadline.", taskKey, taskTitle, dueDate),
 		EntityType:      "task",
@@ -59,7 +59,7 @@ func (b *EventBridge) NotifyOverdue(ctx context.Context, orgID, userID, taskID, 
 	return b.svc.Notify(ctx, orgID, DispatchInput{
 		RecipientUserID: userID,
 		EventType:       EventTaskOverdue,
-		Channels:        []string{ChannelInApp, ChannelEmail},
+		Channels:        []string{ChannelInApp, ChannelEmail, ChannelTelegram},
 		Title:           fmt.Sprintf("Overdue task: %s", taskKey),
 		Body:            fmt.Sprintf("Task %s (%s) passed its due date (%s).", taskKey, taskTitle, dueDate),
 		EntityType:      "task",
@@ -73,7 +73,7 @@ func (b *EventBridge) NotifyPenaltyProposed(ctx context.Context, orgID, evaluato
 	return b.svc.Notify(ctx, orgID, DispatchInput{
 		RecipientUserID: evaluatorID,
 		EventType:       EventPenaltyProposed,
-		Channels:        []string{ChannelInApp, ChannelEmail},
+		Channels:        []string{ChannelInApp, ChannelEmail, ChannelTelegram},
 		Title:           "Pending late penalties for review",
 		Body:            fmt.Sprintf("%d new late-submission penalty proposal(s) await evaluation review.", count),
 		EntityType:      "project",
@@ -98,7 +98,7 @@ func (b *EventBridge) NotifyWorkLogReviewed(ctx context.Context, orgID, recipien
 	return b.svc.Notify(ctx, orgID, DispatchInput{
 		RecipientUserID: recipientID,
 		EventType:       EventWorkLogReviewed,
-		Channels:        []string{ChannelInApp, ChannelEmail},
+		Channels:        []string{ChannelInApp, ChannelEmail, ChannelTelegram},
 		Title:           title,
 		Body:            body,
 		EntityType:      "work_log",

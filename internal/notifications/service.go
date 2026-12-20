@@ -143,7 +143,7 @@ func (s *Service) Notify(ctx context.Context, orgID string, in DispatchInput) er
 
 	channels := in.Channels
 	if len(channels) == 0 {
-		channels = []string{ChannelInApp, ChannelEmail}
+		channels = []string{ChannelInApp, ChannelEmail, ChannelTelegram}
 	}
 
 	activeChannels := make([]string, 0, len(channels))
@@ -201,7 +201,7 @@ func (s *Service) SendDailyDigests(ctx context.Context) (int, error) {
 			err := s.Notify(ctx, orgID, DispatchInput{
 				RecipientUserID: t.UserID,
 				EventType:       EventDailyDigest,
-				Channels:        []string{ChannelEmail},
+				Channels:        []string{ChannelEmail, ChannelTelegram},
 				Title:           "WMP Daily Work Digest",
 				Body:            body,
 				EntityType:      "digest",
