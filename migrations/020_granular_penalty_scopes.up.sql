@@ -1,6 +1,7 @@
 -- Expand penalty policy scopes to projects, tasks, activities, and contextual USER policies.
 ALTER TABLE penalty_policies
   ALTER COLUMN max_penalty DROP NOT NULL,
+  ADD COLUMN IF NOT EXISTS target_user_id uuid REFERENCES users(id),
   ADD COLUMN IF NOT EXISTS project_id uuid REFERENCES projects(id) ON DELETE CASCADE,
   ADD COLUMN IF NOT EXISTS task_id uuid REFERENCES tasks(id) ON DELETE CASCADE;
 
