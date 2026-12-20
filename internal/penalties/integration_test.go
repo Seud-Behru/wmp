@@ -168,7 +168,7 @@ func TestPenaltiesIntegrationEndToEndRulesViewsSecurityAndAudit(t *testing.T) {
 
 	// Create active FIXED_PER_DAY policy: 2.00/day, 4h grace, max 5.00
 	rr = doReq(http.MethodPost, "/api/v1/penalty-policies", admin1Tok, penalties.CreatePolicyInput{
-		Name: "User 2/day max 5", Mode: penalties.ModeFixedPerDay, Amount: 2, GraceHours: 4, MaxPenalty: 5,
+		Name: "User 2/day max 5", Mode: penalties.ModeFixedPerDay, Amount: 2, GraceHours: 4, MaxPenalty: penaltyFloat(5),
 		AppliesToType: penalties.AppliesToUser, TargetUserID: &mem1ID, Active: true,
 	})
 	if rr.Code != http.StatusCreated {

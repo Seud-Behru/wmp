@@ -2,12 +2,15 @@ package penalties
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 	"time"
 
 	"wmp/internal/audit"
 	"wmp/internal/helpers"
 )
+
+func f64(v float64) *float64 { return &v }
 
 type stubStore struct {
 	policies      []PenaltyPolicy
@@ -27,6 +30,9 @@ func (s *stubStore) ListPoliciesScoped(_ context.Context, _, _ string, _ helpers
 }
 func (s *stubStore) ValidatePolicyTarget(_ context.Context, _, _, _ string) (bool, string, error) {
 	return true, "", nil
+}
+func (s *stubStore) ValidatePolicyContext(_ context.Context, _, _, _, _, projectID, taskID string) (string, string, map[string]string, error) {
+	return projectID, taskID, nil, nil
 }
 func (s *stubStore) CanDepartmentHeadManageTarget(_ context.Context, _, _, _, _ string) (bool, error) {
 	return true, nil
@@ -50,6 +56,9 @@ func (s *stubStore) CreatePolicy(_ context.Context, orgID string, in CreatePolic
 		MaxPenalty:    in.MaxPenalty,
 		AppliesToType: in.AppliesToType,
 		AppliesToID:   in.AppliesToID,
+		TargetUserID:  in.TargetUserID,
+		ProjectID:     in.ProjectID,
+		TaskID:        in.TaskID,
 		Active:        in.Active,
 		Version:       1,
 		CreatedAt:     now,
@@ -60,7 +69,7 @@ func (s *stubStore) CreatePolicy(_ context.Context, orgID string, in CreatePolic
 func (s *stubStore) UpdatePolicy(_ context.Context, _, _ string, _ UpdatePolicyInput, _ time.Time) (*PenaltyPolicy, error) {
 	return &s.policies[0], nil
 }
-func (s *stubStore) ResolvePolicyForTask(_ context.Context, _, _, _ string, _ *string) (*PenaltyPolicy, error) {
+func (s *stubStore) ResolvePolicyForTask(_ context.Context, _, _, _, _ string, _ *string) (*PenaltyPolicy, error) {
 	return nil, nil
 }
 func (s *stubStore) FindExemptionReason(_ context.Context, _, _, _, _ string, _ int, _ string, _ time.Time) (string, error) {
@@ -185,35 +194,35 @@ func TestComputePenaltyAmountTableDriven(t *testing.T) {
 	}{
 		{
 			name:      "on time yields zero",
-			policy:    &PenaltyPolicy{Mode: ModeFixedPerDay, Amount: 2, MaxPenalty: 5, Active: true},
+			policy:    &PenaltyPolicy{Mode: ModeFixedPerDay, Amount: 2, MaxPenalty: f64(5), Active: true},
 			daysLate:  0,
 			baseScore: 20,
 			want:      0,
 		},
 		{
 			name:      "inactive policy yields zero",
-			policy:    &PenaltyPolicy{Mode: ModeFixedPerDay, Amount: 2, MaxPenalty: 5, Active: false},
+			policy:    &PenaltyPolicy{Mode: ModeFixedPerDay, Amount: 2, MaxPenalty: f64(5), Active: false},
 			daysLate:  3,
 			baseScore: 20,
 			want:      0,
 		},
 		{
 			name:      "1 day late FIXED_PER_DAY",
-			policy:    &PenaltyPolicy{Mode: ModeFixedPerDay, Amount: 2, MaxPenalty: 5, Active: true},
+			policy:    &PenaltyPolicy{Mode: ModeFixedPerDay, Amount: 2, MaxPenalty: f64(5), Active: true},
 			daysLate:  1,
 			baseScore: 20,
 			want:      2,
 		},
 		{
 			name:      "3 days late FIXED_PER_DAY capped at max 5",
-			policy:    &PenaltyPolicy{Mode: ModeFixedPerDay, Amount: 2, MaxPenalty: 5, Active: true},
+			policy:    &PenaltyPolicy{Mode: ModeFixedPerDay, Amount: 2, MaxPenalty: f64(5), Active: true},
 			daysLate:  3,
 			baseScore: 20,
 			want:      5,
 		},
 		{
 			name:      "PERCENT_PER_DAY 10% of 20 for 2 days",
-			policy:    &PenaltyPolicy{Mode: ModePercentPerDay, Amount: 10, MaxPenalty: 5, Active: true},
+			policy:    &PenaltyPolicy{Mode: ModePercentPerDay, Amount: 10, MaxPenalty: f64(5), Active: true},
 			daysLate:  2,
 			baseScore: 20,
 			want:      4,
@@ -226,6 +235,45 @@ func TestComputePenaltyAmountTableDriven(t *testing.T) {
 				t.Fatalf("ComputePenaltyAmount = %.2f, want %.2f", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestNormalizePolicyModeAliases(t *testing.T) {
+	tests := map[string]string{
+		"FLAT": ModeFixedPerDay, "PER_DAY": ModeFixedPerDay, "FIXED": ModeFixedPerDay,
+		"FIXED_PER_DAY": ModeFixedPerDay, "PERCENT": ModePercentPerDay, "PERCENT_PER_DAY": ModePercentPerDay,
+	}
+	for input, want := range tests {
+		got, ok := normalizeMode(input)
+		if !ok || got != want {
+			t.Errorf("normalizeMode(%q) = %q, %v; want %q, true", input, got, ok, want)
+		}
+	}
+}
+
+func TestComputePenaltyAmountWithoutMaximum(t *testing.T) {
+	policy := &PenaltyPolicy{Mode: ModeFixedPerDay, Amount: 2, Active: true}
+	if got := ComputePenaltyAmount(policy, 3, 0); got != 6 {
+		t.Fatalf("expected uncapped amount 6, got %.2f", got)
+	}
+}
+
+func TestUpdatePolicyInputTracksExplicitNulls(t *testing.T) {
+	var omitted UpdatePolicyInput
+	if err := json.Unmarshal([]byte(`{"version":1}`), &omitted); err != nil {
+		t.Fatal(err)
+	}
+	if omitted.maxPenaltySet || omitted.projectIDSet || omitted.taskIDSet {
+		t.Fatalf("omitted fields must remain distinguishable from explicit nulls: %+v", omitted)
+	}
+
+	var cleared UpdatePolicyInput
+	if err := json.Unmarshal([]byte(`{"version":1,"maxPenalty":null,"projectId":null,"taskId":null}`), &cleared); err != nil {
+		t.Fatal(err)
+	}
+	if !cleared.maxPenaltySet || !cleared.projectIDSet || !cleared.taskIDSet ||
+		cleared.MaxPenalty != nil || cleared.ProjectID != nil || cleared.TaskID != nil {
+		t.Fatalf("explicit nulls must be tracked for clearing: %+v", cleared)
 	}
 }
 
@@ -295,14 +343,21 @@ func TestPenaltyServiceValidationAndAudit(t *testing.T) {
 		t.Fatal("expected validation error for invalid mode")
 	}
 	if _, err := svc.CreatePolicy(ctx, orgID, userID, CreatePolicyInput{
-		Name: "Legacy project scope", Mode: ModeFixedPerDay, Amount: 1, AppliesToType: "PROJECT",
+		Name: "Invalid max", Mode: "FIXED", Amount: 2, MaxPenalty: f64(1), AppliesToType: AppliesToOrg,
 	}, RequestMeta{}); err == nil {
-		t.Fatal("expected validation error for unsupported project scope")
+		t.Fatal("expected maxPenalty validation error when cap is below amount")
+	} else if appErr, ok := AsAppError(err); !ok || appErr.HTTPStatus != 422 || appErr.FieldErrors["maxPenalty"] == "" {
+		t.Fatalf("expected maxPenalty field error, got %v", err)
+	}
+	if _, err := svc.CreatePolicy(ctx, orgID, userID, CreatePolicyInput{
+		Name: "Project scope without target", Mode: ModeFixedPerDay, Amount: 1, AppliesToType: "PROJECT",
+	}, RequestMeta{}); err == nil {
+		t.Fatal("expected validation error for project scope without target")
 	}
 
 	// Valid policy create logs audit entry
 	if _, err := svc.CreatePolicy(ctx, orgID, userID, CreatePolicyInput{
-		Name: "Standard", Mode: ModeFixedPerDay, Amount: 1, MaxPenalty: 5, AppliesToType: AppliesToOrg, Active: true,
+		Name: "Standard", Mode: ModeFixedPerDay, Amount: 1, AppliesToType: AppliesToOrg, Active: true,
 	}, RequestMeta{Channel: "web"}); err != nil {
 		t.Fatalf("CreatePolicy failed: %v", err)
 	}
@@ -365,7 +420,7 @@ func (j *jobStubStore) ListOrganizationIDs(_ context.Context) ([]string, error) 
 func (j *jobStubStore) ListEvaluationCandidates(_ context.Context, _, _ string) ([]EvaluationCandidate, error) {
 	return j.candidates, nil
 }
-func (j *jobStubStore) ResolvePolicyForTask(_ context.Context, _, _, _ string, _ *string) (*PenaltyPolicy, error) {
+func (j *jobStubStore) ResolvePolicyForTask(_ context.Context, _, _, _, _ string, _ *string) (*PenaltyPolicy, error) {
 	return j.policy, nil
 }
 func (j *jobStubStore) FindExemptionReason(_ context.Context, _, _, _, _ string, _ int, _ string, _ time.Time) (string, error) {
@@ -391,7 +446,7 @@ func TestNightlyPenaltyJobExemptionsAndScoringFloor(t *testing.T) {
 	aud := &recordingAudit{}
 	st := &jobStubStore{
 		policy: &PenaltyPolicy{
-			ID: "pol-1", OrgID: orgID, Mode: ModeFixedPerDay, Amount: 2, MaxPenalty: 5, Active: true,
+			ID: "pol-1", OrgID: orgID, Mode: ModeFixedPerDay, Amount: 2, MaxPenalty: f64(5), Active: true,
 		},
 		candidates: []EvaluationCandidate{
 			{OrgID: orgID, OrgTimezone: "Africa/Addis_Ababa", TaskID: "t1", TaskKey: "WMP-1", TaskTitle: "Task", ProjectID: "p1", UserID: "u1", DueDate: due, AssigneeStatus: "DONE", CompletedAt: &comp, RawTaskScore: &rawScore},

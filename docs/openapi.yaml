@@ -319,6 +319,10 @@ definitions:
     properties:
       code:
         type: string
+      fieldErrors:
+        additionalProperties:
+          type: string
+        type: object
       status:
         type: integer
       title:
@@ -430,18 +434,6 @@ definitions:
       expiresAt:
         type: string
       role:
-        description: The invited system role. OWNER cannot be assigned through invitations.
-        enum:
-        - ADMIN
-        - MANAGER
-        - DEPARTMENT_HEAD
-        - TEAM_LEAD
-        - TEAM_LEADER
-        - MEMBER
-        - EMPLOYEE
-        - INTERN
-        - GUEST
-        - VIEWER
         type: string
       teamId:
         type: string
@@ -469,17 +461,6 @@ definitions:
       revokedAt:
         type: string
       role:
-        enum:
-        - ADMIN
-        - MANAGER
-        - DEPARTMENT_HEAD
-        - TEAM_LEAD
-        - TEAM_LEADER
-        - MEMBER
-        - EMPLOYEE
-        - INTERN
-        - GUEST
-        - VIEWER
         type: string
       status:
         type: string
@@ -517,17 +498,6 @@ definitions:
       expiresAt:
         type: string
       role:
-        enum:
-        - ADMIN
-        - MANAGER
-        - DEPARTMENT_HEAD
-        - TEAM_LEAD
-        - TEAM_LEADER
-        - MEMBER
-        - EMPLOYEE
-        - INTERN
-        - GUEST
-        - VIEWER
         type: string
       teamName:
         type: string
@@ -957,31 +927,55 @@ definitions:
       active:
         type: boolean
       amount:
+        minimum: 0
         type: number
       appliesTo:
         type: string
       appliesToId:
         type: string
       appliesToType:
-        description: Policy scope. Target fields depend on the selected scope.
         enum:
         - ORG
         - DEPARTMENT
         - TEAM
         - USER
+        - PROJECT
+        - TASK
+        - ACTIVITY
         type: string
       graceHours:
+        minimum: 0
         type: integer
       maxPenalty:
+        minimum: 0
         type: number
+        x-nullable: true
       mode:
+        enum:
+        - FLAT
+        - PER_DAY
+        - PERCENT
+        - FIXED
+        - FIXED_PER_DAY
+        - PERCENT_PER_DAY
         type: string
       name:
+        minLength: 2
+        type: string
+      projectId:
         type: string
       targetId:
         type: string
       targetUserId:
         type: string
+      taskId:
+        type: string
+    required:
+    - amount
+    - appliesToType
+    - graceHours
+    - mode
+    - name
     type: object
   penalties.MyPenaltiesPage:
     properties:
@@ -1045,36 +1039,54 @@ definitions:
       active:
         type: boolean
       amount:
+        minimum: 0
         type: number
       appliesToId:
         type: string
       appliesToType:
-        description: Policy scope. Target fields depend on the selected scope.
         enum:
         - ORG
         - DEPARTMENT
         - TEAM
         - USER
+        - PROJECT
+        - TASK
+        - ACTIVITY
         type: string
       createdAt:
         type: string
       graceHours:
+        minimum: 0
         type: integer
       id:
         type: string
       isDefault:
         type: boolean
       maxPenalty:
+        minimum: 0
         type: number
+        x-nullable: true
       mode:
+        enum:
+        - FIXED_PER_DAY
+        - PERCENT_PER_DAY
         type: string
       name:
+        minLength: 2
         type: string
       orgId:
+        type: string
+      projectId:
+        type: string
+      projectName:
         type: string
       targetName:
         type: string
       targetUserId:
+        type: string
+      taskId:
+        type: string
+      taskTitle:
         type: string
       updatedAt:
         type: string
@@ -1148,33 +1160,52 @@ definitions:
       active:
         type: boolean
       amount:
+        minimum: 0
         type: number
       appliesTo:
         type: string
       appliesToId:
         type: string
       appliesToType:
-        description: Policy scope. Target fields depend on the selected scope.
         enum:
         - ORG
         - DEPARTMENT
         - TEAM
         - USER
+        - PROJECT
+        - TASK
+        - ACTIVITY
         type: string
       graceHours:
+        minimum: 0
         type: integer
       maxPenalty:
+        minimum: 0
         type: number
+        x-nullable: true
       mode:
+        enum:
+        - FLAT
+        - PER_DAY
+        - PERCENT
+        - FIXED
+        - FIXED_PER_DAY
+        - PERCENT_PER_DAY
         type: string
       name:
+        type: string
+      projectId:
         type: string
       targetId:
         type: string
       targetUserId:
         type: string
+      taskId:
+        type: string
       version:
         type: integer
+    required:
+    - version
     type: object
   penalties.WaivePenaltyInput:
     properties:
@@ -2226,6 +2257,47 @@ paths:
       summary: Accept an invitation, activate account, and issue session
       tags:
       - Auth
+  /auth/change-password:
+    post:
+      consumes:
+      - application/json
+      description: Verifies currentPassword, updates password, clears mustChangePassword,
+        and revokes other refresh sessions.
+      parameters:
+      - description: Current and new password
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/auth.ChangePasswordInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/auth.MessageResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+      security:
+      - BearerAuth: []
+      summary: Change authenticated user's password
+      tags:
+      - Auth
   /auth/forgot-password:
     post:
       consumes:
@@ -2259,50 +2331,6 @@ paths:
           schema:
             $ref: '#/definitions/helpers.ProblemDetail'
       summary: Request password reset OTP
-      tags:
-      - Auth
-  /auth/change-password:
-    post:
-      consumes:
-      - application/json
-      description: Verifies the current password, applies the password policy, clears mustChangePassword, and revokes other refresh sessions. While mustChangePassword is true, only this endpoint, GET /me, and logout are allowed.
-      parameters:
-      - description: Current and new password values
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/auth.ChangePasswordInput'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/auth.MessageResponse'
-        "400":
-          description: Bad Request
-          schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
-        "401":
-          description: Unauthorized
-          schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
-        "403":
-          description: Password change is required
-          schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
-        "422":
-          description: Unprocessable Entity
-          schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
-        "429":
-          description: Too Many Requests
-          schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
-      security:
-      - BearerAuth: []
-      summary: Change authenticated user's password
       tags:
       - Auth
   /auth/login:
@@ -2368,10 +2396,6 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/auth.AuthTokensResponse'
-        "403":
-          description: Password change is required
-          schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
         "401":
           description: Unauthorized
           schema:
@@ -3617,6 +3641,10 @@ paths:
           description: Created
           schema:
             $ref: '#/definitions/penalties.PenaltyPolicy'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
       security:
       - BearerAuth: []
       summary: Create late-submission penalty policy (admin only)
@@ -3645,6 +3673,14 @@ paths:
           description: OK
           schema:
             $ref: '#/definitions/penalties.PenaltyPolicy'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/helpers.ProblemDetail'
       security:
       - BearerAuth: []
       summary: Update late-submission penalty policy (admin only)

@@ -170,6 +170,69 @@ const docTemplate = `{
                 }
             }
         },
+        "/auth/change-password": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Verifies currentPassword, updates password, clears mustChangePassword, and revokes other refresh sessions.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Auth"
+                ],
+                "summary": "Change authenticated user's password",
+                "parameters": [
+                    {
+                        "description": "Current and new password",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/auth.ChangePasswordInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/auth.MessageResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/helpers.ProblemDetail"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/helpers.ProblemDetail"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/helpers.ProblemDetail"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/helpers.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
         "/auth/forgot-password": {
             "post": {
                 "description": "Sends a 30-minute RESET_PASSWORD 6-digit OTP to the account email if eligible.",
@@ -2297,6 +2360,12 @@ const docTemplate = `{
                         "schema": {
                             "$ref": "#/definitions/penalties.PenaltyPolicy"
                         }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/helpers.ProblemDetail"
+                        }
                     }
                 }
             }
@@ -2341,6 +2410,18 @@ const docTemplate = `{
                         "description": "OK",
                         "schema": {
                             "$ref": "#/definitions/penalties.PenaltyPolicy"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/helpers.ProblemDetail"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/helpers.ProblemDetail"
                         }
                     }
                 }
@@ -5628,6 +5709,20 @@ const docTemplate = `{
                 }
             }
         },
+        "auth.ChangePasswordInput": {
+            "type": "object",
+            "properties": {
+                "confirmPassword": {
+                    "type": "string"
+                },
+                "currentPassword": {
+                    "type": "string"
+                },
+                "newPassword": {
+                    "type": "string"
+                }
+            }
+        },
         "auth.ForgotPasswordInput": {
             "type": "object",
             "properties": {
@@ -5705,6 +5800,9 @@ const docTemplate = `{
                 },
                 "id": {
                     "type": "string"
+                },
+                "mustChangePassword": {
+                    "type": "boolean"
                 },
                 "orgId": {
                     "type": "string"
@@ -6021,6 +6119,12 @@ const docTemplate = `{
             "properties": {
                 "code": {
                     "type": "string"
+                },
+                "fieldErrors": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
                 },
                 "status": {
                     "type": "integer"
@@ -6940,12 +7044,20 @@ const docTemplate = `{
         },
         "penalties.CreatePolicyInput": {
             "type": "object",
+            "required": [
+                "amount",
+                "appliesToType",
+                "graceHours",
+                "mode",
+                "name"
+            ],
             "properties": {
                 "active": {
                     "type": "boolean"
                 },
                 "amount": {
-                    "type": "number"
+                    "type": "number",
+                    "minimum": 0
                 },
                 "appliesTo": {
                     "type": "string"
@@ -6954,24 +7066,51 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "appliesToType": {
-                    "type": "string"
+                    "type": "string",
+                    "enum": [
+                        "ORG",
+                        "DEPARTMENT",
+                        "TEAM",
+                        "USER",
+                        "PROJECT",
+                        "TASK",
+                        "ACTIVITY"
+                    ]
                 },
                 "graceHours": {
-                    "type": "integer"
+                    "type": "integer",
+                    "minimum": 0
                 },
                 "maxPenalty": {
-                    "type": "number"
+                    "type": "number",
+                    "minimum": 0,
+                    "x-nullable": true
                 },
                 "mode": {
-                    "type": "string"
+                    "type": "string",
+                    "enum": [
+                        "FLAT",
+                        "PER_DAY",
+                        "PERCENT",
+                        "FIXED",
+                        "FIXED_PER_DAY",
+                        "PERCENT_PER_DAY"
+                    ]
                 },
                 "name": {
+                    "type": "string",
+                    "minLength": 2
+                },
+                "projectId": {
                     "type": "string"
                 },
                 "targetId": {
                     "type": "string"
                 },
                 "targetUserId": {
+                    "type": "string"
+                },
+                "taskId": {
                     "type": "string"
                 }
             }
@@ -7070,19 +7209,30 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "amount": {
-                    "type": "number"
+                    "type": "number",
+                    "minimum": 0
                 },
                 "appliesToId": {
                     "type": "string"
                 },
                 "appliesToType": {
-                    "type": "string"
+                    "type": "string",
+                    "enum": [
+                        "ORG",
+                        "DEPARTMENT",
+                        "TEAM",
+                        "USER",
+                        "PROJECT",
+                        "TASK",
+                        "ACTIVITY"
+                    ]
                 },
                 "createdAt": {
                     "type": "string"
                 },
                 "graceHours": {
-                    "type": "integer"
+                    "type": "integer",
+                    "minimum": 0
                 },
                 "id": {
                     "type": "string"
@@ -7091,21 +7241,40 @@ const docTemplate = `{
                     "type": "boolean"
                 },
                 "maxPenalty": {
-                    "type": "number"
+                    "type": "number",
+                    "minimum": 0,
+                    "x-nullable": true
                 },
                 "mode": {
-                    "type": "string"
+                    "type": "string",
+                    "enum": [
+                        "FIXED_PER_DAY",
+                        "PERCENT_PER_DAY"
+                    ]
                 },
                 "name": {
-                    "type": "string"
+                    "type": "string",
+                    "minLength": 2
                 },
                 "orgId": {
+                    "type": "string"
+                },
+                "projectId": {
+                    "type": "string"
+                },
+                "projectName": {
                     "type": "string"
                 },
                 "targetName": {
                     "type": "string"
                 },
                 "targetUserId": {
+                    "type": "string"
+                },
+                "taskId": {
+                    "type": "string"
+                },
+                "taskTitle": {
                     "type": "string"
                 },
                 "updatedAt": {
@@ -7212,12 +7381,16 @@ const docTemplate = `{
         },
         "penalties.UpdatePolicyInput": {
             "type": "object",
+            "required": [
+                "version"
+            ],
             "properties": {
                 "active": {
                     "type": "boolean"
                 },
                 "amount": {
-                    "type": "number"
+                    "type": "number",
+                    "minimum": 0
                 },
                 "appliesTo": {
                     "type": "string"
@@ -7226,24 +7399,50 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "appliesToType": {
-                    "type": "string"
+                    "type": "string",
+                    "enum": [
+                        "ORG",
+                        "DEPARTMENT",
+                        "TEAM",
+                        "USER",
+                        "PROJECT",
+                        "TASK",
+                        "ACTIVITY"
+                    ]
                 },
                 "graceHours": {
-                    "type": "integer"
+                    "type": "integer",
+                    "minimum": 0
                 },
                 "maxPenalty": {
-                    "type": "number"
+                    "type": "number",
+                    "minimum": 0,
+                    "x-nullable": true
                 },
                 "mode": {
-                    "type": "string"
+                    "type": "string",
+                    "enum": [
+                        "FLAT",
+                        "PER_DAY",
+                        "PERCENT",
+                        "FIXED",
+                        "FIXED_PER_DAY",
+                        "PERCENT_PER_DAY"
+                    ]
                 },
                 "name": {
+                    "type": "string"
+                },
+                "projectId": {
                     "type": "string"
                 },
                 "targetId": {
                     "type": "string"
                 },
                 "targetUserId": {
+                    "type": "string"
+                },
+                "taskId": {
                     "type": "string"
                 },
                 "version": {

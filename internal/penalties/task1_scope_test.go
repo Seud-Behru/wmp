@@ -23,6 +23,8 @@ import (
 	"wmp/internal/rbac"
 )
 
+func penaltyFloat(v float64) *float64 { return &v }
+
 func TestPenaltyIndividualScopePrecedenceAndDeptHeadLimits(t *testing.T) {
 	pool := connectPostgres(t)
 	defer pool.Close()
@@ -40,6 +42,9 @@ func TestPenaltyIndividualScopePrecedenceAndDeptHeadLimits(t *testing.T) {
 		defer cancel()
 		_, _ = pool.Exec(cctx, `DELETE FROM audit_log WHERE org_id = $1::uuid`, orgID)
 		_, _ = pool.Exec(cctx, `DELETE FROM penalty_policies WHERE org_id = $1::uuid`, orgID)
+		_, _ = pool.Exec(cctx, `DELETE FROM work_logs WHERE org_id = $1::uuid`, orgID)
+		_, _ = pool.Exec(cctx, `DELETE FROM task_assignees WHERE org_id = $1::uuid`, orgID)
+		_, _ = pool.Exec(cctx, `DELETE FROM tasks WHERE org_id = $1::uuid`, orgID)
 		_, _ = pool.Exec(cctx, `DELETE FROM projects WHERE org_id = $1::uuid`, orgID)
 		_, _ = pool.Exec(cctx, `DELETE FROM team_members WHERE org_id = $1::uuid`, orgID)
 		_, _ = pool.Exec(cctx, `DELETE FROM teams WHERE org_id = $1::uuid`, orgID)
@@ -78,7 +83,7 @@ func TestPenaltyIndividualScopePrecedenceAndDeptHeadLimits(t *testing.T) {
 	otherUserID, _ := createUser("other@task1.test", "Other User", "ACTIVE", "EMPLOYEE", "ORGANIZATION")
 	inactiveUserID, _ := createUser("inactive@task1.test", "Inactive User", "INVITED", "", "")
 
-	var dept1ID, dept2ID, team1ID, team2ID, proj1ID string
+	var dept1ID, dept2ID, team1ID, team2ID, proj1ID, taskID string
 	if err := pool.QueryRow(ctx, `
 		INSERT INTO departments (org_id, name, head_id) VALUES ($1::uuid, 'Backend', $2::uuid) RETURNING id::text
 	`, orgID, headID).Scan(&dept1ID); err != nil {
@@ -115,6 +120,19 @@ func TestPenaltyIndividualScopePrecedenceAndDeptHeadLimits(t *testing.T) {
 		RETURNING id::text
 	`, orgID, dept1ID, team1ID, ownerID).Scan(&proj1ID); err != nil {
 		t.Fatalf("insert project: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO tasks (org_id, project_id, seq, title, created_by)
+		VALUES ($1::uuid, $2::uuid, 1, 'Policy resolution task', $3::uuid)
+		RETURNING id::text
+	`, orgID, proj1ID, ownerID).Scan(&taskID); err != nil {
+		t.Fatalf("insert task: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO task_assignees (org_id, task_id, user_id, source)
+		VALUES ($1::uuid, $2::uuid, $3::uuid, 'MANUAL')
+	`, orgID, taskID, deptMemberID); err != nil {
+		t.Fatalf("assign task: %v", err)
 	}
 
 	aud := &audit.Store{DB: pool, Logger: logger}
@@ -161,7 +179,7 @@ func TestPenaltyIndividualScopePrecedenceAndDeptHeadLimits(t *testing.T) {
 			name:  "owner creates inactive user target -> 422",
 			token: ownerTok,
 			payload: penalties.CreatePolicyInput{
-				Name: "Bad User", Mode: "FLAT", Amount: 2, MaxPenalty: 10,
+				Name: "Bad User", Mode: "FLAT", Amount: 2, MaxPenalty: penaltyFloat(10),
 				AppliesToType: "USER", TargetUserID: &inactiveUserID, Active: true,
 			},
 			wantCode: http.StatusUnprocessableEntity,
@@ -170,7 +188,7 @@ func TestPenaltyIndividualScopePrecedenceAndDeptHeadLimits(t *testing.T) {
 			name:  "user scope rejects department id as a user target -> 422",
 			token: ownerTok,
 			payload: penalties.CreatePolicyInput{
-				Name: "Wrong Scope Target", Mode: "FLAT", Amount: 2, MaxPenalty: 10,
+				Name: "Wrong Scope Target", Mode: "FLAT", Amount: 2, MaxPenalty: penaltyFloat(10),
 				AppliesToType: "USER", TargetUserID: &dept1ID, Active: true,
 			},
 			wantCode: http.StatusUnprocessableEntity,
@@ -179,7 +197,7 @@ func TestPenaltyIndividualScopePrecedenceAndDeptHeadLimits(t *testing.T) {
 			name:  "head creates ORG policy -> 403",
 			token: headTok,
 			payload: penalties.CreatePolicyInput{
-				Name: "Head Org", Mode: "FLAT", Amount: 2, MaxPenalty: 10,
+				Name: "Head Org", Mode: "FLAT", Amount: 2, MaxPenalty: penaltyFloat(10),
 				AppliesToType: "ORG", Active: true,
 			},
 			wantCode: http.StatusForbidden,
@@ -188,7 +206,7 @@ func TestPenaltyIndividualScopePrecedenceAndDeptHeadLimits(t *testing.T) {
 			name:  "head creates policy for other department -> 403",
 			token: headTok,
 			payload: penalties.CreatePolicyInput{
-				Name: "Other Dept", Mode: "FLAT", Amount: 2, MaxPenalty: 10,
+				Name: "Other Dept", Mode: "FLAT", Amount: 2, MaxPenalty: penaltyFloat(10),
 				AppliesToType: "DEPARTMENT", AppliesToID: &dept2ID, Active: true,
 			},
 			wantCode: http.StatusForbidden,
@@ -197,7 +215,7 @@ func TestPenaltyIndividualScopePrecedenceAndDeptHeadLimits(t *testing.T) {
 			name:  "head creates policy for other team -> 403",
 			token: headTok,
 			payload: penalties.CreatePolicyInput{
-				Name: "Other Team", Mode: "FLAT", Amount: 2, MaxPenalty: 10,
+				Name: "Other Team", Mode: "FLAT", Amount: 2, MaxPenalty: penaltyFloat(10),
 				AppliesToType: "TEAM", AppliesToID: &team2ID, Active: true,
 			},
 			wantCode: http.StatusForbidden,
@@ -206,7 +224,7 @@ func TestPenaltyIndividualScopePrecedenceAndDeptHeadLimits(t *testing.T) {
 			name:  "head creates policy for other user -> 403",
 			token: headTok,
 			payload: penalties.CreatePolicyInput{
-				Name: "Other User", Mode: "FLAT", Amount: 2, MaxPenalty: 10,
+				Name: "Other User", Mode: "FLAT", Amount: 2, MaxPenalty: penaltyFloat(10),
 				AppliesToType: "USER", TargetUserID: &otherUserID, Active: true,
 			},
 			wantCode: http.StatusForbidden,
@@ -215,7 +233,7 @@ func TestPenaltyIndividualScopePrecedenceAndDeptHeadLimits(t *testing.T) {
 			name:  "head creates policy for own department -> 201",
 			token: headTok,
 			payload: penalties.CreatePolicyInput{
-				Name: "Backend Dept Policy", Mode: "FLAT", Amount: 2, MaxPenalty: 10,
+				Name: "Backend Dept Policy", Mode: "FLAT", Amount: 2, MaxPenalty: penaltyFloat(10),
 				AppliesToType: "DEPARTMENT", AppliesToID: &dept1ID, Active: true,
 			},
 			wantCode: http.StatusCreated,
@@ -225,7 +243,7 @@ func TestPenaltyIndividualScopePrecedenceAndDeptHeadLimits(t *testing.T) {
 			name:  "head creates policy for own team -> 201",
 			token: headTok,
 			payload: penalties.CreatePolicyInput{
-				Name: "API Team Policy", Mode: "FLAT", Amount: 3, MaxPenalty: 15,
+				Name: "API Team Policy", Mode: "FLAT", Amount: 3, MaxPenalty: penaltyFloat(15),
 				AppliesToType: "TEAM", AppliesToID: &team1ID, Active: true,
 			},
 			wantCode: http.StatusCreated,
@@ -235,7 +253,7 @@ func TestPenaltyIndividualScopePrecedenceAndDeptHeadLimits(t *testing.T) {
 			name:  "head creates policy for own dept member -> 201",
 			token: headTok,
 			payload: penalties.CreatePolicyInput{
-				Name: "Member Individual Policy", Mode: "FLAT", Amount: 4, MaxPenalty: 20,
+				Name: "Member Individual Policy", Mode: "FLAT", Amount: 4, MaxPenalty: penaltyFloat(20),
 				AppliesToType: "USER", TargetUserID: &deptMemberID, Active: true,
 			},
 			wantCode: http.StatusCreated,
@@ -296,7 +314,7 @@ func TestPenaltyIndividualScopePrecedenceAndDeptHeadLimits(t *testing.T) {
 
 	// Precedence: USER > TEAM > DEPARTMENT > ORG, and inactive policies ignored.
 	rrOrg := doReq(http.MethodPost, "/api/v1/penalty-policies", ownerTok, penalties.CreatePolicyInput{
-		Name: "Org Active Policy", Mode: "FLAT", Amount: 1, MaxPenalty: 5,
+		Name: "Org Active Policy", Mode: "FLAT", Amount: 1, MaxPenalty: penaltyFloat(5),
 		AppliesToType: "ORG", Active: true,
 	})
 	if rrOrg.Code != http.StatusCreated {
@@ -336,11 +354,7 @@ func TestPenaltyIndividualScopePrecedenceAndDeptHeadLimits(t *testing.T) {
 					t.Fatalf("deactivate policy: %d %s", rr.Code, rr.Body.String())
 				}
 			}
-			var modelPolicyID *string
-			if tc.modelPolicy {
-				modelPolicyID = &orgPolicy.ID
-			}
-			got, err := penStore.ResolvePolicyForTask(ctx, orgID, proj1ID, deptMemberID, modelPolicyID)
+			got, err := penStore.ResolvePolicyForTask(ctx, orgID, taskID, proj1ID, deptMemberID, nil)
 			if tc.wantApplies == "" {
 				if err != nil || got != nil {
 					t.Fatalf("expected no applicable policy, got %+v err=%v", got, err)
@@ -352,6 +366,171 @@ func TestPenaltyIndividualScopePrecedenceAndDeptHeadLimits(t *testing.T) {
 			}
 		})
 	}
+
+	createScopedPolicy := func(name, appliesType, appliesID string, projectID, policyTaskID *string) penalties.PenaltyPolicy {
+		t.Helper()
+		rr := doReq(http.MethodPost, "/api/v1/penalty-policies", ownerTok, penalties.CreatePolicyInput{
+			Name: name, Mode: "FIXED", Amount: 2, AppliesToType: appliesType,
+			AppliesToID: &appliesID, ProjectID: projectID, TaskID: policyTaskID, Active: true,
+		})
+		if rr.Code != http.StatusCreated {
+			t.Fatalf("create %s policy: %d %s", appliesType, rr.Code, rr.Body.String())
+		}
+		var policy penalties.PenaltyPolicy
+		if err := json.Unmarshal(rr.Body.Bytes(), &policy); err != nil {
+			t.Fatalf("decode %s policy: %v", appliesType, err)
+		}
+		return policy
+	}
+
+	projectPolicy := createScopedPolicy("Project scope policy", "PROJECT", proj1ID, nil, nil)
+	if projectPolicy.TargetName == nil || *projectPolicy.TargetName != "Penalty Proj" ||
+		projectPolicy.ProjectID == nil || *projectPolicy.ProjectID != proj1ID ||
+		projectPolicy.ProjectName == nil || *projectPolicy.ProjectName != "Penalty Proj" {
+		t.Fatalf("expected enriched project policy, got %+v", projectPolicy)
+	}
+	taskPolicy := createScopedPolicy("Task scope policy", "TASK", taskID, nil, nil)
+	if taskPolicy.TaskID == nil || *taskPolicy.TaskID != taskID ||
+		taskPolicy.TaskTitle == nil || *taskPolicy.TaskTitle != "PEN-1 · Policy resolution task" {
+		t.Fatalf("expected enriched task policy, got %+v", taskPolicy)
+	}
+
+	var activityID string
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO work_logs (org_id, task_id, user_id, log_date, activity, hours, status)
+		VALUES ($1::uuid, $2::uuid, $3::uuid, CURRENT_DATE, 'Completed API implementation and review', 1.00, 'DONE')
+		RETURNING id::text
+	`, orgID, taskID, deptMemberID).Scan(&activityID); err != nil {
+		t.Fatalf("insert activity: %v", err)
+	}
+	activityPolicy := createScopedPolicy("Activity scope policy", "ACTIVITY", activityID, nil, nil)
+	if activityPolicy.TargetName == nil || *activityPolicy.TargetName != "Completed API implementation and review" ||
+		activityPolicy.ProjectID == nil || *activityPolicy.ProjectID != proj1ID ||
+		activityPolicy.TaskID == nil || *activityPolicy.TaskID != taskID {
+		t.Fatalf("expected enriched activity policy, got %+v", activityPolicy)
+	}
+
+	orgRequest := map[string]any{
+		"name": "Nullable ORG cap", "mode": "PER_DAY", "amount": 1,
+		"graceHours": 0, "maxPenalty": nil, "appliesToType": "ORG", "active": true,
+	}
+	rr := doReq(http.MethodPost, "/api/v1/penalty-policies", ownerTok, orgRequest)
+	if rr.Code != http.StatusCreated {
+		t.Fatalf("create ORG policy with null maxPenalty: %d %s", rr.Code, rr.Body.String())
+	}
+	var orgNullablePolicy penalties.PenaltyPolicy
+	if err := json.Unmarshal(rr.Body.Bytes(), &orgNullablePolicy); err != nil {
+		t.Fatalf("decode nullable ORG policy: %v", err)
+	}
+	if orgNullablePolicy.MaxPenalty != nil || orgNullablePolicy.AppliesToID != nil {
+		t.Fatalf("expected nullable ORG target and cap, got %+v", orgNullablePolicy)
+	}
+	omittedMaxPolicy := doReq(http.MethodPost, "/api/v1/penalty-policies", ownerTok, penalties.CreatePolicyInput{
+		Name: "Omitted ORG cap", Mode: "FLAT", Amount: 1, AppliesToType: "ORG", Active: true,
+	})
+	if omittedMaxPolicy.Code != http.StatusCreated {
+		t.Fatalf("create ORG policy with omitted maxPenalty: %d %s", omittedMaxPolicy.Code, omittedMaxPolicy.Body.String())
+	}
+
+	userProject := doReq(http.MethodPost, "/api/v1/penalty-policies", ownerTok, penalties.CreatePolicyInput{
+		Name: "User project policy", Mode: "FIXED", Amount: 3, AppliesToType: "USER",
+		TargetUserID: &deptMemberID, ProjectID: &proj1ID, Active: true,
+	})
+	if userProject.Code != http.StatusCreated {
+		t.Fatalf("create USER+PROJECT policy: %d %s", userProject.Code, userProject.Body.String())
+	}
+	var userProjectPolicy penalties.PenaltyPolicy
+	if err := json.Unmarshal(userProject.Body.Bytes(), &userProjectPolicy); err != nil {
+		t.Fatalf("decode USER+PROJECT policy: %v", err)
+	}
+	userTask := doReq(http.MethodPost, "/api/v1/penalty-policies", ownerTok, penalties.CreatePolicyInput{
+		Name: "User task policy", Mode: "FIXED", Amount: 4, AppliesToType: "USER",
+		TargetUserID: &deptMemberID, TaskID: &taskID, Active: true,
+	})
+	if userTask.Code != http.StatusCreated {
+		t.Fatalf("create USER+TASK policy: %d %s", userTask.Code, userTask.Body.String())
+	}
+	var userTaskPolicy penalties.PenaltyPolicy
+	if err := json.Unmarshal(userTask.Body.Bytes(), &userTaskPolicy); err != nil {
+		t.Fatalf("decode USER+TASK policy: %v", err)
+	}
+	if userTaskPolicy.ProjectID == nil || *userTaskPolicy.ProjectID != proj1ID {
+		t.Fatalf("expected USER+TASK scope to derive projectId, got %+v", userTaskPolicy)
+	}
+	resolved, err := penStore.ResolvePolicyForTask(ctx, orgID, taskID, proj1ID, deptMemberID, &activityID)
+	if err != nil || resolved == nil || resolved.ID != userTaskPolicy.ID {
+		t.Fatalf("expected USER+TASK policy to override USER+PROJECT and broader policies, got %+v err=%v", resolved, err)
+	}
+
+	var unassignedProjectID, unassignedTaskID string
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO projects (org_id, key, name, owner_id, status)
+		VALUES ($1::uuid, 'OTH', 'Unassigned Project', $2::uuid, 'ACTIVE')
+		RETURNING id::text
+	`, orgID, ownerID).Scan(&unassignedProjectID); err != nil {
+		t.Fatalf("insert unassigned project: %v", err)
+	}
+	if err := pool.QueryRow(ctx, `
+		INSERT INTO tasks (org_id, project_id, seq, title, created_by)
+		VALUES ($1::uuid, $2::uuid, 1, 'Unassigned task', $3::uuid)
+		RETURNING id::text
+	`, orgID, proj1ID, ownerID).Scan(&unassignedTaskID); err != nil {
+		t.Fatalf("insert unassigned task: %v", err)
+	}
+	for _, invalidTarget := range []struct {
+		name      string
+		projectID string
+		taskID    string
+	}{
+		{name: "unassigned project", projectID: unassignedProjectID},
+		{name: "unassigned task", taskID: unassignedTaskID},
+	} {
+		rr := doReq(http.MethodPost, "/api/v1/penalty-policies", ownerTok, penalties.CreatePolicyInput{
+			Name: "Invalid " + invalidTarget.name, Mode: "FIXED", Amount: 1, AppliesToType: "USER",
+			TargetUserID: &deptMemberID, ProjectID: optionalTestID(invalidTarget.projectID), TaskID: optionalTestID(invalidTarget.taskID),
+		})
+		if rr.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("expected 422 for %s target, got %d %s", invalidTarget.name, rr.Code, rr.Body.String())
+		}
+		var problem helpers.ProblemDetail
+		if err := json.Unmarshal(rr.Body.Bytes(), &problem); err != nil || len(problem.FieldErrors) == 0 {
+			t.Fatalf("expected fieldErrors for %s target, got %+v err=%v", invalidTarget.name, problem, err)
+		}
+	}
+
+	// Explicit nulls on PATCH remove an individual policy's project/task narrowing.
+	rr = doReq(http.MethodPatch, "/api/v1/penalty-policies/"+userProjectPolicy.ID, ownerTok, map[string]any{
+		"version": userProjectPolicy.Version, "projectId": nil, "taskId": nil,
+	})
+	if rr.Code != http.StatusOK {
+		t.Fatalf("clear USER context: %d %s", rr.Code, rr.Body.String())
+	}
+	var genericUserPolicy penalties.PenaltyPolicy
+	if err := json.Unmarshal(rr.Body.Bytes(), &genericUserPolicy); err != nil {
+		t.Fatalf("decode cleared USER policy: %v", err)
+	}
+	if genericUserPolicy.ProjectID != nil || genericUserPolicy.TaskID != nil {
+		t.Fatalf("expected USER policy to be broadened after null context update, got %+v", genericUserPolicy)
+	}
+
+	inactive := false
+	for _, policy := range []penalties.PenaltyPolicy{
+		projectPolicy, taskPolicy, activityPolicy, orgNullablePolicy, userTaskPolicy, genericUserPolicy,
+	} {
+		rr := doReq(http.MethodPatch, "/api/v1/penalty-policies/"+policy.ID, ownerTok, penalties.UpdatePolicyInput{
+			Active: &inactive, Version: policy.Version,
+		})
+		if rr.Code != http.StatusOK {
+			t.Fatalf("patch %s policy: %d %s", policy.AppliesToType, rr.Code, rr.Body.String())
+		}
+	}
+}
+
+func optionalTestID(value string) *string {
+	if value == "" {
+		return nil
+	}
+	return &value
 }
 
 func TestPenaltyScopeMigrationPreservesExistingPolicies(t *testing.T) {
@@ -378,9 +557,14 @@ func TestPenaltyScopeMigrationPreservesExistingPolicies(t *testing.T) {
 		CREATE TABLE roles (id uuid PRIMARY KEY, name text NOT NULL);
 		CREATE TABLE permissions (id uuid PRIMARY KEY, resource text NOT NULL, action text NOT NULL);
 		CREATE TABLE role_permissions (role_id uuid, permission_id uuid, scope text);
+		CREATE TABLE projects (id uuid PRIMARY KEY);
+		CREATE TABLE tasks (id uuid PRIMARY KEY, project_id uuid NOT NULL REFERENCES projects(id));
+		CREATE TABLE work_logs (id uuid PRIMARY KEY, task_id uuid NOT NULL REFERENCES tasks(id));
 		CREATE TABLE penalty_policies (
 			id uuid PRIMARY KEY,
 			org_id uuid NOT NULL REFERENCES organizations(id),
+			amount numeric(10,2) NOT NULL DEFAULT 1,
+			max_penalty numeric(10,2) NOT NULL DEFAULT 5,
 			applies_to_type text NOT NULL CHECK (applies_to_type IN ('ORGANIZATION', 'PROJECT', 'TEAM', 'PROGRAM')),
 			applies_to_id uuid,
 			active boolean NOT NULL DEFAULT false,
@@ -389,6 +573,9 @@ func TestPenaltyScopeMigrationPreservesExistingPolicies(t *testing.T) {
 			       (applies_to_type <> 'ORGANIZATION' AND applies_to_id IS NOT NULL))
 		);
 		INSERT INTO organizations VALUES ('00000000-0000-0000-0000-000000000001');
+		INSERT INTO projects VALUES ('00000000-0000-0000-0000-000000000031');
+		INSERT INTO tasks VALUES ('00000000-0000-0000-0000-000000000041', '00000000-0000-0000-0000-000000000031');
+		INSERT INTO work_logs VALUES ('00000000-0000-0000-0000-000000000051', '00000000-0000-0000-0000-000000000041');
 		INSERT INTO penalty_policies (id, org_id, applies_to_type, applies_to_id, is_default) VALUES
 			('00000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000000001', 'ORGANIZATION', NULL, true),
 			('00000000-0000-0000-0000-000000000012', '00000000-0000-0000-0000-000000000001', 'PROJECT', '00000000-0000-0000-0000-000000000031', false);
@@ -435,6 +622,29 @@ func TestPenaltyScopeMigrationPreservesExistingPolicies(t *testing.T) {
 		SAVEPOINT before_scope_rollback;
 	`); err != nil {
 		t.Fatal(err)
+	}
+	granularUp, err := os.ReadFile(filepath.Join("..", "..", "migrations", "020_granular_penalty_scopes.up.sql"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, string(granularUp)); err != nil {
+		t.Fatalf("apply granular scope migration: %v", err)
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO penalty_policies (id, org_id, applies_to_type, applies_to_id, project_id, task_id) VALUES
+		  ('00000000-0000-0000-0000-000000000061', '00000000-0000-0000-0000-000000000001', 'TASK', '00000000-0000-0000-0000-000000000041', '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000041'),
+		  ('00000000-0000-0000-0000-000000000062', '00000000-0000-0000-0000-000000000001', 'ACTIVITY', '00000000-0000-0000-0000-000000000051', '00000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000041');
+		DELETE FROM penalty_policies
+		WHERE id IN ('00000000-0000-0000-0000-000000000061', '00000000-0000-0000-0000-000000000062');
+	`); err != nil {
+		t.Fatalf("verify TASK and ACTIVITY policy constraints: %v", err)
+	}
+	granularDown, err := os.ReadFile(filepath.Join("..", "..", "migrations", "020_granular_penalty_scopes.down.sql"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.Exec(ctx, string(granularDown)); err != nil {
+		t.Fatalf("roll back granular scope migration: %v", err)
 	}
 	if _, err := tx.Exec(ctx, string(down)); err == nil {
 		t.Fatal("expected rollback to reject loss of USER-scoped policies")

@@ -77,6 +77,7 @@ func (h *Handler) ListPolicies(w http.ResponseWriter, r *http.Request) {
 // @Produce      json
 // @Param        request  body      CreatePolicyInput  true  "Penalty policy payload"
 // @Success      201      {object}  PenaltyPolicy
+// @Failure      422      {object}  helpers.ProblemDetail
 // @Router       /penalty-policies [post]
 func (h *Handler) CreatePolicy(w http.ResponseWriter, r *http.Request) {
 	p, _ := auth.PrincipalFromContext(r.Context())
@@ -102,6 +103,8 @@ func (h *Handler) CreatePolicy(w http.ResponseWriter, r *http.Request) {
 // @Param        id       path      string             true  "Policy UUID"
 // @Param        request  body      UpdatePolicyInput  true  "Policy update payload (version required)"
 // @Success      200      {object}  PenaltyPolicy
+// @Failure      409      {object}  helpers.ProblemDetail
+// @Failure      422      {object}  helpers.ProblemDetail
 // @Router       /penalty-policies/{id} [patch]
 func (h *Handler) UpdatePolicy(w http.ResponseWriter, r *http.Request) {
 	p, _ := auth.PrincipalFromContext(r.Context())
@@ -230,6 +233,10 @@ func (h *Handler) ListMyPenalties(w http.ResponseWriter, r *http.Request) {
 
 func (h *Handler) handleErr(w http.ResponseWriter, r *http.Request, err error) {
 	if ae, ok := AsAppError(err); ok {
+		if len(ae.FieldErrors) > 0 {
+			helpers.WriteProblemWithFields(w, ae.HTTPStatus, ae.Code, ae.Title, ae.FieldErrors)
+			return
+		}
 		helpers.WriteProblem(w, ae.HTTPStatus, ae.Code, ae.Title)
 		return
 	}

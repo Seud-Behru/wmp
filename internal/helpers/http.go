@@ -12,9 +12,20 @@ import (
 
 // ProblemDetail implements the SRS 8.1 error envelope: {"code","status","title"}.
 type ProblemDetail struct {
-	Code   string `json:"code"`
-	Status int    `json:"status"`
-	Title  string `json:"title"`
+	Code        string            `json:"code"`
+	Status      int               `json:"status"`
+	Title       string            `json:"title"`
+	FieldErrors map[string]string `json:"fieldErrors,omitempty"`
+}
+
+// WriteProblemWithFields writes an SRS problem response with field-level validation details.
+func WriteProblemWithFields(w http.ResponseWriter, status int, code, title string, fields map[string]string) {
+	_ = WriteJSON(w, status, ProblemDetail{
+		Code:        code,
+		Status:      status,
+		Title:       title,
+		FieldErrors: fields,
+	})
 }
 
 // WriteJSON sets Content-Type before WriteHeader so error status codes still carry JSON headers.

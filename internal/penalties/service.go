@@ -86,8 +86,11 @@ func (s *Service) ListPoliciesForActor(ctx context.Context, orgID, actorID strin
 
 func normalizeMode(m string) (string, bool) {
 	m = strings.ToUpper(strings.TrimSpace(m))
-	if m == "FLAT" {
+	switch m {
+	case "FLAT", "FIXED", "PER_DAY":
 		m = ModeFixedPerDay
+	case "PERCENT":
+		m = ModePercentPerDay
 	}
 	if m != ModeFixedPerDay && m != ModePercentPerDay {
 		return "", false
@@ -97,7 +100,8 @@ func normalizeMode(m string) (string, bool) {
 
 func isValidAppliesToType(t string) bool {
 	switch t {
-	case AppliesToOrg, AppliesToDepartment, AppliesToTeam, AppliesToUser:
+	case AppliesToOrg, AppliesToDepartment, AppliesToTeam, AppliesToUser,
+		AppliesToProject, AppliesToTask, AppliesToActivity:
 		return true
 	default:
 		return false
@@ -165,7 +169,17 @@ func (s *Service) authorizePolicyScope(ctx context.Context, orgID, actorID, acti
 		return err
 	}
 	if !ok {
-		return NewValidationError(msg)
+		field := "appliesToId"
+		if appliesType == AppliesToUser {
+			field = "targetUserId"
+		}
+		if appliesType == AppliesToOrg {
+			field = "orgId"
+		}
+		if msg == "" {
+			msg = "target does not exist in this organization."
+		}
+		return NewFieldValidationError(field, msg)
 	}
 
 	if !canOrg {
@@ -184,17 +198,26 @@ func (s *Service) authorizePolicyScope(ctx context.Context, orgID, actorID, acti
 }
 
 func (s *Service) CreatePolicy(ctx context.Context, orgID, actorID string, in CreatePolicyInput, meta RequestMeta) (*PenaltyPolicy, error) {
+	if !helpers.IsValidUUID(orgID) {
+		return nil, NewFieldValidationError("orgId", "orgId must be a valid UUID.")
+	}
 	in.Name = strings.TrimSpace(in.Name)
 	if len(in.Name) < 2 || len(in.Name) > 120 {
-		return nil, NewValidationError("Policy name must be between 2 and 120 characters.")
+		return nil, NewFieldValidationError("name", "name must be between 2 and 120 characters.")
 	}
 	mode, ok := normalizeMode(in.Mode)
 	if !ok {
-		return nil, NewValidationError("mode must be FIXED_PER_DAY (or FLAT) or PERCENT_PER_DAY.")
+		return nil, NewFieldValidationError("mode", "mode must be FLAT, PER_DAY, FIXED, PERCENT, FIXED_PER_DAY, or PERCENT_PER_DAY.")
 	}
 	in.Mode = mode
-	if in.Amount < 0 || in.GraceHours < 0 || in.MaxPenalty < 0 {
-		return nil, NewValidationError("amount, graceHours, and maxPenalty must be non-negative.")
+	if in.Amount < 0 {
+		return nil, NewFieldValidationError("amount", "amount must be non-negative.")
+	}
+	if in.GraceHours < 0 {
+		return nil, NewFieldValidationError("graceHours", "graceHours must be non-negative.")
+	}
+	if in.MaxPenalty != nil && (*in.MaxPenalty < 0 || *in.MaxPenalty < in.Amount) {
+		return nil, NewFieldValidationError("maxPenalty", "maxPenalty must be non-negative and at least amount.")
 	}
 	if strings.TrimSpace(in.AppliesToType) == "" && strings.TrimSpace(in.AppliesTo) != "" {
 		in.AppliesToType = in.AppliesTo
@@ -204,7 +227,7 @@ func (s *Service) CreatePolicy(ctx context.Context, orgID, actorID string, in Cr
 		in.AppliesToType = AppliesToOrg
 	}
 	if !isValidAppliesToType(in.AppliesToType) {
-		return nil, NewValidationError("appliesToType must be ORG, DEPARTMENT, TEAM, or USER.")
+		return nil, NewFieldValidationError("appliesToType", "appliesToType must be ORG, DEPARTMENT, TEAM, USER, PROJECT, TASK, or ACTIVITY.")
 	}
 	if in.TargetID != nil && *in.TargetID != "" {
 		if in.AppliesToType == AppliesToUser && in.TargetUserID == nil {
@@ -217,24 +240,42 @@ func (s *Service) CreatePolicy(ctx context.Context, orgID, actorID string, in Cr
 	case AppliesToOrg:
 		in.AppliesToID = nil
 		in.TargetUserID = nil
+		in.ProjectID = nil
+		in.TaskID = nil
 	case AppliesToUser:
 		if in.TargetUserID == nil && in.AppliesToID != nil {
 			in.TargetUserID = in.AppliesToID
 		}
 		in.AppliesToID = nil
 		if in.TargetUserID == nil || !helpers.IsValidUUID(*in.TargetUserID) {
-			return nil, NewValidationError("targetUserId must be a valid UUID for USER scope.")
+			return nil, NewFieldValidationError("targetUserId", "targetUserId must be a valid UUID for USER scope.")
 		}
-	case AppliesToDepartment, AppliesToTeam:
+	case AppliesToDepartment, AppliesToTeam, AppliesToProject, AppliesToTask, AppliesToActivity:
 		in.TargetUserID = nil
 		if in.AppliesToID == nil || !helpers.IsValidUUID(*in.AppliesToID) {
-			return nil, NewValidationError("appliesToId must be a valid UUID for DEPARTMENT or TEAM scope.")
+			return nil, NewFieldValidationError("appliesToId", "appliesToId must be a valid UUID for the selected scope.")
+		}
+	}
+	for field, value := range map[string]*string{"projectId": in.ProjectID, "taskId": in.TaskID} {
+		if value != nil && *value != "" && !helpers.IsValidUUID(*value) {
+			return nil, NewFieldValidationError(field, field+" must be a valid UUID.")
 		}
 	}
 
 	if err := s.authorizePolicyScope(ctx, orgID, actorID, "create", in.AppliesToType, in.AppliesToID, in.TargetUserID); err != nil {
 		return nil, err
 	}
+	projectID, taskID, fieldErrors, err := s.store.ValidatePolicyContext(
+		ctx, orgID, in.AppliesToType, derefStr(in.AppliesToID), derefStr(in.TargetUserID), derefStr(in.ProjectID), derefStr(in.TaskID),
+	)
+	if err != nil {
+		return nil, err
+	}
+	if len(fieldErrors) > 0 {
+		return nil, newPolicyFieldErrors(fieldErrors)
+	}
+	in.ProjectID = optionalID(projectID)
+	in.TaskID = optionalID(taskID)
 
 	p, err := s.store.CreatePolicy(ctx, orgID, in, s.nowFn())
 	if err != nil {
@@ -245,31 +286,45 @@ func (s *Service) CreatePolicy(ctx context.Context, orgID, actorID string, in Cr
 }
 
 func (s *Service) UpdatePolicy(ctx context.Context, orgID, actorID, policyID string, in UpdatePolicyInput, meta RequestMeta) (*PenaltyPolicy, error) {
+	if !helpers.IsValidUUID(orgID) {
+		return nil, NewFieldValidationError("orgId", "orgId must be a valid UUID.")
+	}
 	if in.Version <= 0 {
-		return nil, NewValidationError("version is required for optimistic concurrency.")
+		return nil, NewFieldValidationError("version", "version is required for optimistic concurrency.")
 	}
 	if in.Name != nil {
 		n := strings.TrimSpace(*in.Name)
 		if len(n) < 2 || len(n) > 120 {
-			return nil, NewValidationError("Policy name must be between 2 and 120 characters.")
+			return nil, NewFieldValidationError("name", "name must be between 2 and 120 characters.")
 		}
 		in.Name = &n
 	}
 	if in.Mode != nil {
-		m, ok := normalizeMode(*in.Mode)
+		mode, ok := normalizeMode(*in.Mode)
 		if !ok {
-			return nil, NewValidationError("mode must be FIXED_PER_DAY (or FLAT) or PERCENT_PER_DAY.")
+			return nil, NewFieldValidationError("mode", "mode must be FLAT, PER_DAY, FIXED, PERCENT, FIXED_PER_DAY, or PERCENT_PER_DAY.")
 		}
-		in.Mode = &m
+		in.Mode = &mode
 	}
 	if in.Amount != nil && *in.Amount < 0 {
-		return nil, NewValidationError("amount must be non-negative.")
+		return nil, NewFieldValidationError("amount", "amount must be non-negative.")
 	}
 	if in.GraceHours != nil && *in.GraceHours < 0 {
-		return nil, NewValidationError("graceHours must be non-negative.")
+		return nil, NewFieldValidationError("graceHours", "graceHours must be non-negative.")
+	}
+	for field, value := range map[string]*string{
+		"appliesToId":  in.AppliesToID,
+		"targetUserId": in.TargetUserID,
+		"targetId":     in.TargetID,
+		"projectId":    in.ProjectID,
+		"taskId":       in.TaskID,
+	} {
+		if value != nil && *value != "" && !helpers.IsValidUUID(*value) {
+			return nil, NewFieldValidationError(field, field+" must be a valid UUID.")
+		}
 	}
 	if in.MaxPenalty != nil && *in.MaxPenalty < 0 {
-		return nil, NewValidationError("maxPenalty must be non-negative.")
+		return nil, NewFieldValidationError("maxPenalty", "maxPenalty must be non-negative.")
 	}
 	if in.AppliesToType == nil && in.AppliesTo != nil {
 		in.AppliesToType = in.AppliesTo
@@ -277,25 +332,15 @@ func (s *Service) UpdatePolicy(ctx context.Context, orgID, actorID, policyID str
 	if in.AppliesToType != nil {
 		t := strings.ToUpper(strings.TrimSpace(*in.AppliesToType))
 		if !isValidAppliesToType(t) {
-			return nil, NewValidationError("appliesToType must be ORG, DEPARTMENT, TEAM, or USER.")
+			return nil, NewFieldValidationError("appliesToType", "appliesToType must be ORG, DEPARTMENT, TEAM, USER, PROJECT, TASK, or ACTIVITY.")
 		}
 		in.AppliesToType = &t
-	}
-	if in.AppliesToID != nil && *in.AppliesToID != "" && !helpers.IsValidUUID(*in.AppliesToID) {
-		return nil, NewValidationError("appliesToId must be a valid UUID.")
-	}
-	if in.TargetUserID != nil && *in.TargetUserID != "" && !helpers.IsValidUUID(*in.TargetUserID) {
-		return nil, NewValidationError("targetUserId must be a valid UUID.")
-	}
-	if in.TargetID != nil && *in.TargetID != "" && !helpers.IsValidUUID(*in.TargetID) {
-		return nil, NewValidationError("targetId must be a valid UUID.")
 	}
 
 	before, err := s.store.GetPolicy(ctx, orgID, policyID)
 	if err != nil {
 		return nil, err
 	}
-
 	if err := s.authorizePolicyScope(ctx, orgID, actorID, "update", before.AppliesToType, before.AppliesToID, before.TargetUserID); err != nil {
 		return nil, err
 	}
@@ -304,61 +349,107 @@ func (s *Service) UpdatePolicy(ctx context.Context, orgID, actorID, policyID str
 	if in.AppliesToType != nil {
 		effType = *in.AppliesToType
 	}
+	changedType := effType != before.AppliesToType
+	appliesID, targetUserID := before.AppliesToID, before.TargetUserID
+	projectID, taskID := before.ProjectID, before.TaskID
+	if changedType {
+		appliesID, targetUserID, projectID, taskID = nil, nil, nil, nil
+	}
+	if in.AppliesToID != nil || in.appliesToIDSet {
+		appliesID = in.AppliesToID
+	}
+	if in.TargetUserID != nil || in.targetUserIDSet {
+		targetUserID = in.TargetUserID
+	}
+	if in.ProjectID != nil || in.projectIDSet {
+		projectID = in.ProjectID
+	}
+	if in.TaskID != nil || in.taskIDSet {
+		taskID = in.TaskID
+	}
 	if in.TargetID != nil && *in.TargetID != "" {
-		if effType == AppliesToUser && in.TargetUserID == nil {
-			in.TargetUserID = in.TargetID
-		} else if in.AppliesToID == nil {
-			in.AppliesToID = in.TargetID
+		if effType == AppliesToUser && targetUserID == nil {
+			targetUserID = in.TargetID
+		} else if appliesID == nil {
+			appliesID = in.TargetID
 		}
 	}
-	if effType == AppliesToUser && in.TargetUserID == nil && in.AppliesToID != nil {
-		in.TargetUserID = in.AppliesToID
-		empty := ""
-		in.AppliesToID = &empty
+	if effType == AppliesToUser && targetUserID == nil && appliesID != nil {
+		targetUserID, appliesID = appliesID, nil
 	}
 
-	effAppliesID := before.AppliesToID
-	if in.AppliesToID != nil {
-		if *in.AppliesToID == "" {
-			effAppliesID = nil
-		} else {
-			effAppliesID = in.AppliesToID
-		}
-	}
-	effTargetUserID := before.TargetUserID
-	if in.TargetUserID != nil {
-		if *in.TargetUserID == "" {
-			effTargetUserID = nil
-		} else {
-			effTargetUserID = in.TargetUserID
-		}
-	}
 	switch effType {
 	case AppliesToOrg:
-		effAppliesID = nil
-		effTargetUserID = nil
+		appliesID, targetUserID, projectID, taskID = nil, nil, nil, nil
 	case AppliesToUser:
-		effAppliesID = nil
-		if effTargetUserID == nil || !helpers.IsValidUUID(*effTargetUserID) {
-			return nil, NewValidationError("targetUserId must be a valid UUID for USER scope.")
+		appliesID = nil
+		if targetUserID == nil || !helpers.IsValidUUID(*targetUserID) {
+			return nil, NewFieldValidationError("targetUserId", "targetUserId must be a valid UUID for USER scope.")
 		}
-	default:
-		effTargetUserID = nil
-		if effAppliesID == nil || !helpers.IsValidUUID(*effAppliesID) {
-			return nil, NewValidationError("appliesToId must be a valid UUID for DEPARTMENT or TEAM scope.")
+	case AppliesToDepartment, AppliesToTeam, AppliesToProject, AppliesToTask, AppliesToActivity:
+		targetUserID = nil
+		if appliesID == nil || !helpers.IsValidUUID(*appliesID) {
+			return nil, NewFieldValidationError("appliesToId", "appliesToId must be a valid UUID for the selected scope.")
 		}
 	}
 
-	if err := s.authorizePolicyScope(ctx, orgID, actorID, "update", effType, effAppliesID, effTargetUserID); err != nil {
+	effectiveAmount := before.Amount
+	if in.Amount != nil {
+		effectiveAmount = *in.Amount
+	}
+	effectiveMax := before.MaxPenalty
+	if in.MaxPenalty != nil || in.maxPenaltySet {
+		effectiveMax = in.MaxPenalty
+	}
+	if effectiveMax != nil && *effectiveMax < effectiveAmount {
+		return nil, NewFieldValidationError("maxPenalty", "maxPenalty must be at least amount.")
+	}
+
+	resolvedProjectID, resolvedTaskID, fieldErrors, err := s.store.ValidatePolicyContext(
+		ctx, orgID, effType, derefStr(appliesID), derefStr(targetUserID), derefStr(projectID), derefStr(taskID),
+	)
+	if err != nil {
+		return nil, err
+	}
+	if len(fieldErrors) != 0 {
+		return nil, newPolicyFieldErrors(fieldErrors)
+	}
+	if err := s.authorizePolicyScope(ctx, orgID, actorID, "update", effType, appliesID, targetUserID); err != nil {
 		return nil, err
 	}
 
+	in.AppliesToType = &effType
+	in.AppliesToID = optionalIDOrEmpty(appliesID)
+	in.TargetUserID = optionalIDOrEmpty(targetUserID)
+	in.ProjectID = optionalIDOrEmpty(optionalID(resolvedProjectID))
+	in.TaskID = optionalIDOrEmpty(optionalID(resolvedTaskID))
 	after, err := s.store.UpdatePolicy(ctx, orgID, policyID, in, s.nowFn())
 	if err != nil {
 		return nil, err
 	}
 	s.recordAudit(ctx, orgID, &actorID, meta, "penalties.policy_updated", "penalty_policy", policyID, before, after)
 	return after, nil
+}
+
+func optionalID(value string) *string {
+	if value == "" {
+		return nil
+	}
+	return &value
+}
+
+func optionalIDOrEmpty(value *string) *string {
+	if value == nil {
+		empty := ""
+		return &empty
+	}
+	return value
+}
+
+func newPolicyFieldErrors(fields map[string]string) *AppError {
+	err := NewValidationError("One or more policy fields are invalid.")
+	err.FieldErrors = fields
+	return err
 }
 
 // --- Evaluator Penalty Review, Apply & Waive ---
@@ -504,7 +595,7 @@ func (s *Service) evaluateOrg(ctx context.Context, orgID, taskFilter string, act
 	for _, c := range candidates {
 		res.Evaluated++
 		loc := s.resolveLoc(c.OrgTimezone)
-		policy, err := s.store.ResolvePolicyForTask(ctx, c.OrgID, c.ProjectID, c.UserID, c.ModelPolicyID)
+		policy, err := s.store.ResolvePolicyForTask(ctx, c.OrgID, c.TaskID, c.ProjectID, c.UserID, c.ActivityID)
 		if err != nil {
 			return res, err
 		}
@@ -715,8 +806,8 @@ func ComputePenaltyAmount(policy *PenaltyPolicy, daysLate int, baseScore float64
 	default:
 		return 0
 	}
-	if policy.MaxPenalty > 0 && raw > policy.MaxPenalty {
-		raw = policy.MaxPenalty
+	if policy.MaxPenalty != nil && raw > *policy.MaxPenalty {
+		raw = *policy.MaxPenalty
 	}
 	if raw < 0 {
 		raw = 0
