@@ -18,6 +18,7 @@ import (
 	"wmp/internal/collaboration"
 	"wmp/internal/config"
 	"wmp/internal/dashboards"
+	"wmp/internal/evaluations"
 	"wmp/internal/imports"
 	"wmp/internal/invitations"
 	"wmp/internal/mailer"
@@ -109,6 +110,9 @@ func main() {
 	penalties.StartNightlyScheduler(ctx, penSvc, logger)
 	penHandler := penalties.NewHandler(penSvc, logger)
 
+	evalSvc := evaluations.NewService(evaluations.NewPostgresStore(pool), rbacSvc, aud)
+	evalHandler := evaluations.NewHandler(evalSvc, logger)
+
 	wlStore := worklogs.NewPostgresStore(pool)
 	wlSvc := worklogs.NewService(wlStore, rbacSvc, aud)
 	wlHandler := worklogs.NewHandler(wlSvc, logger)
@@ -179,6 +183,7 @@ func main() {
 		ProjectsHandler:      projHandler,
 		TasksHandler:         taskHandler,
 		PenaltiesHandler:     penHandler,
+		EvaluationsHandler:   evalHandler,
 		WorkLogsHandler:      wlHandler,
 		AuditHandler:         auditHandler,
 		CollaborationHandler: collabHandler,

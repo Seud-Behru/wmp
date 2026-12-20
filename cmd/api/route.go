@@ -14,6 +14,7 @@ import (
 	"wmp/internal/collaboration"
 	"wmp/internal/config"
 	"wmp/internal/dashboards"
+	"wmp/internal/evaluations"
 	"wmp/internal/helpers"
 	"wmp/internal/imports"
 	"wmp/internal/invitations"
@@ -39,6 +40,7 @@ type RouterDeps struct {
 	ProjectsHandler      *projects.Handler
 	TasksHandler         *tasks.Handler
 	PenaltiesHandler     *penalties.Handler
+	EvaluationsHandler   *evaluations.Handler
 	WorkLogsHandler      *worklogs.Handler
 	AuditHandler         *audit.Handler
 	CollaborationHandler *collaboration.Handler
@@ -63,6 +65,7 @@ func newRouter(deps RouterDeps) http.Handler {
 	registerProjectRoutes(mux, deps.AuthHandler, deps.RBACService, deps.ProjectsHandler)
 	registerTaskRoutes(mux, deps.AuthHandler, deps.RBACService, deps.TasksHandler)
 	registerPenaltyRoutes(mux, deps.AuthHandler, deps.RBACService, deps.PenaltiesHandler)
+	registerEvaluationRoutes(mux, deps.AuthHandler, deps.EvaluationsHandler)
 	registerWorkLogRoutes(mux, deps.AuthHandler, deps.RBACService, deps.WorkLogsHandler)
 	registerAuditCollabDashboardRoutes(mux, deps.AuthHandler, deps.RBACService, deps.AuditHandler, deps.CollaborationHandler, deps.DashboardsHandler)
 	registerNotificationRoutes(mux, deps.AuthHandler, deps.NotificationsHandler)
@@ -282,6 +285,22 @@ func registerPenaltyRoutes(mux *http.ServeMux, authH *auth.Handler, rbacSvc *rba
 
 	// /me/penalties enforces FR-EVL-11 visibility policy (HIDDEN by default) inside the service.
 	mux.Handle("GET /api/v1/me/penalties", authH.RequireAuth(http.HandlerFunc(penH.ListMyPenalties)))
+}
+
+func registerEvaluationRoutes(mux *http.ServeMux, authH *auth.Handler, evalH *evaluations.Handler) {
+	if authH == nil || evalH == nil {
+		return
+	}
+	authOnly := func(fn http.HandlerFunc) http.Handler {
+		return authH.RequireAuth(http.HandlerFunc(fn))
+	}
+	mux.Handle("GET /api/v1/evaluations/scores", authOnly(evalH.ListScores))
+	mux.Handle("POST /api/v1/evaluations/scores", authOnly(evalH.UpsertScore))
+	mux.Handle("GET /api/v1/evaluations/period", authOnly(evalH.GetPeriod))
+	mux.Handle("PATCH /api/v1/evaluations/period", authOnly(evalH.UpdatePeriod))
+	mux.Handle("GET /api/v1/evaluations/models", authOnly(evalH.ListModels))
+	mux.Handle("PATCH /api/v1/evaluations/models/{id}", authOnly(evalH.UpdateModel))
+	mux.Handle("GET /api/v1/evaluations/reports", authOnly(evalH.Reports))
 }
 
 func registerWorkLogRoutes(mux *http.ServeMux, authH *auth.Handler, rbacSvc *rbac.Service, wlH *worklogs.Handler) {

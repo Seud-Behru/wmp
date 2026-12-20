@@ -315,6 +315,147 @@ definitions:
       weeklyThroughput:
         type: integer
     type: object
+  evaluations.CohortMember:
+    properties:
+      dayCappedScore:
+        type: number
+      dayRawScore:
+        type: number
+      fullName:
+        type: string
+      strongestCategory:
+        type: string
+      userId:
+        type: string
+      week1Estimated:
+        type: boolean
+      week1Score:
+        type: number
+    type: object
+  evaluations.CreateScoreInput:
+    properties:
+      modelId:
+        type: string
+      remark:
+        type: string
+      score:
+        type: number
+      scoreDate:
+        type: string
+      taskId:
+        type: string
+      userId:
+        type: string
+    type: object
+  evaluations.ModelList:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/evaluations.ScoringModel'
+        type: array
+    type: object
+  evaluations.PeriodState:
+    properties:
+      reopenReason:
+        type: string
+      status:
+        type: string
+      updatedAt:
+        type: string
+    type: object
+  evaluations.ReportsResponse:
+    properties:
+      cohortMembers:
+        items:
+          $ref: '#/definitions/evaluations.CohortMember'
+        type: array
+      groupAverage:
+        type: number
+      skillAnalytics:
+        items:
+          $ref: '#/definitions/evaluations.SkillAnalytic'
+        type: array
+    type: object
+  evaluations.Score:
+    properties:
+      createdAt:
+        type: string
+      id:
+        type: string
+      isEstimated:
+        type: boolean
+      modelId:
+        type: string
+      remark:
+        type: string
+      score:
+        type: number
+      scoreDate:
+        type: string
+      taskId:
+        type: string
+      updatedAt:
+        type: string
+      userId:
+        type: string
+    type: object
+  evaluations.ScoreList:
+    properties:
+      items:
+        items:
+          $ref: '#/definitions/evaluations.Score'
+        type: array
+    type: object
+  evaluations.ScoringModel:
+    properties:
+      capPerDay:
+        type: number
+      capPolicy:
+        type: string
+      description:
+        type: string
+      id:
+        type: string
+      max:
+        type: number
+      maxPerPeriod:
+        type: number
+      min:
+        type: number
+      name:
+        type: string
+    type: object
+  evaluations.SkillAnalytic:
+    properties:
+      avgPercent:
+        type: number
+      category:
+        type: string
+    type: object
+  evaluations.UpdateModelInput:
+    properties:
+      capPerDay:
+        type: number
+      capPolicy:
+        type: string
+      description:
+        type: string
+      max:
+        type: number
+      maxPerPeriod:
+        type: number
+      min:
+        type: number
+      name:
+        type: string
+    type: object
+  evaluations.UpdatePeriodInput:
+    properties:
+      reopenReason:
+        type: string
+      status:
+        type: string
+    type: object
   helpers.ProblemDetail:
     properties:
       code:
@@ -2795,6 +2936,160 @@ paths:
       summary: Remove member from department
       tags:
       - Organization
+  /evaluations/models:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/evaluations.ModelList'
+      security:
+      - BearerAuth: []
+      summary: List scoring models
+      tags:
+      - Evaluations
+  /evaluations/models/{id}:
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: Scoring model UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Partial model update
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/evaluations.UpdateModelInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/evaluations.ScoringModel'
+      security:
+      - BearerAuth: []
+      summary: Update a scoring model
+      tags:
+      - Evaluations
+  /evaluations/period:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/evaluations.PeriodState'
+      security:
+      - BearerAuth: []
+      summary: Get evaluation period state
+      tags:
+      - Evaluations
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: Period state
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/evaluations.UpdatePeriodInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/evaluations.PeriodState'
+      security:
+      - BearerAuth: []
+      summary: Change evaluation period state
+      tags:
+      - Evaluations
+  /evaluations/reports:
+    get:
+      parameters:
+      - description: Anchor date (YYYY-MM-DD)
+        in: query
+        name: date
+        type: string
+      - description: 'Report period: day, week, month, or all'
+        in: query
+        name: period
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/evaluations.ReportsResponse'
+      security:
+      - BearerAuth: []
+      summary: Get authorized evaluation reports
+      tags:
+      - Evaluations
+  /evaluations/scores:
+    get:
+      parameters:
+      - description: Scoring model UUID
+        in: query
+        name: modelId
+        type: string
+      - description: Project UUID
+        in: query
+        name: projectId
+        type: string
+      - description: Score date (YYYY-MM-DD)
+        in: query
+        name: scoreDate
+        type: string
+      - description: User UUID
+        in: query
+        name: userId
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/evaluations.ScoreList'
+      security:
+      - BearerAuth: []
+      summary: List authorized evaluation scores
+      tags:
+      - Evaluations
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Score payload
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/evaluations.CreateScoreInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/evaluations.Score'
+      security:
+      - BearerAuth: []
+      summary: Create or update an evaluation score
+      tags:
+      - Evaluations
   /groups:
     get:
       parameters:

@@ -1001,6 +1001,259 @@ const docTemplate = `{
                 }
             }
         },
+        "/evaluations/models": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Evaluations"
+                ],
+                "summary": "List scoring models",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/evaluations.ModelList"
+                        }
+                    }
+                }
+            }
+        },
+        "/evaluations/models/{id}": {
+            "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Evaluations"
+                ],
+                "summary": "Update a scoring model",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Scoring model UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Partial model update",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/evaluations.UpdateModelInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/evaluations.ScoringModel"
+                        }
+                    }
+                }
+            }
+        },
+        "/evaluations/period": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Evaluations"
+                ],
+                "summary": "Get evaluation period state",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/evaluations.PeriodState"
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Evaluations"
+                ],
+                "summary": "Change evaluation period state",
+                "parameters": [
+                    {
+                        "description": "Period state",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/evaluations.UpdatePeriodInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/evaluations.PeriodState"
+                        }
+                    }
+                }
+            }
+        },
+        "/evaluations/reports": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Evaluations"
+                ],
+                "summary": "Get authorized evaluation reports",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Anchor date (YYYY-MM-DD)",
+                        "name": "date",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Report period: day, week, month, or all",
+                        "name": "period",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/evaluations.ReportsResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/evaluations/scores": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Evaluations"
+                ],
+                "summary": "List authorized evaluation scores",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Scoring model UUID",
+                        "name": "modelId",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Project UUID",
+                        "name": "projectId",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Score date (YYYY-MM-DD)",
+                        "name": "scoreDate",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "User UUID",
+                        "name": "userId",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/evaluations.ScoreList"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Evaluations"
+                ],
+                "summary": "Create or update an evaluation score",
+                "parameters": [
+                    {
+                        "description": "Score payload",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/evaluations.CreateScoreInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/evaluations.Score"
+                        }
+                    }
+                }
+            }
+        },
         "/groups": {
             "get": {
                 "security": [
@@ -6111,6 +6364,223 @@ const docTemplate = `{
                 },
                 "weeklyThroughput": {
                     "type": "integer"
+                }
+            }
+        },
+        "evaluations.CohortMember": {
+            "type": "object",
+            "properties": {
+                "dayCappedScore": {
+                    "type": "number"
+                },
+                "dayRawScore": {
+                    "type": "number"
+                },
+                "fullName": {
+                    "type": "string"
+                },
+                "strongestCategory": {
+                    "type": "string"
+                },
+                "userId": {
+                    "type": "string"
+                },
+                "week1Estimated": {
+                    "type": "boolean"
+                },
+                "week1Score": {
+                    "type": "number"
+                }
+            }
+        },
+        "evaluations.CreateScoreInput": {
+            "type": "object",
+            "properties": {
+                "modelId": {
+                    "type": "string"
+                },
+                "remark": {
+                    "type": "string"
+                },
+                "score": {
+                    "type": "number"
+                },
+                "scoreDate": {
+                    "type": "string"
+                },
+                "taskId": {
+                    "type": "string"
+                },
+                "userId": {
+                    "type": "string"
+                }
+            }
+        },
+        "evaluations.ModelList": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/evaluations.ScoringModel"
+                    }
+                }
+            }
+        },
+        "evaluations.PeriodState": {
+            "type": "object",
+            "properties": {
+                "reopenReason": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                },
+                "updatedAt": {
+                    "type": "string"
+                }
+            }
+        },
+        "evaluations.ReportsResponse": {
+            "type": "object",
+            "properties": {
+                "cohortMembers": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/evaluations.CohortMember"
+                    }
+                },
+                "groupAverage": {
+                    "type": "number"
+                },
+                "skillAnalytics": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/evaluations.SkillAnalytic"
+                    }
+                }
+            }
+        },
+        "evaluations.Score": {
+            "type": "object",
+            "properties": {
+                "createdAt": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "isEstimated": {
+                    "type": "boolean"
+                },
+                "modelId": {
+                    "type": "string"
+                },
+                "remark": {
+                    "type": "string"
+                },
+                "score": {
+                    "type": "number"
+                },
+                "scoreDate": {
+                    "type": "string"
+                },
+                "taskId": {
+                    "type": "string"
+                },
+                "updatedAt": {
+                    "type": "string"
+                },
+                "userId": {
+                    "type": "string"
+                }
+            }
+        },
+        "evaluations.ScoreList": {
+            "type": "object",
+            "properties": {
+                "items": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/evaluations.Score"
+                    }
+                }
+            }
+        },
+        "evaluations.ScoringModel": {
+            "type": "object",
+            "properties": {
+                "capPerDay": {
+                    "type": "number"
+                },
+                "capPolicy": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "max": {
+                    "type": "number"
+                },
+                "maxPerPeriod": {
+                    "type": "number"
+                },
+                "min": {
+                    "type": "number"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "evaluations.SkillAnalytic": {
+            "type": "object",
+            "properties": {
+                "avgPercent": {
+                    "type": "number"
+                },
+                "category": {
+                    "type": "string"
+                }
+            }
+        },
+        "evaluations.UpdateModelInput": {
+            "type": "object",
+            "properties": {
+                "capPerDay": {
+                    "type": "number"
+                },
+                "capPolicy": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "max": {
+                    "type": "number"
+                },
+                "maxPerPeriod": {
+                    "type": "number"
+                },
+                "min": {
+                    "type": "number"
+                },
+                "name": {
+                    "type": "string"
+                }
+            }
+        },
+        "evaluations.UpdatePeriodInput": {
+            "type": "object",
+            "properties": {
+                "reopenReason": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
                 }
             }
         },

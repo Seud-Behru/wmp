@@ -64,6 +64,7 @@ flowchart TB
 | `internal/tasks` | Concurrency-safe `KEY-seq`, up to 5 subtask levels, `task_assignees` resolution (`ONE|SELECTED|TEAM|GROUP|PROGRAM|ROLE|PROJECT`), late joiners, optimistic `version` locking, EAT overdue, checklists, `GET /me/tasks` |
 | `internal/worklogs` | Composite FK `(task_id, user_id) -> task_assignees` (`BR-05`), 0.25h steps, 24h daily cap, backfill/edit windows, `work_periods` locking, missing-log query, time entries |
 | `internal/penalties` | Configurable `penalty_policies`, exemptions, `score_adjustments` (`PROPOSED|APPLIED|WAIVED`), nightly scheduler, `FR-EVL-11` visibility masking |
+| `internal/evaluations` | Tenant-scoped score reads/upserts, model limits and cap policies, evaluation-period transitions, persisted-score reports, and audit events |
 | `internal/collaboration` | Task comments with `@mentions` and unified activity stream |
 | `internal/dashboards` | Personal & project KPI read models (`v_personal_kpis`, `v_project_kpis`) |
 | `internal/notifications` | Channel-agnostic (`in_app|email|telegram`) preferences, quiet hours, security override, transactional `outbox`, retry worker, daily digest |
