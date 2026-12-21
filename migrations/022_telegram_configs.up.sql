@@ -31,7 +31,7 @@ INSERT INTO permissions (resource, action, description) VALUES
   ('integrations', 'update', 'Update organization integration settings')
 ON CONFLICT (resource, action) DO NOTHING;
 
-INSERT INTO role_permissions (role_id, permission_id, scope_type)
+INSERT INTO role_permissions (role_id, permission_id, scope)
 SELECT r.id, p.id, 'ORGANIZATION'
 FROM roles r
 JOIN permissions p ON p.resource = 'integrations' AND p.action IN ('read', 'update')
