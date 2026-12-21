@@ -47,3 +47,31 @@ func TestClientSendsChatMessageWithoutLeakingBotTokenOnTransportError(t *testing
 		t.Fatalf("expected redacted transport error, got %v", err)
 	}
 }
+
+func TestClientSetWebhookSendsURLAndSecretToken(t *testing.T) {
+	const token = "123456:private-bot-token"
+	client := NewClient(token, &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if req.Method != http.MethodPost || req.URL.Path != "/bot"+token+"/setWebhook" {
+			t.Fatalf("unexpected Telegram request: %s %s", req.Method, req.URL.Path)
+		}
+		var payload setWebhookRequest
+		if err := json.NewDecoder(req.Body).Decode(&payload); err != nil {
+			t.Fatal(err)
+		}
+		if payload.URL != "https://wmp.example.com/api/v1/telegram/webhook" || payload.SecretToken != "my-secret-token" {
+			t.Fatalf("unexpected setWebhook payload: %+v", payload)
+		}
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Body:       io.NopCloser(strings.NewReader(`{"ok":true,"result":true}`)),
+			Header:     make(http.Header),
+		}, nil
+	})})
+
+	if err := client.SetWebhook(context.Background(), token, "https://wmp.example.com/api/v1/telegram/webhook", "my-secret-token"); err != nil {
+		t.Fatalf("SetWebhook failed: %v", err)
+	}
+	if err := client.SetWebhook(context.Background(), token, "", "my-secret-token"); err == nil {
+		t.Fatal("expected error for empty webhook URL")
+	}
+}

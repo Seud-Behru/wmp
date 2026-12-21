@@ -102,9 +102,13 @@ func (c *Client) SetWebhook(ctx context.Context, token, webhookURL, secretToken 
 	if token == "" {
 		return fmt.Errorf("telegram: bot token is required")
 	}
+	webhookURL = strings.TrimSpace(webhookURL)
+	if webhookURL == "" {
+		return fmt.Errorf("telegram: webhook URL is required")
+	}
 	var res apiResponse
 	return c.postJSON(ctx, token, "setWebhook", setWebhookRequest{
-		URL:         strings.TrimSpace(webhookURL),
+		URL:         webhookURL,
 		SecretToken: strings.TrimSpace(secretToken),
 	}, &res)
 }

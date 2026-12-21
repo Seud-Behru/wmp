@@ -1,9 +1,12 @@
 package telegram
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
+	"log/slog"
 	"net/url"
 	"strings"
 	"testing"
@@ -13,14 +16,16 @@ import (
 )
 
 type stubStore struct {
-	tokenHash      string
-	expiresAt      time.Time
-	complete       bool
-	completeID     int64
-	completeChatID int64
-	completeUser   string
-	isLinked       bool
-	cfg            *TelegramConfigRecord
+	tokenHash         string
+	expiresAt         time.Time
+	complete          bool
+	completeID        int64
+	completeChatID    int64
+	completeUser      string
+	isLinked          bool
+	cfg               *TelegramConfigRecord
+	enforceTokenState bool
+	nowFn             func() time.Time
 }
 
 func (s *stubStore) StartLink(_ context.Context, _, _ string, tokenHash string, expiresAt time.Time) error {
@@ -34,15 +39,36 @@ func (s *stubStore) IsLinked(context.Context, string, string) (bool, error) {
 }
 
 func (s *stubStore) GetLinkStatus(context.Context, string, string) (LinkStatus, error) {
+	if s.isLinked && s.completeUser != "" {
+		u := normalizeTelegramUsername(s.completeUser)
+		return LinkStatus{Linked: true, Username: &u}, nil
+	}
 	return LinkStatus{Linked: s.isLinked}, nil
 }
 
 func (s *stubStore) Unlink(context.Context, string, string) error {
 	s.isLinked = false
+	s.completeID = 0
+	s.completeChatID = 0
+	s.completeUser = ""
+	s.tokenHash = ""
+	s.expiresAt = time.Time{}
 	return nil
 }
 
-func (s *stubStore) CompleteLink(_ context.Context, hash string, userID, chatID int64, username string, _ time.Time) (LinkTarget, bool, error) {
+func (s *stubStore) CompleteLink(_ context.Context, hash string, userID, chatID int64, username string, now time.Time) (LinkTarget, bool, error) {
+	if s.enforceTokenState {
+		if s.tokenHash == "" || s.tokenHash != hash || !s.expiresAt.After(now) {
+			return LinkTarget{}, false, ErrInvalidLink
+		}
+		s.tokenHash = ""
+		s.expiresAt = time.Time{}
+		s.isLinked = true
+		s.completeID = userID
+		s.completeChatID = chatID
+		s.completeUser = username
+		return LinkTarget{OrgID: "org-1", UserID: "user-1"}, true, nil
+	}
 	s.tokenHash = hash
 	s.completeID = userID
 	s.completeChatID = chatID
@@ -150,10 +176,14 @@ func TestCompleteLinkValidatesAndHashesToken(t *testing.T) {
 }
 
 type fakeBotAPI struct {
-	meUser    string
-	meErr     error
-	lastToken string
-	sentText  string
+	meUser        string
+	meErr         error
+	lastToken     string
+	sentText      string
+	webhookURL    string
+	webhookSecret string
+	webhookCalls  int
+	webhookErr    error
 }
 
 func (f *fakeBotAPI) SendText(context.Context, int64, string) error { return nil }
@@ -166,7 +196,13 @@ func (f *fakeBotAPI) GetMe(_ context.Context, tok string) (string, error) {
 	f.lastToken = tok
 	return f.meUser, f.meErr
 }
-func (f *fakeBotAPI) SetWebhook(context.Context, string, string, string) error { return nil }
+func (f *fakeBotAPI) SetWebhook(_ context.Context, tok, webhookURL, secretToken string) error {
+	f.lastToken = tok
+	f.webhookURL = webhookURL
+	f.webhookSecret = secretToken
+	f.webhookCalls++
+	return f.webhookErr
+}
 
 func TestAdminTelegramConfigEncryptionMaskingAndRuntimeResolution(t *testing.T) {
 	ctx := context.Background()
@@ -244,5 +280,75 @@ func TestAdminTelegramConfigEncryptionMaskingAndRuntimeResolution(t *testing.T) 
 	}
 	if link.ExpiresIn != 900 || !strings.HasPrefix(link.LinkURL, "https://t.me/SimbatechWMPBot?start=") {
 		t.Fatalf("unexpected link response: %+v", link)
+	}
+}
+
+func TestWebhookRegistrationWithExplicitURLAndStartupAndErrorLogging(t *testing.T) {
+	ctx := context.Background()
+	store := &stubStore{}
+	botAPI := &fakeBotAPI{meUser: "@SimbatechWMPBot"}
+	cfg := &config.Config{
+		AppBaseURL:               "http://localhost:8080",
+		JWTSecret:                "super-secret-jwt-key-at-least-32-chars",
+		IntegrationEncryptionKey: "integration-key-32-chars-minimum!",
+	}
+	var logBuf bytes.Buffer
+	svc := NewConfiguredService(store, cfg, botAPI, nil)
+	svc.SetLogger(slog.New(slog.NewTextHandler(&logBuf, nil)))
+
+	enabled := true
+	botUser := "@SimbatechWMPBot"
+	botTok := "123456:ABC-DEF1234ghIkl-zyx57W2v1u123ew11wxyz"
+	whSec := "secret-webhook-token-9876"
+	whURL := "https://wmp.example.com/api/v1/telegram/webhook"
+	_, err := svc.UpdateAdminConfig(ctx, "org-1", "admin-1", UpdateAdminTelegramConfigInput{
+		Enabled:       &enabled,
+		BotUsername:   &botUser,
+		BotToken:      &botTok,
+		WebhookSecret: &whSec,
+		WebhookURL:    &whURL,
+	}, RequestMeta{})
+	if err != nil {
+		t.Fatalf("UpdateAdminConfig failed: %v", err)
+	}
+
+	// Even when AppBaseURL is http://localhost:8080, explicit https:// webhookUrl must be registered with webhookSecret.
+	verified, err := svc.VerifyAdminConfig(ctx, "org-1", "admin-1", RequestMeta{})
+	if err != nil {
+		t.Fatalf("VerifyAdminConfig failed: %v", err)
+	}
+	if verified.WebhookStatus != WebhookStatusVerified {
+		t.Fatalf("expected VERIFIED, got %s", verified.WebhookStatus)
+	}
+	if botAPI.webhookCalls != 1 || botAPI.webhookURL != whURL || botAPI.webhookSecret != whSec {
+		t.Fatalf("expected SetWebhook(%q, %q), got calls=%d url=%q secret=%q", whURL, whSec, botAPI.webhookCalls, botAPI.webhookURL, botAPI.webhookSecret)
+	}
+
+	// SetWebhook failure must set ERROR status and log clearly.
+	logBuf.Reset()
+	botAPI.webhookErr = errors.New("telegram: bad webhook url")
+	failed, err := svc.VerifyAdminConfig(ctx, "org-1", "admin-1", RequestMeta{})
+	if err != nil {
+		t.Fatalf("VerifyAdminConfig error = %v", err)
+	}
+	if failed.WebhookStatus != WebhookStatusError || failed.LastError == nil {
+		t.Fatalf("expected ERROR status with LastError, got %+v", failed)
+	}
+	if !strings.Contains(logBuf.String(), "telegram_webhook_registration_failed") {
+		t.Fatalf("expected webhook registration failure logged, got %q", logBuf.String())
+	}
+
+	// Startup EnsureWebhooksRegistered registers fallback env config when AppBaseURL is https://
+	botAPI2 := &fakeBotAPI{}
+	cfg2 := &config.Config{
+		AppBaseURL:            "https://api.example.com",
+		TelegramBotToken:      "123456:env-bot-token",
+		TelegramBotUsername:   "env_wmp_bot",
+		TelegramWebhookSecret: "env-webhook-secret-at-least-32-chars",
+	}
+	svc2 := NewConfiguredService(&stubStore{}, cfg2, botAPI2, nil)
+	svc2.EnsureWebhooksRegistered(ctx)
+	if botAPI2.webhookCalls != 1 || botAPI2.webhookURL != "https://api.example.com/api/v1/telegram/webhook" || botAPI2.webhookSecret != cfg2.TelegramWebhookSecret {
+		t.Fatalf("unexpected startup webhook registration: calls=%d url=%q secret=%q", botAPI2.webhookCalls, botAPI2.webhookURL, botAPI2.webhookSecret)
 	}
 }

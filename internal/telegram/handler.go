@@ -140,6 +140,7 @@ func (h *Handler) Webhook(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if !anyEnabled {
+			h.logWarn("telegram_webhook_rejected", "reason", "integration_disabled", "remote_ip", helpers.ClientIP(r), "request_id", helpers.RequestIDFromContext(r.Context()))
 			http.Error(w, "telegram integration disabled", http.StatusServiceUnavailable)
 			return
 		}
@@ -150,6 +151,11 @@ func (h *Handler) Webhook(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if !matched {
+		reason := "invalid_secret_token"
+		if provided == "" {
+			reason = "missing_secret_token"
+		}
+		h.logWarn("telegram_webhook_verification_failed", "reason", reason, "remote_ip", helpers.ClientIP(r), "request_id", helpers.RequestIDFromContext(r.Context()))
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
@@ -158,12 +164,14 @@ func (h *Handler) Webhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if h.service != nil && !h.service.AllowWebhookCall(rt.OrgID, rt.RateLimitPerMinute) {
+		h.logWarn("telegram_webhook_rate_limited", "org_id", rt.OrgID, "remote_ip", helpers.ClientIP(r))
 		http.Error(w, "rate limit exceeded", http.StatusTooManyRequests)
 		return
 	}
 
 	var update telegramUpdate
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&update); err != nil {
+		h.logWarn("telegram_webhook_invalid_payload", "error", err, "remote_ip", helpers.ClientIP(r))
 		http.Error(w, "invalid update", http.StatusBadRequest)
 		return
 	}
@@ -197,9 +205,11 @@ func (h *Handler) handleMessage(r *http.Request, rt RuntimeConfig, message *tele
 		}
 		if err := h.service.CompleteLink(r.Context(), fields[1], message.From.ID, message.Chat.ID, message.From.Username); err != nil {
 			if errors.Is(err, ErrInvalidLink) {
+				h.logWarn("telegram_link_token_rejected", "reason", "invalid_expired_or_used", "chat_id", message.Chat.ID, "telegram_user_id", message.From.ID)
 				return h.reply(r.Context(), rt, message.Chat.ID, "This link is invalid, expired, or already used. Create a new link from WMP notification settings.")
 			}
 			if errors.Is(err, ErrAlreadyLinked) {
+				h.logWarn("telegram_link_conflict", "reason", "telegram_account_already_linked", "chat_id", message.Chat.ID, "telegram_user_id", message.From.ID)
 				return h.reply(r.Context(), rt, message.Chat.ID, "This Telegram account is already linked to another WMP account.")
 			}
 			return err
@@ -259,6 +269,12 @@ func (h *Handler) handleErr(w http.ResponseWriter, r *http.Request, err error) {
 func (h *Handler) logError(event string, err error) {
 	if h.logger != nil {
 		h.logger.Error(event, "error", err)
+	}
+}
+
+func (h *Handler) logWarn(event string, args ...any) {
+	if h.logger != nil {
+		h.logger.Warn(event, args...)
 	}
 }
 

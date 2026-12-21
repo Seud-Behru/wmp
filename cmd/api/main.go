@@ -143,6 +143,12 @@ func main() {
 	notifSvc := notifications.NewService(notifStore, aud)
 	telegramClient := telegram.NewClient(cfg.TelegramBotToken, nil)
 	telegramSvc := telegram.NewConfiguredService(telegram.NewPostgresStore(pool), cfg, telegramClient, aud)
+	telegramSvc.SetLogger(logger)
+	go func() {
+		regCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		defer cancel()
+		telegramSvc.EnsureWebhooksRegistered(regCtx)
+	}()
 	telegramHandler := telegram.NewHandler(telegramSvc, telegramClient, "", logger)
 	tgProvider := telegramSettingsAdapter{svc: telegramSvc}
 	notifSvc.SetTelegramSettingsProvider(tgProvider)

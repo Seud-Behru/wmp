@@ -151,7 +151,7 @@ func (s *PostgresStore) CompleteLink(ctx context.Context, tokenHash string, tele
 	err = s.pool.QueryRow(ctx, `
 		SELECT EXISTS (
 			SELECT 1 FROM users
-			WHERE telegram_user_id = $1 AND telegram_chat_id = $2
+			WHERE telegram_user_id = $1 AND telegram_chat_id = $2 AND status = 'ACTIVE'
 		)
 	`, telegramUserID, chatID).Scan(&alreadyLinked)
 	if err != nil {
@@ -160,7 +160,7 @@ func (s *PostgresStore) CompleteLink(ctx context.Context, tokenHash string, tele
 	if alreadyLinked {
 		err = s.pool.QueryRow(ctx, `
 			SELECT org_id::text, id::text FROM users
-			WHERE telegram_user_id = $1 AND telegram_chat_id = $2
+			WHERE telegram_user_id = $1 AND telegram_chat_id = $2 AND status = 'ACTIVE'
 			LIMIT 1
 		`, telegramUserID, chatID).Scan(&target.OrgID, &target.UserID)
 		if err != nil {

@@ -26,6 +26,11 @@ func PrincipalFromContext(ctx context.Context) (*Principal, bool) {
 	return p, ok && p != nil
 }
 
+// ContextWithPrincipal returns a copy of ctx carrying the given Principal.
+func ContextWithPrincipal(ctx context.Context, p *Principal) context.Context {
+	return context.WithValue(ctx, principalCtxKey, p)
+}
+
 // RequireAuth rejects requests lacking a valid, unexpired JWT so org_id and user_id never come from request bodies.
 func (h *Handler) RequireAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
