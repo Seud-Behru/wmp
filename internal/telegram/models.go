@@ -145,8 +145,9 @@ type TelegramConfigRecord struct {
 }
 
 type RequestMeta struct {
-	IP        string
-	RequestID string
+	IP            string
+	RequestID     string
+	PublicBaseURL string
 }
 
 type telegramUpdate struct {

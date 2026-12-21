@@ -175,7 +175,12 @@ func (h *Handler) Webhook(w http.ResponseWriter, r *http.Request) {
 		if provided == "" {
 			reason = "missing_secret_token"
 		}
-		h.logWarn("telegram_webhook_verification_failed", "reason", reason, "remote_ip", helpers.ClientIP(r), "request_id", helpers.RequestIDFromContext(r.Context()))
+		h.logWarn("telegram_webhook_verification_failed",
+			"reason", reason,
+			"provided_len", len(provided),
+			"remote_ip", helpers.ClientIP(r),
+			"request_id", helpers.RequestIDFromContext(r.Context()),
+		)
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
 		return
 	}
@@ -300,7 +305,19 @@ func (h *Handler) logWarn(event string, args ...any) {
 
 func metaFromRequest(r *http.Request) RequestMeta {
 	return RequestMeta{
-		IP:        helpers.ClientIP(r),
-		RequestID: helpers.RequestIDFromContext(r.Context()),
+		IP:            helpers.ClientIP(r),
+		RequestID:     helpers.RequestIDFromContext(r.Context()),
+		PublicBaseURL: publicBaseURLFromRequest(r),
 	}
+}
+
+func publicBaseURLFromRequest(r *http.Request) string {
+	if r == nil || r.Host == "" {
+		return ""
+	}
+	proto := strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-Proto"), ",")[0])
+	if strings.EqualFold(proto, "https") || r.TLS != nil {
+		return "https://" + r.Host
+	}
+	return ""
 }

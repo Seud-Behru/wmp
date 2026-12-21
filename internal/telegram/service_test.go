@@ -338,6 +338,9 @@ func TestWebhookRegistrationWithExplicitURLAndStartupAndErrorLogging(t *testing.
 	if err != nil {
 		t.Fatalf("UpdateAdminConfig failed: %v", err)
 	}
+	if botAPI.webhookCalls != 1 || botAPI.webhookURL != whURL || botAPI.webhookSecret != whSec {
+		t.Fatalf("expected UpdateAdminConfig to call SetWebhook(%q, %q), got calls=%d url=%q secret=%q", whURL, whSec, botAPI.webhookCalls, botAPI.webhookURL, botAPI.webhookSecret)
+	}
 
 	// Even when AppBaseURL is http://localhost:8080, explicit https:// webhookUrl must be registered with webhookSecret.
 	verified, err := svc.VerifyAdminConfig(ctx, "org-1", "admin-1", RequestMeta{})
@@ -347,14 +350,27 @@ func TestWebhookRegistrationWithExplicitURLAndStartupAndErrorLogging(t *testing.
 	if verified.WebhookStatus != WebhookStatusVerified {
 		t.Fatalf("expected VERIFIED, got %s", verified.WebhookStatus)
 	}
-	if botAPI.webhookCalls != 1 || botAPI.webhookURL != whURL || botAPI.webhookSecret != whSec {
+	if botAPI.webhookCalls != 2 || botAPI.webhookURL != whURL || botAPI.webhookSecret != whSec {
 		t.Fatalf("expected SetWebhook(%q, %q), got calls=%d url=%q secret=%q", whURL, whSec, botAPI.webhookCalls, botAPI.webhookURL, botAPI.webhookSecret)
+	}
+
+	// Relative webhookUrl with X-Forwarded-Proto=https PublicBaseURL also registers full https:// URL
+	relURL := DefaultWebhookURL
+	botAPI.webhookCalls = 0
+	_, err = svc.UpdateAdminConfig(ctx, "org-1", "admin-1", UpdateAdminTelegramConfigInput{
+		WebhookURL: &relURL,
+	}, RequestMeta{PublicBaseURL: "https://wmp-1.onrender.com"})
+	if err != nil {
+		t.Fatalf("UpdateAdminConfig with PublicBaseURL failed: %v", err)
+	}
+	if botAPI.webhookCalls != 1 || botAPI.webhookURL != "https://wmp-1.onrender.com/api/v1/telegram/webhook" || botAPI.webhookSecret != whSec {
+		t.Fatalf("expected SetWebhook with PublicBaseURL, got calls=%d url=%q secret=%q", botAPI.webhookCalls, botAPI.webhookURL, botAPI.webhookSecret)
 	}
 
 	// SetWebhook failure must set ERROR status and log clearly.
 	logBuf.Reset()
 	botAPI.webhookErr = errors.New("telegram: bad webhook url")
-	failed, err := svc.VerifyAdminConfig(ctx, "org-1", "admin-1", RequestMeta{})
+	failed, err := svc.VerifyAdminConfig(ctx, "org-1", "admin-1", RequestMeta{PublicBaseURL: "https://wmp-1.onrender.com"})
 	if err != nil {
 		t.Fatalf("VerifyAdminConfig error = %v", err)
 	}
@@ -368,11 +384,11 @@ func TestWebhookRegistrationWithExplicitURLAndStartupAndErrorLogging(t *testing.
 	// GetWebhookInfo reporting a pending delivery error marks ERROR and surfaces LastError
 	botAPI.webhookErr = nil
 	botAPI.webhookInfo = WebhookInfo{
-		URL:              whURL,
+		URL:              "https://wmp-1.onrender.com/api/v1/telegram/webhook",
 		LastErrorMessage: "Wrong response from the webhook: 401 Unauthorized",
 	}
 	logBuf.Reset()
-	deliveryFailed, err := svc.VerifyAdminConfig(ctx, "org-1", "admin-1", RequestMeta{})
+	deliveryFailed, err := svc.VerifyAdminConfig(ctx, "org-1", "admin-1", RequestMeta{PublicBaseURL: "https://wmp-1.onrender.com"})
 	if err != nil {
 		t.Fatalf("VerifyAdminConfig error = %v", err)
 	}
@@ -381,6 +397,21 @@ func TestWebhookRegistrationWithExplicitURLAndStartupAndErrorLogging(t *testing.
 	}
 	if !strings.Contains(logBuf.String(), "telegram_webhook_delivery_error") {
 		t.Fatalf("expected telegram_webhook_delivery_error logged, got %q", logBuf.String())
+	}
+
+	// Historical LastErrorDate before SetWebhook with 0 pending updates should not block verification
+	botAPI.webhookInfo = WebhookInfo{
+		URL:                "https://wmp-1.onrender.com/api/v1/telegram/webhook",
+		PendingUpdateCount: 0,
+		LastErrorDate:      time.Now().UTC().Add(-10 * time.Minute).Unix(),
+		LastErrorMessage:   "Wrong response from the webhook: 401 Unauthorized",
+	}
+	staleCleared, err := svc.VerifyAdminConfig(ctx, "org-1", "admin-1", RequestMeta{PublicBaseURL: "https://wmp-1.onrender.com"})
+	if err != nil {
+		t.Fatalf("VerifyAdminConfig error = %v", err)
+	}
+	if staleCleared.WebhookStatus != WebhookStatusVerified || staleCleared.LastError != nil {
+		t.Fatalf("expected VERIFIED when historical error predates SetWebhook, got %+v", staleCleared)
 	}
 
 	// Startup EnsureWebhooksRegistered registers fallback env config when AppBaseURL is https://
