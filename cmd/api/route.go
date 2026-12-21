@@ -69,7 +69,7 @@ func newRouter(deps RouterDeps) http.Handler {
 	registerWorkLogRoutes(mux, deps.AuthHandler, deps.RBACService, deps.WorkLogsHandler)
 	registerAuditCollabDashboardRoutes(mux, deps.AuthHandler, deps.RBACService, deps.AuditHandler, deps.CollaborationHandler, deps.DashboardsHandler)
 	registerNotificationRoutes(mux, deps.AuthHandler, deps.NotificationsHandler)
-	registerTelegramRoutes(mux, deps.AuthHandler, deps.TelegramHandler)
+	registerTelegramRoutes(mux, deps.AuthHandler, deps.RBACService, deps.TelegramHandler)
 	registerImportRoutes(mux, deps.AuthHandler, deps.RBACService, deps.ImportsHandler)
 	registerInvitationRoutes(mux, deps.AuthHandler, deps.RBACService, deps.InvitationsHandler)
 
@@ -363,7 +363,7 @@ func registerNotificationRoutes(mux *http.ServeMux, authH *auth.Handler, notifH 
 	mux.Handle("PUT /api/v1/me/notification-prefs", authH.RequireAuth(http.HandlerFunc(notifH.UpsertPref)))
 }
 
-func registerTelegramRoutes(mux *http.ServeMux, authH *auth.Handler, telegramH *telegram.Handler) {
+func registerTelegramRoutes(mux *http.ServeMux, authH *auth.Handler, rbacSvc *rbac.Service, telegramH *telegram.Handler) {
 	if telegramH == nil {
 		return
 	}
@@ -375,6 +375,16 @@ func registerTelegramRoutes(mux *http.ServeMux, authH *auth.Handler, telegramH *
 	mux.Handle("GET /api/v1/me/telegram", authH.RequireAuth(http.HandlerFunc(telegramH.LinkStatus)))
 	mux.Handle("POST /api/v1/me/telegram/link", limiter(authH.RequireAuth(http.HandlerFunc(telegramH.StartLink))))
 	mux.Handle("DELETE /api/v1/me/telegram", limiter(authH.RequireAuth(http.HandlerFunc(telegramH.Unlink))))
+
+	if rbacSvc != nil {
+		guard := func(action, resource, scope string, fn http.HandlerFunc) http.Handler {
+			return authH.RequireAuth(rbac.RequirePermission(rbacSvc, action, resource, scope)(fn))
+		}
+		mux.Handle("GET /api/v1/admin/integrations/telegram", guard("read", "integrations", rbac.ScopeOrganization, telegramH.GetAdminConfig))
+		mux.Handle("PUT /api/v1/admin/integrations/telegram", guard("update", "integrations", rbac.ScopeOrganization, telegramH.UpdateAdminConfig))
+		mux.Handle("PATCH /api/v1/admin/integrations/telegram", guard("update", "integrations", rbac.ScopeOrganization, telegramH.UpdateAdminConfig))
+		mux.Handle("POST /api/v1/admin/integrations/telegram/verify", guard("update", "integrations", rbac.ScopeOrganization, telegramH.VerifyAdminConfig))
+	}
 }
 
 func registerImportRoutes(mux *http.ServeMux, authH *auth.Handler, rbacSvc *rbac.Service, impH *imports.Handler) {

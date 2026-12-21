@@ -17,6 +17,13 @@ type Messenger interface {
 	SendText(ctx context.Context, chatID int64, text string) error
 }
 
+type BotAPI interface {
+	Messenger
+	SendTextWithToken(ctx context.Context, token string, chatID int64, text string) error
+	GetMe(ctx context.Context, token string) (string, error)
+	SetWebhook(ctx context.Context, token, webhookURL, secretToken string) error
+}
+
 type Client struct {
 	token      string
 	httpClient *http.Client
@@ -34,23 +41,80 @@ type sendMessageRequest struct {
 	Text   string `json:"text"`
 }
 
+type setWebhookRequest struct {
+	URL         string `json:"url"`
+	SecretToken string `json:"secret_token,omitempty"`
+}
+
 type apiResponse struct {
-	OK bool `json:"ok"`
+	OK          bool            `json:"ok"`
+	Description string          `json:"description,omitempty"`
+	Result      json.RawMessage `json:"result,omitempty"`
+}
+
+type getMeResult struct {
+	Username string `json:"username"`
 }
 
 func (c *Client) SendText(ctx context.Context, chatID int64, text string) error {
+	return c.SendTextWithToken(ctx, c.token, chatID, text)
+}
+
+func (c *Client) SendTextWithToken(ctx context.Context, token string, chatID int64, text string) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if c.token == "" || chatID == 0 {
+	token = strings.TrimSpace(token)
+	if token == "" || chatID == 0 {
 		return fmt.Errorf("telegram: bot token and recipient chat are required")
 	}
+	var res apiResponse
+	return c.postJSON(ctx, token, "sendMessage", sendMessageRequest{ChatID: chatID, Text: text}, &res)
+}
 
-	body, err := json.Marshal(sendMessageRequest{ChatID: chatID, Text: text})
-	if err != nil {
-		return fmt.Errorf("telegram: encode message failed")
+func (c *Client) GetMe(ctx context.Context, token string) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
 	}
-	endpoint := "https://api.telegram.org/bot" + c.token + "/sendMessage"
+	token = strings.TrimSpace(token)
+	if token == "" {
+		return "", fmt.Errorf("telegram: bot token is required")
+	}
+	var res apiResponse
+	if err := c.postJSON(ctx, token, "getMe", struct{}{}, &res); err != nil {
+		return "", err
+	}
+	var me getMeResult
+	if len(res.Result) > 0 {
+		_ = json.Unmarshal(res.Result, &me)
+	}
+	if me.Username == "" {
+		return "", nil
+	}
+	return "@" + strings.TrimPrefix(me.Username, "@"), nil
+}
+
+func (c *Client) SetWebhook(ctx context.Context, token, webhookURL, secretToken string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	token = strings.TrimSpace(token)
+	if token == "" {
+		return fmt.Errorf("telegram: bot token is required")
+	}
+	var res apiResponse
+	return c.postJSON(ctx, token, "setWebhook", setWebhookRequest{
+		URL:         strings.TrimSpace(webhookURL),
+		SecretToken: strings.TrimSpace(secretToken),
+	}, &res)
+}
+
+func (c *Client) postJSON(ctx context.Context, token, method string, payload any, out *apiResponse) error {
+	body, err := json.Marshal(payload)
+	if err != nil {
+		return fmt.Errorf("telegram: encode request failed")
+	}
+	endpoint := "https://api.telegram.org/bot" + token + "/" + method
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
 	if err != nil {
 		return fmt.Errorf("telegram: build request failed")
@@ -64,11 +128,13 @@ func (c *Client) SendText(ctx context.Context, chatID int64, text string) error 
 	}
 	defer resp.Body.Close()
 
-	var result apiResponse
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 8<<10)).Decode(&result); err != nil {
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 32<<10)).Decode(out); err != nil {
 		return fmt.Errorf("telegram: invalid API response")
 	}
-	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices || !result.OK {
+	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices || !out.OK {
+		if out.Description != "" {
+			return fmt.Errorf("telegram: %s (status %d)", out.Description, resp.StatusCode)
+		}
 		return fmt.Errorf("telegram: API returned status %d", resp.StatusCode)
 	}
 	return nil

@@ -2028,6 +2028,93 @@ definitions:
       version:
         type: integer
     type: object
+  telegram.AdminTelegramConfig:
+    properties:
+      allowedCommands:
+        items:
+          $ref: '#/definitions/telegram.AllowedCommand'
+        type: array
+      auditChannelTag:
+        type: string
+      blockConfidentialEvaluations:
+        type: boolean
+      botTokenMasked:
+        type: string
+      botUsername:
+        type: string
+      enabled:
+        type: boolean
+      hasBotToken:
+        type: boolean
+      hasWebhookSecret:
+        type: boolean
+      lastError:
+        type: string
+      lastVerifiedAt:
+        type: string
+      linkCodeExpiryMinutes:
+        type: integer
+      linkedMembersCount:
+        type: integer
+      notifyPenaltyApplied:
+        type: boolean
+      notifyTaskAssigned:
+        type: boolean
+      notifyTaskOverdue:
+        type: boolean
+      notifyWorkLogReview:
+        type: boolean
+      rateLimitPerMinute:
+        type: integer
+      updatedAt:
+        type: string
+      updatedByName:
+        type: string
+      webhookSecretMasked:
+        type: string
+      webhookStatus:
+        type: string
+      webhookUrl:
+        type: string
+    type: object
+  telegram.AllowedCommand:
+    properties:
+      command:
+        type: string
+      description:
+        type: string
+      enabled:
+        type: boolean
+    type: object
+  telegram.UpdateAdminTelegramConfigInput:
+    properties:
+      allowedCommands:
+        items:
+          $ref: '#/definitions/telegram.AllowedCommand'
+        type: array
+      botToken:
+        type: string
+      botUsername:
+        type: string
+      enabled:
+        type: boolean
+      linkCodeExpiryMinutes:
+        type: integer
+      notifyPenaltyApplied:
+        type: boolean
+      notifyTaskAssigned:
+        type: boolean
+      notifyTaskOverdue:
+        type: boolean
+      notifyWorkLogReview:
+        type: boolean
+      rateLimitPerMinute:
+        type: integer
+      webhookSecret:
+        type: string
+      webhookUrl:
+        type: string
+    type: object
   worklogs.ApproveWorkLogInput:
     properties:
       note:
@@ -2297,6 +2384,56 @@ info:
   title: Work Management Platform (WMP) API
   version: 0.1.0
 paths:
+  /admin/integrations/telegram:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/telegram.AdminTelegramConfig'
+      security:
+      - BearerAuth: []
+      summary: Get organization Telegram bot configuration
+      tags:
+      - TelegramAdmin
+    put:
+      consumes:
+      - application/json
+      parameters:
+      - description: Telegram config
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/telegram.UpdateAdminTelegramConfigInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/telegram.AdminTelegramConfig'
+      security:
+      - BearerAuth: []
+      summary: Update organization Telegram bot configuration
+      tags:
+      - TelegramAdmin
+  /admin/integrations/telegram/verify:
+    post:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/telegram.AdminTelegramConfig'
+      security:
+      - BearerAuth: []
+      summary: Verify Telegram bot token and webhook status
+      tags:
+      - TelegramAdmin
   /audit:
     get:
       parameters:

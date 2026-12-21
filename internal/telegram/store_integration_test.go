@@ -62,12 +62,12 @@ func TestTelegramLinkStoreLifecycle(t *testing.T) {
 	}
 	telegramUserID := now.UnixNano()
 	chatID := telegramUserID + 1
-	target, linked, err := store.CompleteLink(ctx, tokenHash, telegramUserID, chatID, now)
+	target, linked, err := store.CompleteLink(ctx, tokenHash, telegramUserID, chatID, "abebe_tg", now)
 	if err != nil || !linked || target.OrgID != orgID || target.UserID != userID {
 		t.Fatalf("complete account link = %+v, linked=%v, err=%v", target, linked, err)
 	}
-	if linked, err := store.IsLinked(ctx, orgID, userID); err != nil || !linked {
-		t.Fatalf("linked account status = %v, err=%v; want true", linked, err)
+	if st, err := store.GetLinkStatus(ctx, orgID, userID); err != nil || !st.Linked || st.Username == nil || *st.Username != "@abebe_tg" || st.LinkedAt == nil {
+		t.Fatalf("linked account status = %+v, err=%v; want linked with @abebe_tg", st, err)
 	}
 
 	if _, err := pool.Exec(ctx, `

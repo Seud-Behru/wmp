@@ -41,10 +41,11 @@ type Config struct {
 	SwaggerEnabled        bool
 	LogLevel              string
 	AppsScriptURL         string
-	TelegramBotToken      string
-	TelegramBotUsername   string
-	TelegramWebhookSecret string
-	AdminEmail            string
+	TelegramBotToken         string
+	TelegramBotUsername      string
+	TelegramWebhookSecret    string
+	IntegrationEncryptionKey string
+	AdminEmail               string
 	AdminInitialPassword  string
 	AdminName             string
 }
@@ -129,6 +130,10 @@ func LoadFromEnv() (*Config, error) {
 	if err != nil {
 		return nil, err
 	}
+	integrationEncKey, err := readEnvOrFile("INTEGRATION_ENCRYPTION_KEY")
+	if err != nil {
+		return nil, err
+	}
 
 	appBaseURL := strings.TrimRight(getEnv("APP_BASE_URL", "http://localhost:8080"), "/")
 	corsRaw := strings.TrimSpace(os.Getenv("CORS_ORIGINS"))
@@ -178,10 +183,11 @@ func LoadFromEnv() (*Config, error) {
 		MailAPIKey:            mailAPIKey,
 		MailFromName:          getEnv("MAIL_FROM_NAME", "WMP"),
 		AppsScriptURL:         appsScriptURL,
-		TelegramBotToken:      telegramBotToken,
-		TelegramBotUsername:   telegramBotUsername,
-		TelegramWebhookSecret: telegramWebhookSecret,
-		DefaultOrgName:        getEnv("DEFAULT_ORG_NAME", "Simbatech Trading PLC"),
+		TelegramBotToken:         telegramBotToken,
+		TelegramBotUsername:      telegramBotUsername,
+		TelegramWebhookSecret:    telegramWebhookSecret,
+		IntegrationEncryptionKey: integrationEncKey,
+		DefaultOrgName:           getEnv("DEFAULT_ORG_NAME", "Simbatech Trading PLC"),
 		DefaultTimezone:       getEnv("DEFAULT_TIMEZONE", "Africa/Addis_Ababa"),
 		FrontendURL:           frontendURL,
 		InviteMinTTL:          getEnvDuration("INVITE_MIN_TTL", time.Hour),

@@ -55,7 +55,10 @@ func main() {
 
 	notifStore := notifications.NewPostgresStore(pool)
 	notifSvc := notifications.NewService(notifStore, aud)
-	notifSvc.SetTelegramEnabled(cfg.TelegramBotToken != "")
+	telegramClient := telegram.NewClient(cfg.TelegramBotToken, nil)
+	telegramSvc := telegram.NewConfiguredService(telegram.NewPostgresStore(pool), cfg, telegramClient, aud)
+	tgProvider := telegramSettingsAdapter{svc: telegramSvc}
+	notifSvc.SetTelegramSettingsProvider(tgProvider)
 	bridge := notifications.NewEventBridge(notifSvc)
 
 	penSvc := penalties.NewService(penalties.NewPostgresStore(pool), rbacSvc, aud)
@@ -64,12 +67,29 @@ func main() {
 
 	hostname, _ := os.Hostname()
 	worker := notifications.NewWorker("worker-"+hostname, notifStore, notifSvc, asyncMailer, logger)
-	if cfg.TelegramBotToken != "" {
-		worker.SetTelegramMessenger(telegram.NewClient(cfg.TelegramBotToken, nil))
-	}
+	worker.SetDynamicTelegram(telegramClient, tgProvider)
 	worker.Start(ctx)
 
 	logger.Info("wmp_worker_started", "env", cfg.Env)
 	<-ctx.Done()
 	logger.Info("wmp_worker_stopping")
+}
+
+type telegramSettingsAdapter struct {
+	svc *telegram.Service
+}
+
+func (a telegramSettingsAdapter) GetOrgTelegramSettings(ctx context.Context, orgID string) (notifications.TelegramOrgSettings, error) {
+	rt, err := a.svc.ResolveRuntime(ctx, orgID)
+	if err != nil {
+		return notifications.TelegramOrgSettings{}, err
+	}
+	return notifications.TelegramOrgSettings{
+		Enabled:              rt.Enabled,
+		BotToken:             rt.BotToken,
+		NotifyTaskAssigned:   rt.NotifyTaskAssigned,
+		NotifyTaskOverdue:    rt.NotifyTaskOverdue,
+		NotifyWorkLogReview:  rt.NotifyWorkLogReview,
+		NotifyPenaltyApplied: rt.NotifyPenaltyApplied,
+	}, nil
 }

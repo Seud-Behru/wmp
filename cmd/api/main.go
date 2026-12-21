@@ -141,15 +141,11 @@ func main() {
 
 	notifStore := notifications.NewPostgresStore(pool)
 	notifSvc := notifications.NewService(notifStore, aud)
-	var telegramHandler *telegram.Handler
-	var telegramClient *telegram.Client
-	if cfg.TelegramBotToken != "" {
-		telegramClient = telegram.NewClient(cfg.TelegramBotToken, nil)
-		telegramSvc := telegram.NewService(telegram.NewPostgresStore(pool), cfg.TelegramBotUsername)
-		telegramSvc.SetAuditRecorder(aud)
-		telegramHandler = telegram.NewHandler(telegramSvc, telegramClient, cfg.TelegramWebhookSecret, logger)
-		notifSvc.SetTelegramEnabled(true)
-	}
+	telegramClient := telegram.NewClient(cfg.TelegramBotToken, nil)
+	telegramSvc := telegram.NewConfiguredService(telegram.NewPostgresStore(pool), cfg, telegramClient, aud)
+	telegramHandler := telegram.NewHandler(telegramSvc, telegramClient, "", logger)
+	tgProvider := telegramSettingsAdapter{svc: telegramSvc}
+	notifSvc.SetTelegramSettingsProvider(tgProvider)
 	notifBridge := notifications.NewEventBridge(notifSvc)
 	taskSvc.SetNotifyHook(notifBridge)
 	collabSvc.SetNotifyHook(notifBridge)
@@ -157,9 +153,7 @@ func main() {
 	wlSvc.SetNotifyHook(notifBridge)
 	if cfg.WorkerMode == "embedded" || cfg.WorkerMode == "" {
 		notifWorker := notifications.NewWorker("api-embedded", notifStore, notifSvc, asyncMailer, logger)
-		if telegramClient != nil {
-			notifWorker.SetTelegramMessenger(telegramClient)
-		}
+		notifWorker.SetDynamicTelegram(telegramClient, tgProvider)
 		notifWorker.Start(ctx)
 	}
 	notifHandler := notifications.NewHandler(notifSvc, logger)
@@ -231,4 +225,23 @@ func (a auditRBACAdapter) CanReadAudit(ctx context.Context, orgID, userID string
 	}
 	canDept, err := a.svc.Can(ctx, userID, "read", "audit_log", rbac.Scope{OrgID: orgID, Type: rbac.ScopeDepartment})
 	return false, canDept, err
+}
+
+type telegramSettingsAdapter struct {
+	svc *telegram.Service
+}
+
+func (a telegramSettingsAdapter) GetOrgTelegramSettings(ctx context.Context, orgID string) (notifications.TelegramOrgSettings, error) {
+	rt, err := a.svc.ResolveRuntime(ctx, orgID)
+	if err != nil {
+		return notifications.TelegramOrgSettings{}, err
+	}
+	return notifications.TelegramOrgSettings{
+		Enabled:              rt.Enabled,
+		BotToken:             rt.BotToken,
+		NotifyTaskAssigned:   rt.NotifyTaskAssigned,
+		NotifyTaskOverdue:    rt.NotifyTaskOverdue,
+		NotifyWorkLogReview:  rt.NotifyWorkLogReview,
+		NotifyPenaltyApplied: rt.NotifyPenaltyApplied,
+	}, nil
 }

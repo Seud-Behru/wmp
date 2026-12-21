@@ -35,14 +35,17 @@ type TelegramMessenger interface {
 	SendText(ctx context.Context, chatID int64, text string) error
 }
 
+type DynamicTelegramMessenger interface {
+	SendTextWithToken(ctx context.Context, token string, chatID int64, text string) error
+}
+
 type telegramSender struct {
-	messenger TelegramMessenger
+	messenger        TelegramMessenger
+	dynamicMessenger DynamicTelegramMessenger
+	provider         TelegramSettingsProvider
 }
 
 func (s telegramSender) SendMessage(ctx context.Context, msg OutboxMessage) error {
-	if s.messenger == nil {
-		return fmt.Errorf("telegram sender is not configured")
-	}
 	if msg.TelegramChatID == nil {
 		return fmt.Errorf("Telegram recipient has no linked private chat")
 	}
@@ -53,6 +56,19 @@ func (s telegramSender) SendMessage(ctx context.Context, msg OutboxMessage) erro
 	if utf8.RuneCountInString(text) > 4096 {
 		runes := []rune(text)
 		text = string(runes[:4093]) + "..."
+	}
+	if s.provider != nil && s.dynamicMessenger != nil {
+		settings, err := s.provider.GetOrgTelegramSettings(ctx, msg.OrgID)
+		if err != nil {
+			return err
+		}
+		if !settings.AllowsEvent(msg.EventType) {
+			return fmt.Errorf("telegram integration disabled for this organization or event")
+		}
+		return s.dynamicMessenger.SendTextWithToken(ctx, settings.BotToken, *msg.TelegramChatID, text)
+	}
+	if s.messenger == nil {
+		return fmt.Errorf("telegram sender is not configured")
 	}
 	return s.messenger.SendText(ctx, *msg.TelegramChatID, text)
 }
@@ -88,7 +104,16 @@ func NewWorker(workerID string, store Store, svc *Service, mail mailer.Mailer, l
 }
 
 func (w *Worker) SetTelegramMessenger(messenger TelegramMessenger) {
-	w.senders[ChannelTelegram] = telegramSender{messenger: messenger}
+	cur, _ := w.senders[ChannelTelegram].(telegramSender)
+	cur.messenger = messenger
+	w.senders[ChannelTelegram] = cur
+}
+
+func (w *Worker) SetDynamicTelegram(messenger DynamicTelegramMessenger, provider TelegramSettingsProvider) {
+	cur, _ := w.senders[ChannelTelegram].(telegramSender)
+	cur.dynamicMessenger = messenger
+	cur.provider = provider
+	w.senders[ChannelTelegram] = cur
 }
 
 func (w *Worker) Start(ctx context.Context) {

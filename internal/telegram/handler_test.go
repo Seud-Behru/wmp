@@ -57,3 +57,36 @@ func TestWebhookRequiresSecretAndLinksOnlyPrivateChat(t *testing.T) {
 		t.Fatal("group messages must not consume account-link tokens")
 	}
 }
+
+func TestWebhookDisabledReturns503AndCapturesUsername(t *testing.T) {
+	store := &stubStore{complete: true}
+	service := NewConfiguredService(store, nil, nil, nil)
+	messenger := &recordingMessenger{}
+	handler := NewHandler(service, messenger, "", nil)
+
+	body := `{"message":{"from":{"id":789,"username":"abebe_k"},"chat":{"id":456,"type":"private"},"text":"/start a-valid-link-token-with-at-least-32-characters"}}`
+	if got := webhookRequest(handler, "any-secret", body).Code; got != http.StatusServiceUnavailable {
+		t.Fatalf("disabled webhook status = %d, want 503", got)
+	}
+
+	store.cfg = &TelegramConfigRecord{
+		OrgID:              "org-1",
+		Enabled:            true,
+		BotUsername:        "@SimbatechWMPBot",
+		RateLimitPerMinute: 30,
+		AllowedCommands:    DefaultAllowedCommands(),
+	}
+	// Configure plaintext fallback secret on service to match test
+	service.fallbackWebhookSecret = "dynamic-secret-token"
+	service.fallbackBotToken = "123456:test-token"
+
+	if got := webhookRequest(handler, "wrong-secret", body).Code; got != http.StatusUnauthorized {
+		t.Fatalf("wrong dynamic secret status = %d, want 401", got)
+	}
+	if got := webhookRequest(handler, "dynamic-secret-token", body).Code; got != http.StatusOK {
+		t.Fatalf("valid dynamic secret status = %d, want 200", got)
+	}
+	if store.completeUser != "abebe_k" {
+		t.Fatalf("expected telegram username captured, got %q", store.completeUser)
+	}
+}

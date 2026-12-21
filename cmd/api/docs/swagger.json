@@ -8,6 +8,90 @@
     },
     "basePath": "/api/v1",
     "paths": {
+        "/admin/integrations/telegram": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "TelegramAdmin"
+                ],
+                "summary": "Get organization Telegram bot configuration",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/telegram.AdminTelegramConfig"
+                        }
+                    }
+                }
+            },
+            "put": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "TelegramAdmin"
+                ],
+                "summary": "Update organization Telegram bot configuration",
+                "parameters": [
+                    {
+                        "description": "Telegram config",
+                        "name": "request",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/telegram.UpdateAdminTelegramConfigInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/telegram.AdminTelegramConfig"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/integrations/telegram/verify": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "TelegramAdmin"
+                ],
+                "summary": "Verify Telegram bot token and webhook status",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/telegram.AdminTelegramConfig"
+                        }
+                    }
+                }
+            }
+        },
         "/audit": {
             "get": {
                 "security": [
@@ -8947,6 +9031,138 @@
                 },
                 "version": {
                     "type": "integer"
+                }
+            }
+        },
+        "telegram.AdminTelegramConfig": {
+            "type": "object",
+            "properties": {
+                "allowedCommands": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/telegram.AllowedCommand"
+                    }
+                },
+                "auditChannelTag": {
+                    "type": "string"
+                },
+                "blockConfidentialEvaluations": {
+                    "type": "boolean"
+                },
+                "botTokenMasked": {
+                    "type": "string"
+                },
+                "botUsername": {
+                    "type": "string"
+                },
+                "enabled": {
+                    "type": "boolean"
+                },
+                "hasBotToken": {
+                    "type": "boolean"
+                },
+                "hasWebhookSecret": {
+                    "type": "boolean"
+                },
+                "lastError": {
+                    "type": "string"
+                },
+                "lastVerifiedAt": {
+                    "type": "string"
+                },
+                "linkCodeExpiryMinutes": {
+                    "type": "integer"
+                },
+                "linkedMembersCount": {
+                    "type": "integer"
+                },
+                "notifyPenaltyApplied": {
+                    "type": "boolean"
+                },
+                "notifyTaskAssigned": {
+                    "type": "boolean"
+                },
+                "notifyTaskOverdue": {
+                    "type": "boolean"
+                },
+                "notifyWorkLogReview": {
+                    "type": "boolean"
+                },
+                "rateLimitPerMinute": {
+                    "type": "integer"
+                },
+                "updatedAt": {
+                    "type": "string"
+                },
+                "updatedByName": {
+                    "type": "string"
+                },
+                "webhookSecretMasked": {
+                    "type": "string"
+                },
+                "webhookStatus": {
+                    "type": "string"
+                },
+                "webhookUrl": {
+                    "type": "string"
+                }
+            }
+        },
+        "telegram.AllowedCommand": {
+            "type": "object",
+            "properties": {
+                "command": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "enabled": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "telegram.UpdateAdminTelegramConfigInput": {
+            "type": "object",
+            "properties": {
+                "allowedCommands": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/telegram.AllowedCommand"
+                    }
+                },
+                "botToken": {
+                    "type": "string"
+                },
+                "botUsername": {
+                    "type": "string"
+                },
+                "enabled": {
+                    "type": "boolean"
+                },
+                "linkCodeExpiryMinutes": {
+                    "type": "integer"
+                },
+                "notifyPenaltyApplied": {
+                    "type": "boolean"
+                },
+                "notifyTaskAssigned": {
+                    "type": "boolean"
+                },
+                "notifyTaskOverdue": {
+                    "type": "boolean"
+                },
+                "notifyWorkLogReview": {
+                    "type": "boolean"
+                },
+                "rateLimitPerMinute": {
+                    "type": "integer"
+                },
+                "webhookSecret": {
+                    "type": "string"
+                },
+                "webhookUrl": {
+                    "type": "string"
                 }
             }
         },

@@ -10,16 +10,66 @@ import (
 	"wmp/internal/helpers"
 )
 
+type TelegramOrgSettings struct {
+	Enabled              bool
+	BotToken             string
+	NotifyTaskAssigned   bool
+	NotifyTaskOverdue    bool
+	NotifyWorkLogReview  bool
+	NotifyPenaltyApplied bool
+}
+
+func (s TelegramOrgSettings) AllowsEvent(eventType string) bool {
+	if !s.Enabled || s.BotToken == "" {
+		return false
+	}
+	switch strings.ToUpper(strings.TrimSpace(eventType)) {
+	case EventTaskAssigned:
+		return s.NotifyTaskAssigned
+	case EventTaskOverdue:
+		return s.NotifyTaskOverdue
+	case EventWorkLogReviewed:
+		return s.NotifyWorkLogReview
+	case EventPenaltyProposed, "PENALTY_APPLIED":
+		return s.NotifyPenaltyApplied
+	default:
+		return true
+	}
+}
+
+type TelegramSettingsProvider interface {
+	GetOrgTelegramSettings(ctx context.Context, orgID string) (TelegramOrgSettings, error)
+}
+
 type Service struct {
-	store           Store
-	audit           audit.Recorder
-	nowFn           func() time.Time
-	loc             *time.Location
-	telegramEnabled bool
+	store            Store
+	audit            audit.Recorder
+	nowFn            func() time.Time
+	loc              *time.Location
+	telegramEnabled  bool
+	telegramProvider TelegramSettingsProvider
 }
 
 func (s *Service) SetTelegramEnabled(enabled bool) {
 	s.telegramEnabled = enabled
+}
+
+func (s *Service) SetTelegramSettingsProvider(provider TelegramSettingsProvider) {
+	s.telegramProvider = provider
+}
+
+func (s *Service) isTelegramEnabledForOrg(ctx context.Context, orgID, eventType string) (bool, error) {
+	if s.telegramProvider != nil {
+		settings, err := s.telegramProvider.GetOrgTelegramSettings(ctx, orgID)
+		if err != nil {
+			return false, err
+		}
+		if eventType == "" {
+			return settings.Enabled && settings.BotToken != "", nil
+		}
+		return settings.AllowsEvent(eventType), nil
+	}
+	return s.telegramEnabled, nil
 }
 
 func NewService(store Store, aud audit.Recorder) *Service {
@@ -75,7 +125,11 @@ func (s *Service) UpsertPref(ctx context.Context, orgID, userID string, in Upser
 		return nil, NewValidationError("channel must be in_app, email, or telegram.")
 	}
 	if in.Channel == ChannelTelegram && in.Enabled {
-		if !s.telegramEnabled {
+		tgEnabled, err := s.isTelegramEnabledForOrg(ctx, orgID, "")
+		if err != nil {
+			return nil, err
+		}
+		if !tgEnabled {
 			return nil, NewValidationError("Telegram notifications are not configured.")
 		}
 		linked, err := s.store.HasTelegramLink(ctx, orgID, userID)
@@ -153,7 +207,11 @@ func (s *Service) Notify(ctx context.Context, orgID string, in DispatchInput) er
 			continue
 		}
 		if ch == ChannelTelegram {
-			if !s.telegramEnabled {
+			tgEnabled, err := s.isTelegramEnabledForOrg(ctx, orgID, in.EventType)
+			if err != nil {
+				return err
+			}
+			if !tgEnabled {
 				continue
 			}
 			linked, err := s.store.HasTelegramLink(ctx, orgID, in.RecipientUserID)
