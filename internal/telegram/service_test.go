@@ -129,6 +129,20 @@ func (s *stubStore) ListOpenTaskSummariesForTelegram(context.Context, string, st
 	return nil, nil
 }
 
+func (s *stubStore) ListLinkedMembers(_ context.Context, _ string) ([]LinkedMember, error) {
+	if !s.isLinked {
+		return []LinkedMember{}, nil
+	}
+	uname := normalizeTelegramUsername(s.completeUser)
+	return []LinkedMember{{
+		UserID:           "user-1",
+		FullName:         "Telegram Test",
+		Email:            "test@example.com",
+		TelegramUsername: &uname,
+		TelegramChatID:   s.completeChatID,
+	}}, nil
+}
+
 func TestStartLinkStoresOnlyHashAndReturnsExpiringDeepLink(t *testing.T) {
 	now := time.Date(2026, 12, 17, 12, 0, 0, 0, time.UTC)
 	store := &stubStore{}
@@ -184,6 +198,8 @@ type fakeBotAPI struct {
 	webhookSecret string
 	webhookCalls  int
 	webhookErr    error
+	webhookInfo   WebhookInfo
+	webhookInfoEr error
 }
 
 func (f *fakeBotAPI) SendText(context.Context, int64, string) error { return nil }
@@ -202,6 +218,17 @@ func (f *fakeBotAPI) SetWebhook(_ context.Context, tok, webhookURL, secretToken 
 	f.webhookSecret = secretToken
 	f.webhookCalls++
 	return f.webhookErr
+}
+func (f *fakeBotAPI) GetWebhookInfo(_ context.Context, tok string) (WebhookInfo, error) {
+	f.lastToken = tok
+	if f.webhookInfoEr != nil {
+		return WebhookInfo{}, f.webhookInfoEr
+	}
+	info := f.webhookInfo
+	if info.URL == "" {
+		info.URL = f.webhookURL
+	}
+	return info, nil
 }
 
 func TestAdminTelegramConfigEncryptionMaskingAndRuntimeResolution(t *testing.T) {
@@ -336,6 +363,24 @@ func TestWebhookRegistrationWithExplicitURLAndStartupAndErrorLogging(t *testing.
 	}
 	if !strings.Contains(logBuf.String(), "telegram_webhook_registration_failed") {
 		t.Fatalf("expected webhook registration failure logged, got %q", logBuf.String())
+	}
+
+	// GetWebhookInfo reporting a pending delivery error marks ERROR and surfaces LastError
+	botAPI.webhookErr = nil
+	botAPI.webhookInfo = WebhookInfo{
+		URL:              whURL,
+		LastErrorMessage: "Wrong response from the webhook: 401 Unauthorized",
+	}
+	logBuf.Reset()
+	deliveryFailed, err := svc.VerifyAdminConfig(ctx, "org-1", "admin-1", RequestMeta{})
+	if err != nil {
+		t.Fatalf("VerifyAdminConfig error = %v", err)
+	}
+	if deliveryFailed.WebhookStatus != WebhookStatusError || deliveryFailed.LastError == nil || !strings.Contains(*deliveryFailed.LastError, "401 Unauthorized") {
+		t.Fatalf("expected ERROR status with 401 delivery error, got %+v", deliveryFailed)
+	}
+	if !strings.Contains(logBuf.String(), "telegram_webhook_delivery_error") {
+		t.Fatalf("expected telegram_webhook_delivery_error logged, got %q", logBuf.String())
 	}
 
 	// Startup EnsureWebhooksRegistered registers fallback env config when AppBaseURL is https://

@@ -392,8 +392,9 @@ func (s *Service) UpdateAdminConfig(ctx context.Context, orgID, actorID string, 
 	if next.Enabled {
 		hasToken := next.BotTokenEnc != "" || s.fallbackBotToken != ""
 		hasUser := strings.TrimPrefix(next.BotUsername, "@") != "" || s.fallbackBotUsername != ""
-		if !hasToken || !hasUser {
-			return nil, NewValidationError("botUsername and botToken are required before enabling Telegram integration.")
+		hasSecret := next.WebhookSecretEnc != "" || s.fallbackWebhookSecret != ""
+		if !hasToken || !hasUser || !hasSecret {
+			return nil, NewValidationError("botUsername, botToken, and webhookSecret are required before enabling Telegram integration.")
 		}
 	}
 
@@ -440,6 +441,9 @@ func (s *Service) VerifyAdminConfig(ctx context.Context, orgID, actorID string, 
 	if rt.BotToken == "" {
 		return nil, NewValidationError("Configure a Telegram bot token before verifying.")
 	}
+	if rt.WebhookSecret == "" {
+		return nil, NewValidationError("Configure a Telegram webhook secret before verifying.")
+	}
 	if s.botAPI == nil {
 		return nil, fmt.Errorf("telegram client is not configured")
 	}
@@ -457,7 +461,8 @@ func (s *Service) VerifyAdminConfig(ctx context.Context, orgID, actorID string, 
 		return s.toAdminResponse(rec), nil
 	}
 
-	if fullURL, ok := s.resolveFullWebhookURL(rt.WebhookURL); ok {
+	fullURL, hasHTTPSURL := s.resolveFullWebhookURL(rt.WebhookURL)
+	if hasHTTPSURL {
 		if err := s.botAPI.SetWebhook(ctx, rt.BotToken, fullURL, rt.WebhookSecret); err != nil {
 			s.logError("telegram_webhook_registration_failed", "org_id", orgID, "webhook_url", fullURL, "error", err)
 			errMsg := err.Error()
@@ -471,6 +476,38 @@ func (s *Service) VerifyAdminConfig(ctx context.Context, orgID, actorID string, 
 		s.logInfo("telegram_webhook_registered", "org_id", orgID, "webhook_url", fullURL, "has_secret", rt.WebhookSecret != "")
 	} else {
 		s.logWarn("telegram_webhook_registration_skipped", "org_id", orgID, "webhook_url", rt.WebhookURL, "app_base_url", s.appBaseURL, "reason", "https URL required")
+	}
+
+	info, err := s.botAPI.GetWebhookInfo(ctx, rt.BotToken)
+	if err != nil {
+		s.logError("telegram_webhook_info_failed", "org_id", orgID, "error", err)
+		errMsg := err.Error()
+		_ = s.store.UpdateWebhookVerification(ctx, orgID, WebhookStatusError, nil, &errMsg, now)
+		rec, getErr := s.store.GetTelegramConfig(ctx, orgID)
+		if getErr != nil {
+			return nil, getErr
+		}
+		return s.toAdminResponse(rec), nil
+	}
+	if hasHTTPSURL && info.URL != "" && info.URL != fullURL {
+		errMsg := fmt.Sprintf("Telegram webhook URL mismatch: expected %s, got %s", fullURL, info.URL)
+		s.logError("telegram_webhook_url_mismatch", "org_id", orgID, "expected_url", fullURL, "actual_url", info.URL)
+		_ = s.store.UpdateWebhookVerification(ctx, orgID, WebhookStatusError, nil, &errMsg, now)
+		rec, getErr := s.store.GetTelegramConfig(ctx, orgID)
+		if getErr != nil {
+			return nil, getErr
+		}
+		return s.toAdminResponse(rec), nil
+	}
+	if info.LastErrorMessage != "" {
+		errMsg := "Telegram webhook delivery error: " + info.LastErrorMessage
+		s.logError("telegram_webhook_delivery_error", "org_id", orgID, "webhook_url", info.URL, "pending_updates", info.PendingUpdateCount, "error", info.LastErrorMessage)
+		_ = s.store.UpdateWebhookVerification(ctx, orgID, WebhookStatusError, nil, &errMsg, now)
+		rec, getErr := s.store.GetTelegramConfig(ctx, orgID)
+		if getErr != nil {
+			return nil, getErr
+		}
+		return s.toAdminResponse(rec), nil
 	}
 
 	if botUser != "" {
@@ -635,6 +672,10 @@ func (s *Service) EnsureWebhooksRegistered(ctx context.Context) {
 			s.logInfo("telegram_webhook_registered", "webhook_url", fullURL, "has_secret", true)
 		}
 	}
+}
+
+func (s *Service) ListLinkedMembers(ctx context.Context, orgID string) ([]LinkedMember, error) {
+	return s.store.ListLinkedMembers(ctx, orgID)
 }
 
 func (s *Service) AllowWebhookCall(orgID string, limitPerMinute int) bool {

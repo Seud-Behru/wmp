@@ -117,6 +117,26 @@ func (h *Handler) VerifyAdminConfig(w http.ResponseWriter, r *http.Request) {
 	_ = helpers.WriteJSON(w, http.StatusOK, res)
 }
 
+// ListLinks godoc
+// @Summary      List active Telegram-linked organization members
+// @Tags         TelegramAdmin
+// @Security     BearerAuth
+// @Produce      json
+// @Success      200  {object}  map[string]interface{}
+// @Router       /admin/integrations/telegram/links [get]
+func (h *Handler) ListLinks(w http.ResponseWriter, r *http.Request) {
+	p, _ := auth.PrincipalFromContext(r.Context())
+	links, err := h.service.ListLinkedMembers(r.Context(), p.OrgID)
+	if err != nil {
+		h.handleErr(w, r, err)
+		return
+	}
+	if links == nil {
+		links = []LinkedMember{}
+	}
+	_ = helpers.WriteJSON(w, http.StatusOK, map[string]any{"links": links})
+}
+
 func (h *Handler) Webhook(w http.ResponseWriter, r *http.Request) {
 	provided := r.Header.Get("X-Telegram-Bot-Api-Secret-Token")
 	var rt RuntimeConfig

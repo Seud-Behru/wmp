@@ -381,6 +381,7 @@ func registerTelegramRoutes(mux *http.ServeMux, authH *auth.Handler, rbacSvc *rb
 			return authH.RequireAuth(rbac.RequirePermission(rbacSvc, action, resource, scope)(fn))
 		}
 		mux.Handle("GET /api/v1/admin/integrations/telegram", guard("read", "integrations", rbac.ScopeOrganization, telegramH.GetAdminConfig))
+		mux.Handle("GET /api/v1/admin/integrations/telegram/links", guard("read", "integrations", rbac.ScopeOrganization, telegramH.ListLinks))
 		mux.Handle("PUT /api/v1/admin/integrations/telegram", guard("update", "integrations", rbac.ScopeOrganization, telegramH.UpdateAdminConfig))
 		mux.Handle("PATCH /api/v1/admin/integrations/telegram", guard("update", "integrations", rbac.ScopeOrganization, telegramH.UpdateAdminConfig))
 		mux.Handle("POST /api/v1/admin/integrations/telegram/verify", guard("update", "integrations", rbac.ScopeOrganization, telegramH.VerifyAdminConfig))

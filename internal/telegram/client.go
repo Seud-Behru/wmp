@@ -22,6 +22,7 @@ type BotAPI interface {
 	SendTextWithToken(ctx context.Context, token string, chatID int64, text string) error
 	GetMe(ctx context.Context, token string) (string, error)
 	SetWebhook(ctx context.Context, token, webhookURL, secretToken string) error
+	GetWebhookInfo(ctx context.Context, token string) (WebhookInfo, error)
 }
 
 type Client struct {
@@ -111,6 +112,27 @@ func (c *Client) SetWebhook(ctx context.Context, token, webhookURL, secretToken 
 		URL:         webhookURL,
 		SecretToken: strings.TrimSpace(secretToken),
 	}, &res)
+}
+
+func (c *Client) GetWebhookInfo(ctx context.Context, token string) (WebhookInfo, error) {
+	if err := ctx.Err(); err != nil {
+		return WebhookInfo{}, err
+	}
+	token = strings.TrimSpace(token)
+	if token == "" {
+		return WebhookInfo{}, fmt.Errorf("telegram: bot token is required")
+	}
+	var res apiResponse
+	if err := c.postJSON(ctx, token, "getWebhookInfo", struct{}{}, &res); err != nil {
+		return WebhookInfo{}, err
+	}
+	var info WebhookInfo
+	if len(res.Result) > 0 {
+		if err := json.Unmarshal(res.Result, &info); err != nil {
+			return WebhookInfo{}, fmt.Errorf("telegram: invalid getWebhookInfo response")
+		}
+	}
+	return info, nil
 }
 
 func (c *Client) postJSON(ctx context.Context, token, method string, payload any, out *apiResponse) error {

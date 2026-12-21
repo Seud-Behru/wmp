@@ -178,6 +178,19 @@ func TestEndToEndTelegramLinkFlowAndErrorLogging(t *testing.T) {
 		t.Fatalf("expected linked=true with @abebe_k, got %+v err=%v", st, err)
 	}
 
+	// 5b. GET /admin/integrations/telegram/links reflects the active link
+	rec = httptest.NewRecorder()
+	handler.ListLinks(rec, withAuth(httptest.NewRequest(http.MethodGet, "/api/v1/admin/integrations/telegram/links", nil)))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("ListLinks status = %d", rec.Code)
+	}
+	var linksResp struct {
+		Links []LinkedMember `json:"links"`
+	}
+	if err := json.NewDecoder(rec.Body).Decode(&linksResp); err != nil || len(linksResp.Links) != 1 || linksResp.Links[0].TelegramChatID != 202 {
+		t.Fatalf("expected 1 active link with chatId 202, got %+v err=%v", linksResp, err)
+	}
+
 	// 6. Reusing the same token from another chat is rejected as invalid/already used
 	messenger.text = ""
 	replayRec := webhookRequest(handler, "secret-token-for-end-to-end-test-1234",

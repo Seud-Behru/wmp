@@ -24,6 +24,7 @@ type Store interface {
 	UpsertTelegramConfig(ctx context.Context, orgID, actorID string, rec *TelegramConfigRecord, now time.Time) (*TelegramConfigRecord, error)
 	UpdateWebhookVerification(ctx context.Context, orgID, status string, verifiedAt *time.Time, lastErr *string, now time.Time) error
 	ListEnabledTelegramConfigs(ctx context.Context) ([]TelegramConfigRecord, error)
+	ListLinkedMembers(ctx context.Context, orgID string) ([]LinkedMember, error)
 	ListOpenTaskSummariesForTelegram(ctx context.Context, orgID, userID string, limit int) ([]string, error)
 }
 
@@ -353,6 +354,29 @@ func (s *PostgresStore) FindUserByTelegramChat(ctx context.Context, orgID string
 		return "", fmt.Errorf("find user by telegram chat: %w", err)
 	}
 	return userID, nil
+}
+
+func (s *PostgresStore) ListLinkedMembers(ctx context.Context, orgID string) ([]LinkedMember, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT id::text, full_name, email, telegram_username, telegram_chat_id, telegram_linked_at
+		FROM users
+		WHERE org_id = $1::uuid AND status = 'ACTIVE' AND telegram_chat_id IS NOT NULL
+		ORDER BY telegram_linked_at DESC NULLS LAST, full_name ASC
+	`, orgID)
+	if err != nil {
+		return nil, fmt.Errorf("list linked telegram members: %w", err)
+	}
+	defer rows.Close()
+
+	out := make([]LinkedMember, 0)
+	for rows.Next() {
+		var m LinkedMember
+		if err := rows.Scan(&m.UserID, &m.FullName, &m.Email, &m.TelegramUsername, &m.TelegramChatID, &m.TelegramLinkedAt); err != nil {
+			return nil, fmt.Errorf("scan linked telegram member: %w", err)
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
 }
 
 func (s *PostgresStore) ListOpenTaskSummariesForTelegram(ctx context.Context, orgID, userID string, limit int) ([]string, error) {

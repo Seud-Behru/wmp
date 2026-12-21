@@ -50,6 +50,23 @@ type LinkResponse struct {
 	ExpiresIn int    `json:"expiresInSeconds"`
 }
 
+type WebhookInfo struct {
+	URL                  string `json:"url"`
+	HasCustomCertificate bool   `json:"has_custom_certificate"`
+	PendingUpdateCount   int    `json:"pending_update_count"`
+	LastErrorDate        int64  `json:"last_error_date,omitempty"`
+	LastErrorMessage     string `json:"last_error_message,omitempty"`
+}
+
+type LinkedMember struct {
+	UserID           string     `json:"userId"`
+	FullName         string     `json:"fullName"`
+	Email            string     `json:"email"`
+	TelegramUsername *string    `json:"telegramUsername,omitempty"`
+	TelegramChatID   int64      `json:"telegramChatId"`
+	TelegramLinkedAt *time.Time `json:"telegramLinkedAt,omitempty"`
+}
+
 type AllowedCommand struct {
 	Command     string `json:"command"`
 	Description string `json:"description"`
