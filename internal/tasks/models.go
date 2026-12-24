@@ -178,6 +178,7 @@ type TaskHistoryEntry struct {
 type RequestMeta struct {
 	IP        string
 	RequestID string
+	Channel   string
 }
 
 type ProjectRef struct {

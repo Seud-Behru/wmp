@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	httpSwagger "github.com/swaggo/http-swagger/v2"
 	"wmp/cmd/api/docs"
+	"wmp/internal/ai"
 	"wmp/internal/audit"
 	"wmp/internal/auth"
 	"wmp/internal/collaboration"
@@ -49,6 +50,7 @@ type RouterDeps struct {
 	TelegramHandler      *telegram.Handler
 	ImportsHandler       *imports.Handler
 	InvitationsHandler   *invitations.Handler
+	AIHandler            *ai.Handler
 }
 
 // newRouter wires all routes, Swagger UI, and the middleware chain in one organized location.
@@ -72,6 +74,7 @@ func newRouter(deps RouterDeps) http.Handler {
 	registerTelegramRoutes(mux, deps.AuthHandler, deps.RBACService, deps.TelegramHandler)
 	registerImportRoutes(mux, deps.AuthHandler, deps.RBACService, deps.ImportsHandler)
 	registerInvitationRoutes(mux, deps.AuthHandler, deps.RBACService, deps.InvitationsHandler)
+	registerAIRoutes(mux, deps.AuthHandler, deps.RBACService, deps.AIHandler)
 
 	// Per-IP baseline rate limit across all /api/v1 endpoints (health/ready remain unthrottled for probes).
 	apiLimiter := helpers.NewRateLimiter(120, time.Minute)
@@ -385,6 +388,25 @@ func registerTelegramRoutes(mux *http.ServeMux, authH *auth.Handler, rbacSvc *rb
 		mux.Handle("PUT /api/v1/admin/integrations/telegram", guard("update", "integrations", rbac.ScopeOrganization, telegramH.UpdateAdminConfig))
 		mux.Handle("PATCH /api/v1/admin/integrations/telegram", guard("update", "integrations", rbac.ScopeOrganization, telegramH.UpdateAdminConfig))
 		mux.Handle("POST /api/v1/admin/integrations/telegram/verify", guard("update", "integrations", rbac.ScopeOrganization, telegramH.VerifyAdminConfig))
+	}
+}
+
+func registerAIRoutes(mux *http.ServeMux, authH *auth.Handler, rbacSvc *rbac.Service, aiH *ai.Handler) {
+	if authH == nil || aiH == nil {
+		return
+	}
+	mux.Handle("GET /api/v1/ai/status", authH.RequireAuth(http.HandlerFunc(aiH.Status)))
+	mux.Handle("POST /api/v1/ai/chat", authH.RequireAuth(http.HandlerFunc(aiH.Chat)))
+	mux.Handle("POST /api/v1/ai/feedback", authH.RequireAuth(http.HandlerFunc(aiH.SubmitFeedback)))
+	mux.Handle("POST /api/v1/ai/proposals/{id}/confirm", authH.RequireAuth(http.HandlerFunc(aiH.ConfirmProposal)))
+	mux.Handle("POST /api/v1/ai/proposals/{id}/reject", authH.RequireAuth(http.HandlerFunc(aiH.RejectProposal)))
+	if rbacSvc != nil {
+		guard := func(action, resource, scope string, fn http.HandlerFunc) http.Handler {
+			return authH.RequireAuth(rbac.RequirePermission(rbacSvc, action, resource, scope)(fn))
+		}
+		mux.Handle("GET /api/v1/ai/settings", guard("read", "integrations", rbac.ScopeOrganization, aiH.GetSettings))
+		mux.Handle("PATCH /api/v1/ai/settings", guard("update", "integrations", rbac.ScopeOrganization, aiH.UpdateSettings))
+		mux.Handle("GET /api/v1/ai/usage", guard("read", "integrations", rbac.ScopeOrganization, aiH.GetUsage))
 	}
 }
 

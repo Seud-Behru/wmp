@@ -13,6 +13,7 @@ import (
 	_ "time/tzdata"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+	"wmp/internal/ai"
 	"wmp/internal/audit"
 	"wmp/internal/auth"
 	"wmp/internal/collaboration"
@@ -172,6 +173,18 @@ func main() {
 	invSvc := invitations.NewService(invStore, authSvc, asyncMailer, aud, cfg, logger)
 	invHandler := invitations.NewHandler(invSvc, authHandler, logger)
 
+	aiStore := &ai.Store{DB: pool}
+	var aiProvider ai.Provider
+	if cfg.AIEnabled {
+		aiProvider = ai.NewOpenAICompatProvider(cfg.AIBaseURL, cfg.AIAPIKey, cfg.AIModel, logger)
+	}
+	aiExec := ai.NewToolExecutor(rbacSvc, aiStore, taskSvc, projSvc, wlSvc, dashSvc)
+	aiSvc := ai.NewService(aiProvider, aiStore, aiExec, aud, cfg.AIEnabled, cfg.AIModel, logger)
+	aiSvc.Tasks = taskSvc
+	aiSvc.Comments = collabSvc
+	aiSvc.WorkLogs = wlSvc
+	aiHandler := ai.NewHandler(aiSvc, logger)
+
 	handler := newRouter(RouterDeps{
 		Config:               cfg,
 		Logger:               logger,
@@ -192,6 +205,7 @@ func main() {
 		TelegramHandler:      telegramHandler,
 		ImportsHandler:       impHandler,
 		InvitationsHandler:   invHandler,
+		AIHandler:            aiHandler,
 	})
 
 	srv := &http.Server{
@@ -199,7 +213,7 @@ func main() {
 		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
-		WriteTimeout:      30 * time.Second,
+		WriteTimeout:      35 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
 

@@ -33,7 +33,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/telegram.AdminTelegramConfig"
+                            "$ref": "#/definitions/internal_telegram.AdminTelegramConfig"
                         }
                     }
                 }
@@ -61,7 +61,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/telegram.UpdateAdminTelegramConfigInput"
+                            "$ref": "#/definitions/internal_telegram.UpdateAdminTelegramConfigInput"
                         }
                     }
                 ],
@@ -69,7 +69,32 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/telegram.AdminTelegramConfig"
+                            "$ref": "#/definitions/internal_telegram.AdminTelegramConfig"
+                        }
+                    }
+                }
+            }
+        },
+        "/admin/integrations/telegram/links": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "TelegramAdmin"
+                ],
+                "summary": "List active Telegram-linked organization members",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": true
                         }
                     }
                 }
@@ -93,7 +118,380 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/telegram.AdminTelegramConfig"
+                            "$ref": "#/definitions/internal_telegram.AdminTelegramConfig"
+                        }
+                    }
+                }
+            }
+        },
+        "/ai/chat": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "AI"
+                ],
+                "summary": "Chat with the AI assistant",
+                "parameters": [
+                    {
+                        "description": "Chat prompt and optional project context",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_ai.ChatInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_ai.ChatOutput"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
+                        }
+                    },
+                    "429": {
+                        "description": "Too Many Requests",
+                        "schema": {
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/ai/feedback": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "AI"
+                ],
+                "summary": "Submit feedback for an AI chat response",
+                "parameters": [
+                    {
+                        "description": "Feedback payload",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_ai.FeedbackInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/ai/proposals/{id}/confirm": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "AI"
+                ],
+                "summary": "Confirm and execute an AI proposal",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Proposal UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_ai.ProposalResult"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/ai/proposals/{id}/reject": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "AI"
+                ],
+                "summary": "Reject an AI proposal",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Proposal UUID",
+                        "name": "id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_ai.ProposalResult"
+                        }
+                    },
+                    "404": {
+                        "description": "Not Found",
+                        "schema": {
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict",
+                        "schema": {
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/ai/settings": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "AI"
+                ],
+                "summary": "Get organization AI settings",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_ai.Settings"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "AI"
+                ],
+                "summary": "Update organization AI settings",
+                "parameters": [
+                    {
+                        "description": "AI settings update",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/internal_ai.UpdateSettingsInput"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_ai.Settings"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad Request",
+                        "schema": {
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
+                        }
+                    },
+                    "422": {
+                        "description": "Unprocessable Entity",
+                        "schema": {
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/ai/status": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "AI"
+                ],
+                "summary": "AI assistant availability status",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_ai.StatusOutput"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
+                        }
+                    }
+                }
+            }
+        },
+        "/ai/usage": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "AI"
+                ],
+                "summary": "Get organization AI usage report",
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/internal_ai.UsageReport"
+                        }
+                    },
+                    "401": {
+                        "description": "Unauthorized",
+                        "schema": {
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
+                        }
+                    },
+                    "403": {
+                        "description": "Forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     }
                 }
@@ -179,7 +577,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/audit.AuditPage"
+                            "$ref": "#/definitions/internal_audit.AuditPage"
                         }
                     }
                 }
@@ -204,7 +602,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/invitations.AcceptInviteInput"
+                            "$ref": "#/definitions/internal_invitations.AcceptInviteInput"
                         }
                     }
                 ],
@@ -212,43 +610,43 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/auth.AuthTokensResponse"
+                            "$ref": "#/definitions/wmp_internal_auth.AuthTokensResponse"
                         }
                     },
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "404": {
                         "description": "Not Found",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "409": {
                         "description": "Conflict",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "410": {
                         "description": "Gone",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "422": {
                         "description": "Unprocessable Entity",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "429": {
                         "description": "Too Many Requests",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     }
                 }
@@ -279,7 +677,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/auth.ChangePasswordInput"
+                            "$ref": "#/definitions/internal_auth.ChangePasswordInput"
                         }
                     }
                 ],
@@ -287,31 +685,31 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/auth.MessageResponse"
+                            "$ref": "#/definitions/internal_auth.MessageResponse"
                         }
                     },
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "401": {
                         "description": "Unauthorized",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "422": {
                         "description": "Unprocessable Entity",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "429": {
                         "description": "Too Many Requests",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     }
                 }
@@ -337,7 +735,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/auth.ForgotPasswordInput"
+                            "$ref": "#/definitions/internal_auth.ForgotPasswordInput"
                         }
                     }
                 ],
@@ -345,25 +743,25 @@ const docTemplate = `{
                     "202": {
                         "description": "Accepted",
                         "schema": {
-                            "$ref": "#/definitions/auth.MessageResponse"
+                            "$ref": "#/definitions/internal_auth.MessageResponse"
                         }
                     },
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "422": {
                         "description": "Unprocessable Entity",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "429": {
                         "description": "Too Many Requests",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     }
                 }
@@ -389,7 +787,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/auth.LoginInput"
+                            "$ref": "#/definitions/internal_auth.LoginInput"
                         }
                     }
                 ],
@@ -397,31 +795,31 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/auth.AuthTokensResponse"
+                            "$ref": "#/definitions/internal_auth.AuthTokensResponse"
                         }
                     },
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "401": {
                         "description": "Unauthorized",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "422": {
                         "description": "Unprocessable Entity",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "429": {
                         "description": "Too Many Requests",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     }
                 }
@@ -441,7 +839,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/auth.MessageResponse"
+                            "$ref": "#/definitions/internal_auth.MessageResponse"
                         }
                     }
                 }
@@ -461,19 +859,19 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/auth.AuthTokensResponse"
+                            "$ref": "#/definitions/internal_auth.AuthTokensResponse"
                         }
                     },
                     "401": {
                         "description": "Unauthorized",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "429": {
                         "description": "Too Many Requests",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     }
                 }
@@ -498,7 +896,7 @@ const docTemplate = `{
                         "name": "request",
                         "in": "body",
                         "schema": {
-                            "$ref": "#/definitions/auth.RegisterInput"
+                            "$ref": "#/definitions/internal_auth.RegisterInput"
                         }
                     }
                 ],
@@ -506,7 +904,7 @@ const docTemplate = `{
                     "403": {
                         "description": "Forbidden",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     }
                 }
@@ -532,7 +930,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/auth.ResendOTPInput"
+                            "$ref": "#/definitions/internal_auth.ResendOTPInput"
                         }
                     }
                 ],
@@ -540,25 +938,25 @@ const docTemplate = `{
                     "202": {
                         "description": "Accepted",
                         "schema": {
-                            "$ref": "#/definitions/auth.MessageResponse"
+                            "$ref": "#/definitions/internal_auth.MessageResponse"
                         }
                     },
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "422": {
                         "description": "Unprocessable Entity",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "429": {
                         "description": "Too Many Requests",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     }
                 }
@@ -584,7 +982,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/auth.ResetPasswordInput"
+                            "$ref": "#/definitions/internal_auth.ResetPasswordInput"
                         }
                     }
                 ],
@@ -592,25 +990,25 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/auth.MessageResponse"
+                            "$ref": "#/definitions/internal_auth.MessageResponse"
                         }
                     },
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "422": {
                         "description": "Unprocessable Entity",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "429": {
                         "description": "Too Many Requests",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     }
                 }
@@ -636,7 +1034,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/auth.VerifyOTPInput"
+                            "$ref": "#/definitions/internal_auth.VerifyOTPInput"
                         }
                     }
                 ],
@@ -644,25 +1042,25 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/auth.MessageResponse"
+                            "$ref": "#/definitions/internal_auth.MessageResponse"
                         }
                     },
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "422": {
                         "description": "Unprocessable Entity",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "429": {
                         "description": "Too Many Requests",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     }
                 }
@@ -686,7 +1084,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/dashboards.PersonalDashboard"
+                            "$ref": "#/definitions/internal_dashboards.PersonalDashboard"
                         }
                     }
                 }
@@ -719,7 +1117,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/dashboards.ProjectKPIs"
+                            "$ref": "#/definitions/internal_dashboards.ProjectKPIs"
                         }
                     }
                 }
@@ -775,7 +1173,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/org.DepartmentsPage"
+                            "$ref": "#/definitions/internal_org.DepartmentsPage"
                         }
                     }
                 }
@@ -803,7 +1201,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/org.CreateDepartmentInput"
+                            "$ref": "#/definitions/internal_org.CreateDepartmentInput"
                         }
                     }
                 ],
@@ -811,7 +1209,7 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/org.Department"
+                            "$ref": "#/definitions/internal_org.Department"
                         }
                     }
                 }
@@ -844,7 +1242,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/org.Department"
+                            "$ref": "#/definitions/internal_org.Department"
                         }
                     }
                 }
@@ -879,7 +1277,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/org.UpdateDepartmentInput"
+                            "$ref": "#/definitions/internal_org.UpdateDepartmentInput"
                         }
                     }
                 ],
@@ -887,7 +1285,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/org.Department"
+                            "$ref": "#/definitions/internal_org.Department"
                         }
                     }
                 }
@@ -925,7 +1323,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/org.SetDepartmentHeadInput"
+                            "$ref": "#/definitions/internal_org.SetDepartmentHeadInput"
                         }
                     }
                 ],
@@ -933,31 +1331,31 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/org.Department"
+                            "$ref": "#/definitions/internal_org.Department"
                         }
                     },
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "403": {
                         "description": "Forbidden",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "404": {
                         "description": "Not Found",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "422": {
                         "description": "Unprocessable Entity",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     }
                 }
@@ -990,7 +1388,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/org.MembersPage"
+                            "$ref": "#/definitions/internal_org.MembersPage"
                         }
                     }
                 }
@@ -1025,7 +1423,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/org.AddMemberInput"
+                            "$ref": "#/definitions/internal_org.AddMemberInput"
                         }
                     }
                 ],
@@ -1103,7 +1501,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/evaluations.ModelList"
+                            "$ref": "#/definitions/internal_evaluations.ModelList"
                         }
                     }
                 }
@@ -1140,7 +1538,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/evaluations.UpdateModelInput"
+                            "$ref": "#/definitions/internal_evaluations.UpdateModelInput"
                         }
                     }
                 ],
@@ -1148,7 +1546,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/evaluations.ScoringModel"
+                            "$ref": "#/definitions/internal_evaluations.ScoringModel"
                         }
                     }
                 }
@@ -1172,7 +1570,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/evaluations.PeriodState"
+                            "$ref": "#/definitions/internal_evaluations.PeriodState"
                         }
                     }
                 }
@@ -1200,7 +1598,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/evaluations.UpdatePeriodInput"
+                            "$ref": "#/definitions/internal_evaluations.UpdatePeriodInput"
                         }
                     }
                 ],
@@ -1208,7 +1606,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/evaluations.PeriodState"
+                            "$ref": "#/definitions/internal_evaluations.PeriodState"
                         }
                     }
                 }
@@ -1246,7 +1644,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/evaluations.ReportsResponse"
+                            "$ref": "#/definitions/internal_evaluations.ReportsResponse"
                         }
                     }
                 }
@@ -1296,7 +1694,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/evaluations.ScoreList"
+                            "$ref": "#/definitions/internal_evaluations.ScoreList"
                         }
                     }
                 }
@@ -1324,7 +1722,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/evaluations.CreateScoreInput"
+                            "$ref": "#/definitions/internal_evaluations.CreateScoreInput"
                         }
                     }
                 ],
@@ -1332,7 +1730,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/evaluations.Score"
+                            "$ref": "#/definitions/internal_evaluations.Score"
                         }
                     }
                 }
@@ -1382,7 +1780,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/org.GroupsPage"
+                            "$ref": "#/definitions/internal_org.GroupsPage"
                         }
                     }
                 }
@@ -1410,7 +1808,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/org.CreateGroupInput"
+                            "$ref": "#/definitions/internal_org.CreateGroupInput"
                         }
                     }
                 ],
@@ -1418,7 +1816,7 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/org.Group"
+                            "$ref": "#/definitions/internal_org.Group"
                         }
                     }
                 }
@@ -1451,7 +1849,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/org.Group"
+                            "$ref": "#/definitions/internal_org.Group"
                         }
                     }
                 }
@@ -1486,7 +1884,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/org.UpdateGroupInput"
+                            "$ref": "#/definitions/internal_org.UpdateGroupInput"
                         }
                     }
                 ],
@@ -1494,7 +1892,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/org.Group"
+                            "$ref": "#/definitions/internal_org.Group"
                         }
                     }
                 }
@@ -1527,7 +1925,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/org.MembersPage"
+                            "$ref": "#/definitions/internal_org.MembersPage"
                         }
                     }
                 }
@@ -1562,7 +1960,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/org.AddMemberInput"
+                            "$ref": "#/definitions/internal_org.AddMemberInput"
                         }
                     }
                 ],
@@ -1658,7 +2056,7 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/imports.ImportBatch"
+                            "$ref": "#/definitions/internal_imports.ImportBatch"
                         }
                     }
                 }
@@ -1691,7 +2089,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/imports.ImportBatch"
+                            "$ref": "#/definitions/internal_imports.ImportBatch"
                         }
                     }
                 }
@@ -1724,7 +2122,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/imports.ImportBatch"
+                            "$ref": "#/definitions/internal_imports.ImportBatch"
                         }
                     }
                 }
@@ -1757,7 +2155,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/imports.ImportBatch"
+                            "$ref": "#/definitions/internal_imports.ImportBatch"
                         }
                     }
                 }
@@ -1807,13 +2205,13 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/invitations.PagedInvitations"
+                            "$ref": "#/definitions/internal_invitations.PagedInvitations"
                         }
                     },
                     "403": {
                         "description": "Forbidden",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     }
                 }
@@ -1841,7 +2239,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/invitations.CreateInvitationInput"
+                            "$ref": "#/definitions/internal_invitations.CreateInvitationInput"
                         }
                     }
                 ],
@@ -1849,31 +2247,31 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/invitations.Invitation"
+                            "$ref": "#/definitions/internal_invitations.Invitation"
                         }
                     },
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "403": {
                         "description": "Forbidden",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "409": {
                         "description": "Conflict",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "422": {
                         "description": "Unprocessable Entity",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     }
                 }
@@ -1901,31 +2299,31 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/invitations.ValidateInvitationResponse"
+                            "$ref": "#/definitions/internal_invitations.ValidateInvitationResponse"
                         }
                     },
                     "404": {
                         "description": "Not Found",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "409": {
                         "description": "Conflict",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "410": {
                         "description": "Gone",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "429": {
                         "description": "Too Many Requests",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     }
                 }
@@ -1958,25 +2356,25 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/invitations.Invitation"
+                            "$ref": "#/definitions/internal_invitations.Invitation"
                         }
                     },
                     "403": {
                         "description": "Forbidden",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "404": {
                         "description": "Not Found",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "409": {
                         "description": "Conflict",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     }
                 }
@@ -2013,7 +2411,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/invitations.ResendInvitationInput"
+                            "$ref": "#/definitions/internal_invitations.ResendInvitationInput"
                         }
                     }
                 ],
@@ -2021,31 +2419,31 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/invitations.Invitation"
+                            "$ref": "#/definitions/internal_invitations.Invitation"
                         }
                     },
                     "403": {
                         "description": "Forbidden",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "404": {
                         "description": "Not Found",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "409": {
                         "description": "Conflict",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "422": {
                         "description": "Unprocessable Entity",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     }
                 }
@@ -2070,13 +2468,13 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/auth.UserProfile"
+                            "$ref": "#/definitions/internal_auth.UserProfile"
                         }
                     },
                     "401": {
                         "description": "Unauthorized",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     }
                 }
@@ -2114,7 +2512,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/worklogs.MissingLogsResponse"
+                            "$ref": "#/definitions/internal_worklogs.MissingLogsResponse"
                         }
                     }
                 }
@@ -2140,7 +2538,7 @@ const docTemplate = `{
                         "schema": {
                             "type": "array",
                             "items": {
-                                "$ref": "#/definitions/notifications.NotificationPref"
+                                "$ref": "#/definitions/internal_notifications.NotificationPref"
                             }
                         }
                     }
@@ -2169,7 +2567,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/notifications.UpsertPrefInput"
+                            "$ref": "#/definitions/internal_notifications.UpsertPrefInput"
                         }
                     }
                 ],
@@ -2177,7 +2575,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/notifications.NotificationPref"
+                            "$ref": "#/definitions/internal_notifications.NotificationPref"
                         }
                     }
                 }
@@ -2221,7 +2619,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/notifications.NotificationsPage"
+                            "$ref": "#/definitions/internal_notifications.NotificationsPage"
                         }
                     }
                 }
@@ -2282,7 +2680,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/notifications.NotificationItem"
+                            "$ref": "#/definitions/internal_notifications.NotificationItem"
                         }
                     }
                 }
@@ -2320,7 +2718,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/penalties.MyPenaltiesPage"
+                            "$ref": "#/definitions/internal_penalties.MyPenaltiesPage"
                         }
                     }
                 }
@@ -2345,13 +2743,13 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/rbac.EffectivePermissions"
+                            "$ref": "#/definitions/internal_rbac.EffectivePermissions"
                         }
                     },
                     "401": {
                         "description": "Unauthorized",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     }
                 }
@@ -2407,7 +2805,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/tasks.TasksPage"
+                            "$ref": "#/definitions/internal_tasks.TasksPage"
                         }
                     }
                 }
@@ -2463,7 +2861,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/worklogs.WorkLogsPage"
+                            "$ref": "#/definitions/internal_worklogs.WorkLogsPage"
                         }
                     }
                 }
@@ -2531,7 +2929,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/penalties.ScoreAdjustmentsPage"
+                            "$ref": "#/definitions/internal_penalties.ScoreAdjustmentsPage"
                         }
                     }
                 }
@@ -2564,7 +2962,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/penalties.ScoreAdjustment"
+                            "$ref": "#/definitions/internal_penalties.ScoreAdjustment"
                         }
                     }
                 }
@@ -2601,7 +2999,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/penalties.WaivePenaltyInput"
+                            "$ref": "#/definitions/internal_penalties.WaivePenaltyInput"
                         }
                     }
                 ],
@@ -2609,7 +3007,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/penalties.ScoreAdjustment"
+                            "$ref": "#/definitions/internal_penalties.ScoreAdjustment"
                         }
                     }
                 }
@@ -2659,7 +3057,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/penalties.PenaltyPoliciesPage"
+                            "$ref": "#/definitions/internal_penalties.PenaltyPoliciesPage"
                         }
                     }
                 }
@@ -2687,7 +3085,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/penalties.CreatePolicyInput"
+                            "$ref": "#/definitions/internal_penalties.CreatePolicyInput"
                         }
                     }
                 ],
@@ -2695,13 +3093,13 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/penalties.PenaltyPolicy"
+                            "$ref": "#/definitions/internal_penalties.PenaltyPolicy"
                         }
                     },
                     "422": {
                         "description": "Unprocessable Entity",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     }
                 }
@@ -2738,7 +3136,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/penalties.UpdatePolicyInput"
+                            "$ref": "#/definitions/internal_penalties.UpdatePolicyInput"
                         }
                     }
                 ],
@@ -2746,19 +3144,19 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/penalties.PenaltyPolicy"
+                            "$ref": "#/definitions/internal_penalties.PenaltyPolicy"
                         }
                     },
                     "409": {
                         "description": "Conflict",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "422": {
                         "description": "Unprocessable Entity",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     }
                 }
@@ -2814,7 +3212,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/org.ProgramsPage"
+                            "$ref": "#/definitions/internal_org.ProgramsPage"
                         }
                     }
                 }
@@ -2842,7 +3240,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/org.CreateProgramInput"
+                            "$ref": "#/definitions/internal_org.CreateProgramInput"
                         }
                     }
                 ],
@@ -2850,7 +3248,7 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/org.Program"
+                            "$ref": "#/definitions/internal_org.Program"
                         }
                     }
                 }
@@ -2883,7 +3281,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/org.Program"
+                            "$ref": "#/definitions/internal_org.Program"
                         }
                     }
                 }
@@ -2918,7 +3316,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/org.UpdateProgramInput"
+                            "$ref": "#/definitions/internal_org.UpdateProgramInput"
                         }
                     }
                 ],
@@ -2926,7 +3324,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/org.Program"
+                            "$ref": "#/definitions/internal_org.Program"
                         }
                     }
                 }
@@ -2959,7 +3357,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/org.MembersPage"
+                            "$ref": "#/definitions/internal_org.MembersPage"
                         }
                     }
                 }
@@ -2994,7 +3392,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/org.AddMemberInput"
+                            "$ref": "#/definitions/internal_org.AddMemberInput"
                         }
                     }
                 ],
@@ -3072,7 +3470,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/projects.CategoriesPage"
+                            "$ref": "#/definitions/internal_projects.CategoriesPage"
                         }
                     }
                 }
@@ -3100,7 +3498,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/projects.CreateCategoryInput"
+                            "$ref": "#/definitions/internal_projects.CreateCategoryInput"
                         }
                     }
                 ],
@@ -3108,7 +3506,7 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/projects.Category"
+                            "$ref": "#/definitions/internal_projects.Category"
                         }
                     }
                 }
@@ -3145,7 +3543,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/projects.UpdateCategoryInput"
+                            "$ref": "#/definitions/internal_projects.UpdateCategoryInput"
                         }
                     }
                 ],
@@ -3153,7 +3551,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/projects.Category"
+                            "$ref": "#/definitions/internal_projects.Category"
                         }
                     }
                 }
@@ -3215,7 +3613,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/projects.ProjectsPage"
+                            "$ref": "#/definitions/internal_projects.ProjectsPage"
                         }
                     }
                 }
@@ -3243,7 +3641,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/projects.CreateProjectInput"
+                            "$ref": "#/definitions/internal_projects.CreateProjectInput"
                         }
                     }
                 ],
@@ -3251,7 +3649,7 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/projects.Project"
+                            "$ref": "#/definitions/internal_projects.Project"
                         }
                     }
                 }
@@ -3284,19 +3682,19 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/projects.Project"
+                            "$ref": "#/definitions/internal_projects.Project"
                         }
                     },
                     "403": {
                         "description": "Forbidden",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "404": {
                         "description": "Not Found",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     }
                 }
@@ -3328,7 +3726,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/projects.DeleteProjectResult"
+                            "$ref": "#/definitions/internal_projects.DeleteProjectResult"
                         }
                     }
                 }
@@ -3363,7 +3761,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/projects.UpdateProjectInput"
+                            "$ref": "#/definitions/internal_projects.UpdateProjectInput"
                         }
                     }
                 ],
@@ -3371,13 +3769,13 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/projects.Project"
+                            "$ref": "#/definitions/internal_projects.Project"
                         }
                     },
                     "409": {
                         "description": "Conflict",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     }
                 }
@@ -3410,7 +3808,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/projects.ProjectMembersPage"
+                            "$ref": "#/definitions/internal_projects.ProjectMembersPage"
                         }
                     }
                 }
@@ -3445,7 +3843,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/projects.AddProjectMemberInput"
+                            "$ref": "#/definitions/internal_projects.AddProjectMemberInput"
                         }
                     }
                 ],
@@ -3453,7 +3851,7 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/projects.ProjectMember"
+                            "$ref": "#/definitions/internal_projects.ProjectMember"
                         }
                     }
                 }
@@ -3538,7 +3936,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/projects.UpdateProjectMemberInput"
+                            "$ref": "#/definitions/internal_projects.UpdateProjectMemberInput"
                         }
                     }
                 ],
@@ -3546,7 +3944,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/projects.ProjectMember"
+                            "$ref": "#/definitions/internal_projects.ProjectMember"
                         }
                     }
                 }
@@ -3579,7 +3977,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/projects.MilestonesPage"
+                            "$ref": "#/definitions/internal_projects.MilestonesPage"
                         }
                     }
                 }
@@ -3614,7 +4012,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/projects.CreateMilestoneInput"
+                            "$ref": "#/definitions/internal_projects.CreateMilestoneInput"
                         }
                     }
                 ],
@@ -3622,7 +4020,7 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/projects.Milestone"
+                            "$ref": "#/definitions/internal_projects.Milestone"
                         }
                     }
                 }
@@ -3666,7 +4064,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/projects.UpdateMilestoneInput"
+                            "$ref": "#/definitions/internal_projects.UpdateMilestoneInput"
                         }
                     }
                 ],
@@ -3674,7 +4072,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/projects.Milestone"
+                            "$ref": "#/definitions/internal_projects.Milestone"
                         }
                     }
                 }
@@ -3699,19 +4097,19 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/rbac.RolesListResponse"
+                            "$ref": "#/definitions/internal_rbac.RolesListResponse"
                         }
                     },
                     "401": {
                         "description": "Unauthorized",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "403": {
                         "description": "Forbidden",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     }
                 }
@@ -3740,7 +4138,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/rbac.CreateRoleInput"
+                            "$ref": "#/definitions/internal_rbac.CreateRoleInput"
                         }
                     }
                 ],
@@ -3748,25 +4146,25 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/rbac.Role"
+                            "$ref": "#/definitions/internal_rbac.Role"
                         }
                     },
                     "403": {
                         "description": "Forbidden",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "409": {
                         "description": "Conflict",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "422": {
                         "description": "Unprocessable Entity",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     }
                 }
@@ -3799,19 +4197,19 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/rbac.Role"
+                            "$ref": "#/definitions/internal_rbac.Role"
                         }
                     },
                     "403": {
                         "description": "Forbidden",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "404": {
                         "description": "Not Found",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     }
                 }
@@ -3846,7 +4244,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/rbac.UpdateRoleInput"
+                            "$ref": "#/definitions/internal_rbac.UpdateRoleInput"
                         }
                     }
                 ],
@@ -3854,25 +4252,25 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/rbac.Role"
+                            "$ref": "#/definitions/internal_rbac.Role"
                         }
                     },
                     "403": {
                         "description": "Forbidden",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "404": {
                         "description": "Not Found",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "422": {
                         "description": "Unprocessable Entity",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     }
                 }
@@ -3946,7 +4344,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/tasks.TasksPage"
+                            "$ref": "#/definitions/internal_tasks.TasksPage"
                         }
                     }
                 }
@@ -3974,7 +4372,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/tasks.CreateTaskInput"
+                            "$ref": "#/definitions/internal_tasks.CreateTaskInput"
                         }
                     }
                 ],
@@ -3982,7 +4380,7 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/tasks.Task"
+                            "$ref": "#/definitions/internal_tasks.Task"
                         }
                     }
                 }
@@ -4012,7 +4410,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/tasks.BulkUpdateTasksInput"
+                            "$ref": "#/definitions/internal_tasks.BulkUpdateTasksInput"
                         }
                     }
                 ],
@@ -4020,7 +4418,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/tasks.BulkUpdateResult"
+                            "$ref": "#/definitions/internal_tasks.BulkUpdateResult"
                         }
                     }
                 }
@@ -4053,7 +4451,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/tasks.Task"
+                            "$ref": "#/definitions/internal_tasks.Task"
                         }
                     }
                 }
@@ -4113,7 +4511,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/tasks.UpdateTaskInput"
+                            "$ref": "#/definitions/internal_tasks.UpdateTaskInput"
                         }
                     }
                 ],
@@ -4121,7 +4519,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/tasks.Task"
+                            "$ref": "#/definitions/internal_tasks.Task"
                         }
                     }
                 }
@@ -4166,7 +4564,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/collaboration.ActivityPage"
+                            "$ref": "#/definitions/internal_collaboration.ActivityPage"
                         }
                     }
                 }
@@ -4203,7 +4601,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/tasks.AssignTaskInput"
+                            "$ref": "#/definitions/internal_tasks.AssignTaskInput"
                         }
                     }
                 ],
@@ -4213,7 +4611,7 @@ const docTemplate = `{
                         "schema": {
                             "type": "array",
                             "items": {
-                                "$ref": "#/definitions/tasks.TaskAssignee"
+                                "$ref": "#/definitions/internal_tasks.TaskAssignee"
                             }
                         }
                     }
@@ -4290,7 +4688,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/tasks.UpdateAssigneeStatusInput"
+                            "$ref": "#/definitions/internal_tasks.UpdateAssigneeStatusInput"
                         }
                     }
                 ],
@@ -4298,7 +4696,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/tasks.Task"
+                            "$ref": "#/definitions/internal_tasks.Task"
                         }
                     }
                 }
@@ -4333,7 +4731,7 @@ const docTemplate = `{
                         "schema": {
                             "type": "array",
                             "items": {
-                                "$ref": "#/definitions/tasks.ChecklistItem"
+                                "$ref": "#/definitions/internal_tasks.ChecklistItem"
                             }
                         }
                     }
@@ -4369,7 +4767,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/tasks.CreateChecklistInput"
+                            "$ref": "#/definitions/internal_tasks.CreateChecklistInput"
                         }
                     }
                 ],
@@ -4377,7 +4775,7 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/tasks.ChecklistItem"
+                            "$ref": "#/definitions/internal_tasks.ChecklistItem"
                         }
                     }
                 }
@@ -4453,7 +4851,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/tasks.UpdateChecklistInput"
+                            "$ref": "#/definitions/internal_tasks.UpdateChecklistInput"
                         }
                     }
                 ],
@@ -4461,7 +4859,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/tasks.ChecklistItem"
+                            "$ref": "#/definitions/internal_tasks.ChecklistItem"
                         }
                     }
                 }
@@ -4506,7 +4904,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/collaboration.CommentsPage"
+                            "$ref": "#/definitions/internal_collaboration.CommentsPage"
                         }
                     }
                 }
@@ -4541,7 +4939,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/collaboration.CreateCommentInput"
+                            "$ref": "#/definitions/internal_collaboration.CreateCommentInput"
                         }
                     }
                 ],
@@ -4549,7 +4947,7 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/collaboration.Comment"
+                            "$ref": "#/definitions/internal_collaboration.Comment"
                         }
                     }
                 }
@@ -4594,7 +4992,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/tasks.TaskHistoryPage"
+                            "$ref": "#/definitions/internal_tasks.TaskHistoryPage"
                         }
                     }
                 }
@@ -4650,7 +5048,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/org.TeamsPage"
+                            "$ref": "#/definitions/internal_org.TeamsPage"
                         }
                     }
                 }
@@ -4678,7 +5076,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/org.CreateTeamInput"
+                            "$ref": "#/definitions/internal_org.CreateTeamInput"
                         }
                     }
                 ],
@@ -4686,7 +5084,7 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/org.Team"
+                            "$ref": "#/definitions/internal_org.Team"
                         }
                     }
                 }
@@ -4719,7 +5117,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/org.Team"
+                            "$ref": "#/definitions/internal_org.Team"
                         }
                     }
                 }
@@ -4754,7 +5152,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/org.UpdateTeamInput"
+                            "$ref": "#/definitions/internal_org.UpdateTeamInput"
                         }
                     }
                 ],
@@ -4762,7 +5160,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/org.Team"
+                            "$ref": "#/definitions/internal_org.Team"
                         }
                     }
                 }
@@ -4800,7 +5198,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/org.SetTeamLeadInput"
+                            "$ref": "#/definitions/internal_org.SetTeamLeadInput"
                         }
                     }
                 ],
@@ -4808,31 +5206,31 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/org.Team"
+                            "$ref": "#/definitions/internal_org.Team"
                         }
                     },
                     "400": {
                         "description": "Bad Request",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "403": {
                         "description": "Forbidden",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "404": {
                         "description": "Not Found",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "422": {
                         "description": "Unprocessable Entity",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     }
                 }
@@ -4865,7 +5263,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/org.MembersPage"
+                            "$ref": "#/definitions/internal_org.MembersPage"
                         }
                     }
                 }
@@ -4900,7 +5298,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/org.AddMemberInput"
+                            "$ref": "#/definitions/internal_org.AddMemberInput"
                         }
                     }
                 ],
@@ -5004,7 +5402,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/worklogs.TimeEntriesPage"
+                            "$ref": "#/definitions/internal_worklogs.TimeEntriesPage"
                         }
                     }
                 }
@@ -5032,7 +5430,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/worklogs.CreateTimeEntryInput"
+                            "$ref": "#/definitions/internal_worklogs.CreateTimeEntryInput"
                         }
                     }
                 ],
@@ -5040,7 +5438,7 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/worklogs.TimeEntry"
+                            "$ref": "#/definitions/internal_worklogs.TimeEntry"
                         }
                     }
                 }
@@ -5077,7 +5475,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/worklogs.UpdateTimeEntryInput"
+                            "$ref": "#/definitions/internal_worklogs.UpdateTimeEntryInput"
                         }
                     }
                 ],
@@ -5085,7 +5483,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/worklogs.TimeEntry"
+                            "$ref": "#/definitions/internal_worklogs.TimeEntry"
                         }
                     }
                 }
@@ -5142,13 +5540,13 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/org.UsersPage"
+                            "$ref": "#/definitions/internal_org.UsersPage"
                         }
                     },
                     "403": {
                         "description": "Forbidden",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     }
                 }
@@ -5181,7 +5579,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/org.UserRecord"
+                            "$ref": "#/definitions/internal_org.UserRecord"
                         }
                     }
                 }
@@ -5216,7 +5614,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/org.UpdateUserInput"
+                            "$ref": "#/definitions/internal_org.UpdateUserInput"
                         }
                     }
                 ],
@@ -5224,7 +5622,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/org.UserRecord"
+                            "$ref": "#/definitions/internal_org.UserRecord"
                         }
                     }
                 }
@@ -5258,7 +5656,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/org.UserRecord"
+                            "$ref": "#/definitions/internal_org.UserRecord"
                         }
                     }
                 }
@@ -5291,19 +5689,19 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/rbac.UserRolesResponse"
+                            "$ref": "#/definitions/internal_rbac.UserRolesResponse"
                         }
                     },
                     "403": {
                         "description": "Forbidden",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "404": {
                         "description": "Not Found",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     }
                 }
@@ -5338,7 +5736,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/rbac.AssignUserRoleInput"
+                            "$ref": "#/definitions/internal_rbac.AssignUserRoleInput"
                         }
                     }
                 ],
@@ -5346,25 +5744,25 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/rbac.UserRoleAssignment"
+                            "$ref": "#/definitions/internal_rbac.UserRoleAssignment"
                         }
                     },
                     "403": {
                         "description": "Forbidden",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "404": {
                         "description": "Not Found",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "422": {
                         "description": "Unprocessable Entity",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     }
                 }
@@ -5413,13 +5811,13 @@ const docTemplate = `{
                     "403": {
                         "description": "Forbidden",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "404": {
                         "description": "Not Found",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     }
                 }
@@ -5493,7 +5891,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/worklogs.WorkLogsPage"
+                            "$ref": "#/definitions/internal_worklogs.WorkLogsPage"
                         }
                     }
                 }
@@ -5521,7 +5919,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/worklogs.CreateWorkLogInput"
+                            "$ref": "#/definitions/internal_worklogs.CreateWorkLogInput"
                         }
                     }
                 ],
@@ -5529,7 +5927,7 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/worklogs.WorkLog"
+                            "$ref": "#/definitions/internal_worklogs.WorkLog"
                         }
                     }
                 }
@@ -5603,13 +6001,13 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/worklogs.WorkLogsPage"
+                            "$ref": "#/definitions/internal_worklogs.WorkLogsPage"
                         }
                     },
                     "403": {
                         "description": "Forbidden",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     }
                 }
@@ -5649,25 +6047,25 @@ const docTemplate = `{
                     "403": {
                         "description": "Forbidden",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "404": {
                         "description": "Not Found",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "409": {
                         "description": "Conflict",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "422": {
                         "description": "Unprocessable Entity",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     }
                 }
@@ -5702,7 +6100,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/worklogs.UpdateWorkLogInput"
+                            "$ref": "#/definitions/internal_worklogs.UpdateWorkLogInput"
                         }
                     }
                 ],
@@ -5710,7 +6108,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/worklogs.WorkLog"
+                            "$ref": "#/definitions/internal_worklogs.WorkLog"
                         }
                     }
                 }
@@ -5746,7 +6144,7 @@ const docTemplate = `{
                         "name": "request",
                         "in": "body",
                         "schema": {
-                            "$ref": "#/definitions/worklogs.ApproveWorkLogInput"
+                            "$ref": "#/definitions/internal_worklogs.ApproveWorkLogInput"
                         }
                     }
                 ],
@@ -5754,25 +6152,25 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/worklogs.WorkLog"
+                            "$ref": "#/definitions/internal_worklogs.WorkLog"
                         }
                     },
                     "403": {
                         "description": "Forbidden",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "404": {
                         "description": "Not Found",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "409": {
                         "description": "Conflict",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     }
                 }
@@ -5809,7 +6207,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/worklogs.RejectWorkLogInput"
+                            "$ref": "#/definitions/internal_worklogs.RejectWorkLogInput"
                         }
                     }
                 ],
@@ -5817,31 +6215,31 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/worklogs.WorkLog"
+                            "$ref": "#/definitions/internal_worklogs.WorkLog"
                         }
                     },
                     "403": {
                         "description": "Forbidden",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "404": {
                         "description": "Not Found",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "409": {
                         "description": "Conflict",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     },
                     "422": {
                         "description": "Unprocessable Entity",
                         "schema": {
-                            "$ref": "#/definitions/helpers.ProblemDetail"
+                            "$ref": "#/definitions/wmp_internal_helpers.ProblemDetail"
                         }
                     }
                 }
@@ -5879,7 +6277,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/worklogs.WorkPeriodsPage"
+                            "$ref": "#/definitions/internal_worklogs.WorkPeriodsPage"
                         }
                     }
                 }
@@ -5907,7 +6305,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/worklogs.CreateWorkPeriodInput"
+                            "$ref": "#/definitions/internal_worklogs.CreateWorkPeriodInput"
                         }
                     }
                 ],
@@ -5915,7 +6313,7 @@ const docTemplate = `{
                     "201": {
                         "description": "Created",
                         "schema": {
-                            "$ref": "#/definitions/worklogs.WorkPeriod"
+                            "$ref": "#/definitions/internal_worklogs.WorkPeriod"
                         }
                     }
                 }
@@ -5952,7 +6350,7 @@ const docTemplate = `{
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/worklogs.UpdateWorkPeriodInput"
+                            "$ref": "#/definitions/internal_worklogs.UpdateWorkPeriodInput"
                         }
                     }
                 ],
@@ -5960,7 +6358,7 @@ const docTemplate = `{
                     "200": {
                         "description": "OK",
                         "schema": {
-                            "$ref": "#/definitions/worklogs.WorkPeriod"
+                            "$ref": "#/definitions/internal_worklogs.WorkPeriod"
                         }
                     }
                 }
@@ -5968,7 +6366,228 @@ const docTemplate = `{
         }
     },
     "definitions": {
-        "audit.AuditLogRecord": {
+        "internal_ai.ChatContextInput": {
+            "type": "object",
+            "properties": {
+                "projectId": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_ai.ChatInput": {
+            "type": "object",
+            "properties": {
+                "context": {
+                    "$ref": "#/definitions/internal_ai.ChatContextInput"
+                },
+                "message": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_ai.ChatOutput": {
+            "type": "object",
+            "properties": {
+                "answer": {
+                    "type": "string"
+                },
+                "proposals": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_ai.ProposalDTO"
+                    }
+                },
+                "requestId": {
+                    "type": "string"
+                },
+                "sources": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/internal_ai.SourceRef"
+                    }
+                }
+            }
+        },
+        "internal_ai.FeedbackInput": {
+            "type": "object",
+            "properties": {
+                "note": {
+                    "type": "string"
+                },
+                "rating": {
+                    "type": "integer"
+                },
+                "requestId": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_ai.ProposalDTO": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string"
+                },
+                "expiresAt": {
+                    "type": "string"
+                },
+                "preview": {
+                    "type": "object",
+                    "additionalProperties": {}
+                },
+                "proposalId": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_ai.ProposalResult": {
+            "type": "object",
+            "properties": {
+                "action": {
+                    "type": "string"
+                },
+                "entityId": {
+                    "type": "string"
+                },
+                "entityKey": {
+                    "type": "string"
+                },
+                "proposalId": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_ai.Settings": {
+            "type": "object",
+            "properties": {
+                "allowedDataClasses": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "enabled": {
+                    "type": "boolean"
+                },
+                "enabledFeatures": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "model": {
+                    "type": "string"
+                },
+                "monthlyTokenBudget": {
+                    "type": "integer"
+                },
+                "orgId": {
+                    "type": "string"
+                },
+                "perUserDailyRequests": {
+                    "type": "integer"
+                },
+                "provider": {
+                    "type": "string"
+                },
+                "retentionDays": {
+                    "type": "integer"
+                },
+                "storeContent": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "internal_ai.SourceRef": {
+            "type": "object",
+            "properties": {
+                "key": {
+                    "type": "string"
+                },
+                "type": {
+                    "type": "string"
+                }
+            }
+        },
+        "internal_ai.StatusOutput": {
+            "type": "object",
+            "properties": {
+                "enabled": {
+                    "type": "boolean"
+                },
+                "features": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "internal_ai.UpdateSettingsInput": {
+            "type": "object",
+            "properties": {
+                "allowedDataClasses": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "enabled": {
+                    "type": "boolean"
+                },
+                "enabledFeatures": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "model": {
+                    "type": "string"
+                },
+                "monthlyTokenBudget": {
+                    "type": "integer"
+                },
+                "perUserDailyRequests": {
+                    "type": "integer"
+                },
+                "provider": {
+                    "type": "string"
+                },
+                "retentionDays": {
+                    "type": "integer"
+                },
+                "storeContent": {
+                    "type": "boolean"
+                }
+            }
+        },
+        "internal_ai.UsageReport": {
+            "type": "object",
+            "properties": {
+                "failedRequestsMonth": {
+                    "type": "integer"
+                },
+                "monthlyTokenBudget": {
+                    "type": "integer"
+                },
+                "monthlyTokensUsed": {
+                    "type": "integer"
+                },
+                "orgId": {
+                    "type": "string"
+                },
+                "totalRequestsMonth": {
+                    "type": "integer"
+                }
+            }
+        },
+        "internal_audit.AuditLogRecord": {
             "type": "object",
             "properties": {
                 "action": {
@@ -6009,13 +6628,13 @@ const docTemplate = `{
                 }
             }
         },
-        "audit.AuditPage": {
+        "internal_audit.AuditPage": {
             "type": "object",
             "properties": {
                 "items": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/audit.AuditLogRecord"
+                        "$ref": "#/definitions/internal_audit.AuditLogRecord"
                     }
                 },
                 "page": {
@@ -6029,7 +6648,7 @@ const docTemplate = `{
                 }
             }
         },
-        "auth.AuthTokensResponse": {
+        "internal_auth.AuthTokensResponse": {
             "type": "object",
             "properties": {
                 "accessToken": {
@@ -6042,11 +6661,11 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "user": {
-                    "$ref": "#/definitions/auth.UserProfile"
+                    "$ref": "#/definitions/internal_auth.UserProfile"
                 }
             }
         },
-        "auth.ChangePasswordInput": {
+        "internal_auth.ChangePasswordInput": {
             "type": "object",
             "properties": {
                 "confirmPassword": {
@@ -6060,7 +6679,7 @@ const docTemplate = `{
                 }
             }
         },
-        "auth.ForgotPasswordInput": {
+        "internal_auth.ForgotPasswordInput": {
             "type": "object",
             "properties": {
                 "email": {
@@ -6068,7 +6687,7 @@ const docTemplate = `{
                 }
             }
         },
-        "auth.LoginInput": {
+        "internal_auth.LoginInput": {
             "type": "object",
             "properties": {
                 "email": {
@@ -6079,7 +6698,7 @@ const docTemplate = `{
                 }
             }
         },
-        "auth.MessageResponse": {
+        "internal_auth.MessageResponse": {
             "type": "object",
             "properties": {
                 "message": {
@@ -6087,7 +6706,7 @@ const docTemplate = `{
                 }
             }
         },
-        "auth.RegisterInput": {
+        "internal_auth.RegisterInput": {
             "type": "object",
             "properties": {
                 "email": {
@@ -6101,7 +6720,7 @@ const docTemplate = `{
                 }
             }
         },
-        "auth.ResendOTPInput": {
+        "internal_auth.ResendOTPInput": {
             "type": "object",
             "properties": {
                 "email": {
@@ -6109,7 +6728,7 @@ const docTemplate = `{
                 }
             }
         },
-        "auth.ResetPasswordInput": {
+        "internal_auth.ResetPasswordInput": {
             "type": "object",
             "properties": {
                 "code": {
@@ -6123,7 +6742,7 @@ const docTemplate = `{
                 }
             }
         },
-        "auth.UserProfile": {
+        "internal_auth.UserProfile": {
             "type": "object",
             "properties": {
                 "email": {
@@ -6149,7 +6768,7 @@ const docTemplate = `{
                 }
             }
         },
-        "auth.VerifyOTPInput": {
+        "internal_auth.VerifyOTPInput": {
             "type": "object",
             "properties": {
                 "code": {
@@ -6160,7 +6779,7 @@ const docTemplate = `{
                 }
             }
         },
-        "collaboration.ActivityItem": {
+        "internal_collaboration.ActivityItem": {
             "type": "object",
             "properties": {
                 "action": {
@@ -6184,13 +6803,13 @@ const docTemplate = `{
                 }
             }
         },
-        "collaboration.ActivityPage": {
+        "internal_collaboration.ActivityPage": {
             "type": "object",
             "properties": {
                 "items": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/collaboration.ActivityItem"
+                        "$ref": "#/definitions/internal_collaboration.ActivityItem"
                     }
                 },
                 "page": {
@@ -6204,7 +6823,7 @@ const docTemplate = `{
                 }
             }
         },
-        "collaboration.Comment": {
+        "internal_collaboration.Comment": {
             "type": "object",
             "properties": {
                 "authorName": {
@@ -6242,13 +6861,13 @@ const docTemplate = `{
                 }
             }
         },
-        "collaboration.CommentsPage": {
+        "internal_collaboration.CommentsPage": {
             "type": "object",
             "properties": {
                 "items": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/collaboration.Comment"
+                        "$ref": "#/definitions/internal_collaboration.Comment"
                     }
                 },
                 "page": {
@@ -6262,7 +6881,7 @@ const docTemplate = `{
                 }
             }
         },
-        "collaboration.CreateCommentInput": {
+        "internal_collaboration.CreateCommentInput": {
             "type": "object",
             "properties": {
                 "body": {
@@ -6279,7 +6898,7 @@ const docTemplate = `{
                 }
             }
         },
-        "dashboards.DashboardTaskSummary": {
+        "internal_dashboards.DashboardTaskSummary": {
             "type": "object",
             "properties": {
                 "dueAt": {
@@ -6308,7 +6927,7 @@ const docTemplate = `{
                 }
             }
         },
-        "dashboards.NotificationItem": {
+        "internal_dashboards.NotificationItem": {
             "type": "object",
             "properties": {
                 "body": {
@@ -6337,7 +6956,7 @@ const docTemplate = `{
                 }
             }
         },
-        "dashboards.PersonalDashboard": {
+        "internal_dashboards.PersonalDashboard": {
             "type": "object",
             "properties": {
                 "approvedHours": {
@@ -6349,11 +6968,11 @@ const docTemplate = `{
                 "dueSoonTasks": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/dashboards.DashboardTaskSummary"
+                        "$ref": "#/definitions/internal_dashboards.DashboardTaskSummary"
                     }
                 },
                 "kpis": {
-                    "$ref": "#/definitions/dashboards.PersonalKPIs"
+                    "$ref": "#/definitions/internal_dashboards.PersonalKPIs"
                 },
                 "missingLogDaysCount": {
                     "type": "integer"
@@ -6361,19 +6980,19 @@ const docTemplate = `{
                 "myTasks": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/dashboards.DashboardTaskSummary"
+                        "$ref": "#/definitions/internal_dashboards.DashboardTaskSummary"
                     }
                 },
                 "overdueTasks": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/dashboards.DashboardTaskSummary"
+                        "$ref": "#/definitions/internal_dashboards.DashboardTaskSummary"
                     }
                 },
                 "recentNotifications": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/dashboards.NotificationItem"
+                        "$ref": "#/definitions/internal_dashboards.NotificationItem"
                     }
                 },
                 "unreadNotificationsCount": {
@@ -6381,7 +7000,7 @@ const docTemplate = `{
                 }
             }
         },
-        "dashboards.PersonalKPIs": {
+        "internal_dashboards.PersonalKPIs": {
             "type": "object",
             "properties": {
                 "approvedHours": {
@@ -6404,7 +7023,7 @@ const docTemplate = `{
                 }
             }
         },
-        "dashboards.ProjectKPIs": {
+        "internal_dashboards.ProjectKPIs": {
             "type": "object",
             "properties": {
                 "approvedHours": {
@@ -6451,7 +7070,7 @@ const docTemplate = `{
                 }
             }
         },
-        "evaluations.CohortMember": {
+        "internal_evaluations.CohortMember": {
             "type": "object",
             "properties": {
                 "dayCappedScore": {
@@ -6477,7 +7096,7 @@ const docTemplate = `{
                 }
             }
         },
-        "evaluations.CreateScoreInput": {
+        "internal_evaluations.CreateScoreInput": {
             "type": "object",
             "properties": {
                 "modelId": {
@@ -6500,18 +7119,18 @@ const docTemplate = `{
                 }
             }
         },
-        "evaluations.ModelList": {
+        "internal_evaluations.ModelList": {
             "type": "object",
             "properties": {
                 "items": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/evaluations.ScoringModel"
+                        "$ref": "#/definitions/internal_evaluations.ScoringModel"
                     }
                 }
             }
         },
-        "evaluations.PeriodState": {
+        "internal_evaluations.PeriodState": {
             "type": "object",
             "properties": {
                 "reopenReason": {
@@ -6525,13 +7144,13 @@ const docTemplate = `{
                 }
             }
         },
-        "evaluations.ReportsResponse": {
+        "internal_evaluations.ReportsResponse": {
             "type": "object",
             "properties": {
                 "cohortMembers": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/evaluations.CohortMember"
+                        "$ref": "#/definitions/internal_evaluations.CohortMember"
                     }
                 },
                 "groupAverage": {
@@ -6540,12 +7159,12 @@ const docTemplate = `{
                 "skillAnalytics": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/evaluations.SkillAnalytic"
+                        "$ref": "#/definitions/internal_evaluations.SkillAnalytic"
                     }
                 }
             }
         },
-        "evaluations.Score": {
+        "internal_evaluations.Score": {
             "type": "object",
             "properties": {
                 "createdAt": {
@@ -6580,18 +7199,18 @@ const docTemplate = `{
                 }
             }
         },
-        "evaluations.ScoreList": {
+        "internal_evaluations.ScoreList": {
             "type": "object",
             "properties": {
                 "items": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/evaluations.Score"
+                        "$ref": "#/definitions/internal_evaluations.Score"
                     }
                 }
             }
         },
-        "evaluations.ScoringModel": {
+        "internal_evaluations.ScoringModel": {
             "type": "object",
             "properties": {
                 "capPerDay": {
@@ -6620,7 +7239,7 @@ const docTemplate = `{
                 }
             }
         },
-        "evaluations.SkillAnalytic": {
+        "internal_evaluations.SkillAnalytic": {
             "type": "object",
             "properties": {
                 "avgPercent": {
@@ -6631,7 +7250,7 @@ const docTemplate = `{
                 }
             }
         },
-        "evaluations.UpdateModelInput": {
+        "internal_evaluations.UpdateModelInput": {
             "type": "object",
             "properties": {
                 "capPerDay": {
@@ -6657,7 +7276,7 @@ const docTemplate = `{
                 }
             }
         },
-        "evaluations.UpdatePeriodInput": {
+        "internal_evaluations.UpdatePeriodInput": {
             "type": "object",
             "properties": {
                 "reopenReason": {
@@ -6668,27 +7287,7 @@ const docTemplate = `{
                 }
             }
         },
-        "helpers.ProblemDetail": {
-            "type": "object",
-            "properties": {
-                "code": {
-                    "type": "string"
-                },
-                "fieldErrors": {
-                    "type": "object",
-                    "additionalProperties": {
-                        "type": "string"
-                    }
-                },
-                "status": {
-                    "type": "integer"
-                },
-                "title": {
-                    "type": "string"
-                }
-            }
-        },
-        "imports.ImportBatch": {
+        "internal_imports.ImportBatch": {
             "type": "object",
             "properties": {
                 "committedAt": {
@@ -6713,7 +7312,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "reconciliationReport": {
-                    "$ref": "#/definitions/imports.ReconciliationReport"
+                    "$ref": "#/definitions/internal_imports.ReconciliationReport"
                 },
                 "rolledBackAt": {
                     "type": "string"
@@ -6728,11 +7327,11 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "validationReport": {
-                    "$ref": "#/definitions/imports.ValidationReport"
+                    "$ref": "#/definitions/internal_imports.ValidationReport"
                 }
             }
         },
-        "imports.ReconciliationReport": {
+        "internal_imports.ReconciliationReport": {
             "type": "object",
             "properties": {
                 "committedCounts": {
@@ -6776,7 +7375,7 @@ const docTemplate = `{
                 }
             }
         },
-        "imports.ValidationIssue": {
+        "internal_imports.ValidationIssue": {
             "type": "object",
             "properties": {
                 "field": {
@@ -6793,13 +7392,13 @@ const docTemplate = `{
                 }
             }
         },
-        "imports.ValidationReport": {
+        "internal_imports.ValidationReport": {
             "type": "object",
             "properties": {
                 "errors": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/imports.ValidationIssue"
+                        "$ref": "#/definitions/internal_imports.ValidationIssue"
                     }
                 },
                 "rowCounts": {
@@ -6814,12 +7413,12 @@ const docTemplate = `{
                 "warnings": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/imports.ValidationIssue"
+                        "$ref": "#/definitions/internal_imports.ValidationIssue"
                     }
                 }
             }
         },
-        "invitations.AcceptInviteInput": {
+        "internal_invitations.AcceptInviteInput": {
             "type": "object",
             "properties": {
                 "confirmPassword": {
@@ -6836,7 +7435,7 @@ const docTemplate = `{
                 }
             }
         },
-        "invitations.CreateInvitationInput": {
+        "internal_invitations.CreateInvitationInput": {
             "type": "object",
             "properties": {
                 "departmentId": {
@@ -6856,7 +7455,7 @@ const docTemplate = `{
                 }
             }
         },
-        "invitations.Invitation": {
+        "internal_invitations.Invitation": {
             "type": "object",
             "properties": {
                 "acceptedAt": {
@@ -6906,13 +7505,13 @@ const docTemplate = `{
                 }
             }
         },
-        "invitations.PagedInvitations": {
+        "internal_invitations.PagedInvitations": {
             "type": "object",
             "properties": {
                 "items": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/invitations.Invitation"
+                        "$ref": "#/definitions/internal_invitations.Invitation"
                     }
                 },
                 "page": {
@@ -6926,7 +7525,7 @@ const docTemplate = `{
                 }
             }
         },
-        "invitations.ResendInvitationInput": {
+        "internal_invitations.ResendInvitationInput": {
             "type": "object",
             "properties": {
                 "expiresAt": {
@@ -6934,7 +7533,7 @@ const docTemplate = `{
                 }
             }
         },
-        "invitations.ValidateInvitationResponse": {
+        "internal_invitations.ValidateInvitationResponse": {
             "type": "object",
             "properties": {
                 "departmentName": {
@@ -6954,7 +7553,7 @@ const docTemplate = `{
                 }
             }
         },
-        "notifications.NotificationItem": {
+        "internal_notifications.NotificationItem": {
             "type": "object",
             "properties": {
                 "body": {
@@ -7001,7 +7600,7 @@ const docTemplate = `{
                 }
             }
         },
-        "notifications.NotificationPref": {
+        "internal_notifications.NotificationPref": {
             "type": "object",
             "properties": {
                 "channel": {
@@ -7038,13 +7637,13 @@ const docTemplate = `{
                 }
             }
         },
-        "notifications.NotificationsPage": {
+        "internal_notifications.NotificationsPage": {
             "type": "object",
             "properties": {
                 "items": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/notifications.NotificationItem"
+                        "$ref": "#/definitions/internal_notifications.NotificationItem"
                     }
                 },
                 "page": {
@@ -7061,7 +7660,7 @@ const docTemplate = `{
                 }
             }
         },
-        "notifications.UpsertPrefInput": {
+        "internal_notifications.UpsertPrefInput": {
             "type": "object",
             "properties": {
                 "channel": {
@@ -7084,7 +7683,7 @@ const docTemplate = `{
                 }
             }
         },
-        "org.AddMemberInput": {
+        "internal_org.AddMemberInput": {
             "type": "object",
             "properties": {
                 "userId": {
@@ -7092,7 +7691,7 @@ const docTemplate = `{
                 }
             }
         },
-        "org.CreateDepartmentInput": {
+        "internal_org.CreateDepartmentInput": {
             "type": "object",
             "properties": {
                 "headId": {
@@ -7106,7 +7705,7 @@ const docTemplate = `{
                 }
             }
         },
-        "org.CreateGroupInput": {
+        "internal_org.CreateGroupInput": {
             "type": "object",
             "properties": {
                 "description": {
@@ -7117,7 +7716,7 @@ const docTemplate = `{
                 }
             }
         },
-        "org.CreateProgramInput": {
+        "internal_org.CreateProgramInput": {
             "type": "object",
             "properties": {
                 "description": {
@@ -7137,7 +7736,7 @@ const docTemplate = `{
                 }
             }
         },
-        "org.CreateTeamInput": {
+        "internal_org.CreateTeamInput": {
             "type": "object",
             "properties": {
                 "departmentId": {
@@ -7154,7 +7753,7 @@ const docTemplate = `{
                 }
             }
         },
-        "org.Department": {
+        "internal_org.Department": {
             "type": "object",
             "properties": {
                 "archivedAt": {
@@ -7189,13 +7788,13 @@ const docTemplate = `{
                 }
             }
         },
-        "org.DepartmentsPage": {
+        "internal_org.DepartmentsPage": {
             "type": "object",
             "properties": {
                 "items": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/org.Department"
+                        "$ref": "#/definitions/internal_org.Department"
                     }
                 },
                 "page": {
@@ -7209,7 +7808,7 @@ const docTemplate = `{
                 }
             }
         },
-        "org.Group": {
+        "internal_org.Group": {
             "type": "object",
             "properties": {
                 "archivedAt": {
@@ -7238,13 +7837,13 @@ const docTemplate = `{
                 }
             }
         },
-        "org.GroupsPage": {
+        "internal_org.GroupsPage": {
             "type": "object",
             "properties": {
                 "items": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/org.Group"
+                        "$ref": "#/definitions/internal_org.Group"
                     }
                 },
                 "page": {
@@ -7258,7 +7857,7 @@ const docTemplate = `{
                 }
             }
         },
-        "org.MemberSummary": {
+        "internal_org.MemberSummary": {
             "type": "object",
             "properties": {
                 "addedAt": {
@@ -7284,13 +7883,13 @@ const docTemplate = `{
                 }
             }
         },
-        "org.MembersPage": {
+        "internal_org.MembersPage": {
             "type": "object",
             "properties": {
                 "items": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/org.MemberSummary"
+                        "$ref": "#/definitions/internal_org.MemberSummary"
                     }
                 },
                 "page": {
@@ -7304,7 +7903,7 @@ const docTemplate = `{
                 }
             }
         },
-        "org.Program": {
+        "internal_org.Program": {
             "type": "object",
             "properties": {
                 "archivedAt": {
@@ -7344,13 +7943,13 @@ const docTemplate = `{
                 }
             }
         },
-        "org.ProgramsPage": {
+        "internal_org.ProgramsPage": {
             "type": "object",
             "properties": {
                 "items": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/org.Program"
+                        "$ref": "#/definitions/internal_org.Program"
                     }
                 },
                 "page": {
@@ -7364,7 +7963,7 @@ const docTemplate = `{
                 }
             }
         },
-        "org.SetDepartmentHeadInput": {
+        "internal_org.SetDepartmentHeadInput": {
             "type": "object",
             "properties": {
                 "userId": {
@@ -7372,7 +7971,7 @@ const docTemplate = `{
                 }
             }
         },
-        "org.SetTeamLeadInput": {
+        "internal_org.SetTeamLeadInput": {
             "type": "object",
             "properties": {
                 "userId": {
@@ -7380,7 +7979,7 @@ const docTemplate = `{
                 }
             }
         },
-        "org.Team": {
+        "internal_org.Team": {
             "type": "object",
             "properties": {
                 "archivedAt": {
@@ -7418,13 +8017,13 @@ const docTemplate = `{
                 }
             }
         },
-        "org.TeamsPage": {
+        "internal_org.TeamsPage": {
             "type": "object",
             "properties": {
                 "items": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/org.Team"
+                        "$ref": "#/definitions/internal_org.Team"
                     }
                 },
                 "page": {
@@ -7438,7 +8037,7 @@ const docTemplate = `{
                 }
             }
         },
-        "org.UpdateDepartmentInput": {
+        "internal_org.UpdateDepartmentInput": {
             "type": "object",
             "properties": {
                 "archive": {
@@ -7455,7 +8054,7 @@ const docTemplate = `{
                 }
             }
         },
-        "org.UpdateGroupInput": {
+        "internal_org.UpdateGroupInput": {
             "type": "object",
             "properties": {
                 "archive": {
@@ -7469,7 +8068,7 @@ const docTemplate = `{
                 }
             }
         },
-        "org.UpdateProgramInput": {
+        "internal_org.UpdateProgramInput": {
             "type": "object",
             "properties": {
                 "archive": {
@@ -7492,7 +8091,7 @@ const docTemplate = `{
                 }
             }
         },
-        "org.UpdateTeamInput": {
+        "internal_org.UpdateTeamInput": {
             "type": "object",
             "properties": {
                 "archive": {
@@ -7512,7 +8111,7 @@ const docTemplate = `{
                 }
             }
         },
-        "org.UpdateUserInput": {
+        "internal_org.UpdateUserInput": {
             "type": "object",
             "properties": {
                 "fullName": {
@@ -7535,7 +8134,7 @@ const docTemplate = `{
                 }
             }
         },
-        "org.UserRecord": {
+        "internal_org.UserRecord": {
             "type": "object",
             "properties": {
                 "createdAt": {
@@ -7576,13 +8175,13 @@ const docTemplate = `{
                 }
             }
         },
-        "org.UsersPage": {
+        "internal_org.UsersPage": {
             "type": "object",
             "properties": {
                 "items": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/org.UserRecord"
+                        "$ref": "#/definitions/internal_org.UserRecord"
                     }
                 },
                 "page": {
@@ -7596,7 +8195,7 @@ const docTemplate = `{
                 }
             }
         },
-        "penalties.CreatePolicyInput": {
+        "internal_penalties.CreatePolicyInput": {
             "type": "object",
             "required": [
                 "amount",
@@ -7669,13 +8268,13 @@ const docTemplate = `{
                 }
             }
         },
-        "penalties.MyPenaltiesPage": {
+        "internal_penalties.MyPenaltiesPage": {
             "type": "object",
             "properties": {
                 "items": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/penalties.MyPenalty"
+                        "$ref": "#/definitions/internal_penalties.MyPenalty"
                     }
                 },
                 "page": {
@@ -7692,7 +8291,7 @@ const docTemplate = `{
                 }
             }
         },
-        "penalties.MyPenalty": {
+        "internal_penalties.MyPenalty": {
             "type": "object",
             "properties": {
                 "amount": {
@@ -7736,13 +8335,13 @@ const docTemplate = `{
                 }
             }
         },
-        "penalties.PenaltyPoliciesPage": {
+        "internal_penalties.PenaltyPoliciesPage": {
             "type": "object",
             "properties": {
                 "items": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/penalties.PenaltyPolicy"
+                        "$ref": "#/definitions/internal_penalties.PenaltyPolicy"
                     }
                 },
                 "page": {
@@ -7756,7 +8355,7 @@ const docTemplate = `{
                 }
             }
         },
-        "penalties.PenaltyPolicy": {
+        "internal_penalties.PenaltyPolicy": {
             "type": "object",
             "properties": {
                 "active": {
@@ -7839,7 +8438,7 @@ const docTemplate = `{
                 }
             }
         },
-        "penalties.ScoreAdjustment": {
+        "internal_penalties.ScoreAdjustment": {
             "type": "object",
             "properties": {
                 "amount": {
@@ -7913,13 +8512,13 @@ const docTemplate = `{
                 }
             }
         },
-        "penalties.ScoreAdjustmentsPage": {
+        "internal_penalties.ScoreAdjustmentsPage": {
             "type": "object",
             "properties": {
                 "items": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/penalties.ScoreAdjustment"
+                        "$ref": "#/definitions/internal_penalties.ScoreAdjustment"
                     }
                 },
                 "page": {
@@ -7933,7 +8532,7 @@ const docTemplate = `{
                 }
             }
         },
-        "penalties.UpdatePolicyInput": {
+        "internal_penalties.UpdatePolicyInput": {
             "type": "object",
             "required": [
                 "version"
@@ -8004,7 +8603,7 @@ const docTemplate = `{
                 }
             }
         },
-        "penalties.WaivePenaltyInput": {
+        "internal_penalties.WaivePenaltyInput": {
             "type": "object",
             "properties": {
                 "reason": {
@@ -8012,7 +8611,7 @@ const docTemplate = `{
                 }
             }
         },
-        "projects.AddProjectMemberInput": {
+        "internal_projects.AddProjectMemberInput": {
             "type": "object",
             "properties": {
                 "roleId": {
@@ -8026,13 +8625,13 @@ const docTemplate = `{
                 }
             }
         },
-        "projects.CategoriesPage": {
+        "internal_projects.CategoriesPage": {
             "type": "object",
             "properties": {
                 "items": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/projects.Category"
+                        "$ref": "#/definitions/internal_projects.Category"
                     }
                 },
                 "page": {
@@ -8046,7 +8645,7 @@ const docTemplate = `{
                 }
             }
         },
-        "projects.Category": {
+        "internal_projects.Category": {
             "type": "object",
             "properties": {
                 "createdAt": {
@@ -8066,7 +8665,7 @@ const docTemplate = `{
                 }
             }
         },
-        "projects.CreateCategoryInput": {
+        "internal_projects.CreateCategoryInput": {
             "type": "object",
             "properties": {
                 "description": {
@@ -8077,7 +8676,7 @@ const docTemplate = `{
                 }
             }
         },
-        "projects.CreateMilestoneInput": {
+        "internal_projects.CreateMilestoneInput": {
             "type": "object",
             "properties": {
                 "description": {
@@ -8094,7 +8693,7 @@ const docTemplate = `{
                 }
             }
         },
-        "projects.CreateProjectInput": {
+        "internal_projects.CreateProjectInput": {
             "type": "object",
             "properties": {
                 "categoryId": {
@@ -8143,7 +8742,7 @@ const docTemplate = `{
                 }
             }
         },
-        "projects.DeleteProjectResult": {
+        "internal_projects.DeleteProjectResult": {
             "type": "object",
             "properties": {
                 "archived": {
@@ -8157,7 +8756,7 @@ const docTemplate = `{
                 }
             }
         },
-        "projects.Milestone": {
+        "internal_projects.Milestone": {
             "type": "object",
             "properties": {
                 "completedTaskCount": {
@@ -8198,13 +8797,13 @@ const docTemplate = `{
                 }
             }
         },
-        "projects.MilestonesPage": {
+        "internal_projects.MilestonesPage": {
             "type": "object",
             "properties": {
                 "items": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/projects.Milestone"
+                        "$ref": "#/definitions/internal_projects.Milestone"
                     }
                 },
                 "page": {
@@ -8218,7 +8817,7 @@ const docTemplate = `{
                 }
             }
         },
-        "projects.Project": {
+        "internal_projects.Project": {
             "type": "object",
             "properties": {
                 "archivedAt": {
@@ -8294,7 +8893,7 @@ const docTemplate = `{
                 }
             }
         },
-        "projects.ProjectMember": {
+        "internal_projects.ProjectMember": {
             "type": "object",
             "properties": {
                 "addedAt": {
@@ -8323,13 +8922,13 @@ const docTemplate = `{
                 }
             }
         },
-        "projects.ProjectMembersPage": {
+        "internal_projects.ProjectMembersPage": {
             "type": "object",
             "properties": {
                 "items": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/projects.ProjectMember"
+                        "$ref": "#/definitions/internal_projects.ProjectMember"
                     }
                 },
                 "page": {
@@ -8343,13 +8942,13 @@ const docTemplate = `{
                 }
             }
         },
-        "projects.ProjectsPage": {
+        "internal_projects.ProjectsPage": {
             "type": "object",
             "properties": {
                 "items": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/projects.Project"
+                        "$ref": "#/definitions/internal_projects.Project"
                     }
                 },
                 "page": {
@@ -8363,7 +8962,7 @@ const docTemplate = `{
                 }
             }
         },
-        "projects.UpdateCategoryInput": {
+        "internal_projects.UpdateCategoryInput": {
             "type": "object",
             "properties": {
                 "description": {
@@ -8374,7 +8973,7 @@ const docTemplate = `{
                 }
             }
         },
-        "projects.UpdateMilestoneInput": {
+        "internal_projects.UpdateMilestoneInput": {
             "type": "object",
             "properties": {
                 "description": {
@@ -8391,7 +8990,7 @@ const docTemplate = `{
                 }
             }
         },
-        "projects.UpdateProjectInput": {
+        "internal_projects.UpdateProjectInput": {
             "type": "object",
             "properties": {
                 "categoryId": {
@@ -8440,7 +9039,7 @@ const docTemplate = `{
                 }
             }
         },
-        "projects.UpdateProjectMemberInput": {
+        "internal_projects.UpdateProjectMemberInput": {
             "type": "object",
             "properties": {
                 "roleId": {
@@ -8451,7 +9050,7 @@ const docTemplate = `{
                 }
             }
         },
-        "rbac.AssignUserRoleInput": {
+        "internal_rbac.AssignUserRoleInput": {
             "type": "object",
             "properties": {
                 "roleId": {
@@ -8468,7 +9067,7 @@ const docTemplate = `{
                 }
             }
         },
-        "rbac.CreateRoleInput": {
+        "internal_rbac.CreateRoleInput": {
             "type": "object",
             "properties": {
                 "description": {
@@ -8480,12 +9079,12 @@ const docTemplate = `{
                 "permissions": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/rbac.RolePermission"
+                        "$ref": "#/definitions/internal_rbac.RolePermission"
                     }
                 }
             }
         },
-        "rbac.EffectivePermissions": {
+        "internal_rbac.EffectivePermissions": {
             "type": "object",
             "properties": {
                 "orgId": {
@@ -8494,7 +9093,7 @@ const docTemplate = `{
                 "permissions": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/rbac.RolePermission"
+                        "$ref": "#/definitions/internal_rbac.RolePermission"
                     }
                 },
                 "role": {
@@ -8503,7 +9102,7 @@ const docTemplate = `{
                 "roles": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/rbac.UserRoleAssignment"
+                        "$ref": "#/definitions/internal_rbac.UserRoleAssignment"
                     }
                 },
                 "userId": {
@@ -8511,7 +9110,7 @@ const docTemplate = `{
                 }
             }
         },
-        "rbac.Role": {
+        "internal_rbac.Role": {
             "type": "object",
             "properties": {
                 "createdAt": {
@@ -8535,12 +9134,12 @@ const docTemplate = `{
                 "permissions": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/rbac.RolePermission"
+                        "$ref": "#/definitions/internal_rbac.RolePermission"
                     }
                 }
             }
         },
-        "rbac.RolePermission": {
+        "internal_rbac.RolePermission": {
             "type": "object",
             "properties": {
                 "action": {
@@ -8554,13 +9153,13 @@ const docTemplate = `{
                 }
             }
         },
-        "rbac.RolesListResponse": {
+        "internal_rbac.RolesListResponse": {
             "type": "object",
             "properties": {
                 "items": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/rbac.Role"
+                        "$ref": "#/definitions/internal_rbac.Role"
                     }
                 },
                 "total": {
@@ -8568,7 +9167,7 @@ const docTemplate = `{
                 }
             }
         },
-        "rbac.UpdateRoleInput": {
+        "internal_rbac.UpdateRoleInput": {
             "type": "object",
             "properties": {
                 "description": {
@@ -8580,12 +9179,12 @@ const docTemplate = `{
                 "permissions": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/rbac.RolePermission"
+                        "$ref": "#/definitions/internal_rbac.RolePermission"
                     }
                 }
             }
         },
-        "rbac.UserRoleAssignment": {
+        "internal_rbac.UserRoleAssignment": {
             "type": "object",
             "properties": {
                 "createdAt": {
@@ -8614,13 +9213,13 @@ const docTemplate = `{
                 }
             }
         },
-        "rbac.UserRolesResponse": {
+        "internal_rbac.UserRolesResponse": {
             "type": "object",
             "properties": {
                 "items": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/rbac.UserRoleAssignment"
+                        "$ref": "#/definitions/internal_rbac.UserRoleAssignment"
                     }
                 },
                 "total": {
@@ -8628,7 +9227,7 @@ const docTemplate = `{
                 }
             }
         },
-        "tasks.AssignTaskInput": {
+        "internal_tasks.AssignTaskInput": {
             "type": "object",
             "properties": {
                 "includeLateJoiners": {
@@ -8652,7 +9251,7 @@ const docTemplate = `{
                 }
             }
         },
-        "tasks.BulkUpdateResult": {
+        "internal_tasks.BulkUpdateResult": {
             "type": "object",
             "properties": {
                 "taskIds": {
@@ -8666,11 +9265,11 @@ const docTemplate = `{
                 }
             }
         },
-        "tasks.BulkUpdateTasksInput": {
+        "internal_tasks.BulkUpdateTasksInput": {
             "type": "object",
             "properties": {
                 "assign": {
-                    "$ref": "#/definitions/tasks.AssignTaskInput"
+                    "$ref": "#/definitions/internal_tasks.AssignTaskInput"
                 },
                 "dueDate": {
                     "type": "string"
@@ -8692,7 +9291,7 @@ const docTemplate = `{
                 }
             }
         },
-        "tasks.ChecklistItem": {
+        "internal_tasks.ChecklistItem": {
             "type": "object",
             "properties": {
                 "createdAt": {
@@ -8721,7 +9320,7 @@ const docTemplate = `{
                 }
             }
         },
-        "tasks.CreateChecklistInput": {
+        "internal_tasks.CreateChecklistInput": {
             "type": "object",
             "properties": {
                 "position": {
@@ -8732,11 +9331,11 @@ const docTemplate = `{
                 }
             }
         },
-        "tasks.CreateTaskInput": {
+        "internal_tasks.CreateTaskInput": {
             "type": "object",
             "properties": {
                 "assign": {
-                    "$ref": "#/definitions/tasks.AssignTaskInput"
+                    "$ref": "#/definitions/internal_tasks.AssignTaskInput"
                 },
                 "description": {
                     "type": "string"
@@ -8776,7 +9375,7 @@ const docTemplate = `{
                 }
             }
         },
-        "tasks.Task": {
+        "internal_tasks.Task": {
             "type": "object",
             "properties": {
                 "archivedAt": {
@@ -8788,7 +9387,7 @@ const docTemplate = `{
                 "assignees": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/tasks.TaskAssignee"
+                        "$ref": "#/definitions/internal_tasks.TaskAssignee"
                     }
                 },
                 "createdAt": {
@@ -8871,7 +9470,7 @@ const docTemplate = `{
                 }
             }
         },
-        "tasks.TaskAssignee": {
+        "internal_tasks.TaskAssignee": {
             "type": "object",
             "properties": {
                 "completedAt": {
@@ -8912,7 +9511,7 @@ const docTemplate = `{
                 }
             }
         },
-        "tasks.TaskHistoryEntry": {
+        "internal_tasks.TaskHistoryEntry": {
             "type": "object",
             "properties": {
                 "action": {
@@ -8938,13 +9537,13 @@ const docTemplate = `{
                 }
             }
         },
-        "tasks.TaskHistoryPage": {
+        "internal_tasks.TaskHistoryPage": {
             "type": "object",
             "properties": {
                 "items": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/tasks.TaskHistoryEntry"
+                        "$ref": "#/definitions/internal_tasks.TaskHistoryEntry"
                     }
                 },
                 "page": {
@@ -8958,13 +9557,13 @@ const docTemplate = `{
                 }
             }
         },
-        "tasks.TasksPage": {
+        "internal_tasks.TasksPage": {
             "type": "object",
             "properties": {
                 "items": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/tasks.Task"
+                        "$ref": "#/definitions/internal_tasks.Task"
                     }
                 },
                 "page": {
@@ -8978,7 +9577,7 @@ const docTemplate = `{
                 }
             }
         },
-        "tasks.UpdateAssigneeStatusInput": {
+        "internal_tasks.UpdateAssigneeStatusInput": {
             "type": "object",
             "properties": {
                 "progress": {
@@ -8989,7 +9588,7 @@ const docTemplate = `{
                 }
             }
         },
-        "tasks.UpdateChecklistInput": {
+        "internal_tasks.UpdateChecklistInput": {
             "type": "object",
             "properties": {
                 "isDone": {
@@ -9003,7 +9602,7 @@ const docTemplate = `{
                 }
             }
         },
-        "tasks.UpdateTaskInput": {
+        "internal_tasks.UpdateTaskInput": {
             "type": "object",
             "properties": {
                 "description": {
@@ -9041,13 +9640,13 @@ const docTemplate = `{
                 }
             }
         },
-        "telegram.AdminTelegramConfig": {
+        "internal_telegram.AdminTelegramConfig": {
             "type": "object",
             "properties": {
                 "allowedCommands": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/telegram.AllowedCommand"
+                        "$ref": "#/definitions/internal_telegram.AllowedCommand"
                     }
                 },
                 "auditChannelTag": {
@@ -9115,7 +9714,7 @@ const docTemplate = `{
                 }
             }
         },
-        "telegram.AllowedCommand": {
+        "internal_telegram.AllowedCommand": {
             "type": "object",
             "properties": {
                 "command": {
@@ -9129,13 +9728,13 @@ const docTemplate = `{
                 }
             }
         },
-        "telegram.UpdateAdminTelegramConfigInput": {
+        "internal_telegram.UpdateAdminTelegramConfigInput": {
             "type": "object",
             "properties": {
                 "allowedCommands": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/telegram.AllowedCommand"
+                        "$ref": "#/definitions/internal_telegram.AllowedCommand"
                     }
                 },
                 "botToken": {
@@ -9173,7 +9772,7 @@ const docTemplate = `{
                 }
             }
         },
-        "worklogs.ApproveWorkLogInput": {
+        "internal_worklogs.ApproveWorkLogInput": {
             "type": "object",
             "properties": {
                 "note": {
@@ -9184,7 +9783,7 @@ const docTemplate = `{
                 }
             }
         },
-        "worklogs.CreateTimeEntryInput": {
+        "internal_worklogs.CreateTimeEntryInput": {
             "type": "object",
             "properties": {
                 "billable": {
@@ -9198,7 +9797,7 @@ const docTemplate = `{
                 }
             }
         },
-        "worklogs.CreateWorkLogInput": {
+        "internal_worklogs.CreateWorkLogInput": {
             "type": "object",
             "properties": {
                 "activity": {
@@ -9227,7 +9826,7 @@ const docTemplate = `{
                 }
             }
         },
-        "worklogs.CreateWorkPeriodInput": {
+        "internal_worklogs.CreateWorkPeriodInput": {
             "type": "object",
             "properties": {
                 "endDate": {
@@ -9241,13 +9840,13 @@ const docTemplate = `{
                 }
             }
         },
-        "worklogs.MissingLogDay": {
+        "internal_worklogs.MissingLogDay": {
             "type": "object",
             "properties": {
                 "assignedTasks": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/worklogs.MissingTaskRef"
+                        "$ref": "#/definitions/internal_worklogs.MissingTaskRef"
                     }
                 },
                 "date": {
@@ -9255,13 +9854,13 @@ const docTemplate = `{
                 }
             }
         },
-        "worklogs.MissingLogsResponse": {
+        "internal_worklogs.MissingLogsResponse": {
             "type": "object",
             "properties": {
                 "days": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/worklogs.MissingLogDay"
+                        "$ref": "#/definitions/internal_worklogs.MissingLogDay"
                     }
                 },
                 "from": {
@@ -9275,7 +9874,7 @@ const docTemplate = `{
                 }
             }
         },
-        "worklogs.MissingTaskRef": {
+        "internal_worklogs.MissingTaskRef": {
             "type": "object",
             "properties": {
                 "dueDate": {
@@ -9292,7 +9891,7 @@ const docTemplate = `{
                 }
             }
         },
-        "worklogs.RejectWorkLogInput": {
+        "internal_worklogs.RejectWorkLogInput": {
             "type": "object",
             "properties": {
                 "note": {
@@ -9303,13 +9902,13 @@ const docTemplate = `{
                 }
             }
         },
-        "worklogs.TimeEntriesPage": {
+        "internal_worklogs.TimeEntriesPage": {
             "type": "object",
             "properties": {
                 "items": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/worklogs.TimeEntry"
+                        "$ref": "#/definitions/internal_worklogs.TimeEntry"
                     }
                 },
                 "page": {
@@ -9323,7 +9922,7 @@ const docTemplate = `{
                 }
             }
         },
-        "worklogs.TimeEntry": {
+        "internal_worklogs.TimeEntry": {
             "type": "object",
             "properties": {
                 "billable": {
@@ -9367,7 +9966,7 @@ const docTemplate = `{
                 }
             }
         },
-        "worklogs.UpdateTimeEntryInput": {
+        "internal_worklogs.UpdateTimeEntryInput": {
             "type": "object",
             "properties": {
                 "billable": {
@@ -9384,7 +9983,7 @@ const docTemplate = `{
                 }
             }
         },
-        "worklogs.UpdateWorkLogInput": {
+        "internal_worklogs.UpdateWorkLogInput": {
             "type": "object",
             "properties": {
                 "activity": {
@@ -9410,7 +10009,7 @@ const docTemplate = `{
                 }
             }
         },
-        "worklogs.UpdateWorkPeriodInput": {
+        "internal_worklogs.UpdateWorkPeriodInput": {
             "type": "object",
             "properties": {
                 "reopenReason": {
@@ -9424,7 +10023,7 @@ const docTemplate = `{
                 }
             }
         },
-        "worklogs.WorkLog": {
+        "internal_worklogs.WorkLog": {
             "type": "object",
             "properties": {
                 "activity": {
@@ -9493,13 +10092,13 @@ const docTemplate = `{
                 }
             }
         },
-        "worklogs.WorkLogsPage": {
+        "internal_worklogs.WorkLogsPage": {
             "type": "object",
             "properties": {
                 "items": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/worklogs.WorkLog"
+                        "$ref": "#/definitions/internal_worklogs.WorkLog"
                     }
                 },
                 "page": {
@@ -9513,7 +10112,7 @@ const docTemplate = `{
                 }
             }
         },
-        "worklogs.WorkPeriod": {
+        "internal_worklogs.WorkPeriod": {
             "type": "object",
             "properties": {
                 "createdAt": {
@@ -9554,13 +10153,13 @@ const docTemplate = `{
                 }
             }
         },
-        "worklogs.WorkPeriodsPage": {
+        "internal_worklogs.WorkPeriodsPage": {
             "type": "object",
             "properties": {
                 "items": {
                     "type": "array",
                     "items": {
-                        "$ref": "#/definitions/worklogs.WorkPeriod"
+                        "$ref": "#/definitions/internal_worklogs.WorkPeriod"
                     }
                 },
                 "page": {
@@ -9571,6 +10170,69 @@ const docTemplate = `{
                 },
                 "total": {
                     "type": "integer"
+                }
+            }
+        },
+        "wmp_internal_auth.AuthTokensResponse": {
+            "type": "object",
+            "properties": {
+                "accessToken": {
+                    "type": "string"
+                },
+                "expiresIn": {
+                    "type": "integer"
+                },
+                "tokenType": {
+                    "type": "string"
+                },
+                "user": {
+                    "$ref": "#/definitions/wmp_internal_auth.UserProfile"
+                }
+            }
+        },
+        "wmp_internal_auth.UserProfile": {
+            "type": "object",
+            "properties": {
+                "email": {
+                    "type": "string"
+                },
+                "emailVerifiedAt": {
+                    "type": "string"
+                },
+                "fullName": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "mustChangePassword": {
+                    "type": "boolean"
+                },
+                "orgId": {
+                    "type": "string"
+                },
+                "status": {
+                    "type": "string"
+                }
+            }
+        },
+        "wmp_internal_helpers.ProblemDetail": {
+            "type": "object",
+            "properties": {
+                "code": {
+                    "type": "string"
+                },
+                "fieldErrors": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "string"
+                    }
+                },
+                "status": {
+                    "type": "integer"
+                },
+                "title": {
+                    "type": "string"
                 }
             }
         }

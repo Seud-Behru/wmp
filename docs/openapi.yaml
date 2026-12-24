@@ -1,6 +1,150 @@
 basePath: /api/v1
 definitions:
-  audit.AuditLogRecord:
+  internal_ai.ChatContextInput:
+    properties:
+      projectId:
+        type: string
+    type: object
+  internal_ai.ChatInput:
+    properties:
+      context:
+        $ref: '#/definitions/internal_ai.ChatContextInput'
+      message:
+        type: string
+    type: object
+  internal_ai.ChatOutput:
+    properties:
+      answer:
+        type: string
+      proposals:
+        items:
+          $ref: '#/definitions/internal_ai.ProposalDTO'
+        type: array
+      requestId:
+        type: string
+      sources:
+        items:
+          $ref: '#/definitions/internal_ai.SourceRef'
+        type: array
+    type: object
+  internal_ai.FeedbackInput:
+    properties:
+      note:
+        type: string
+      rating:
+        type: integer
+      requestId:
+        type: string
+    type: object
+  internal_ai.ProposalDTO:
+    properties:
+      action:
+        type: string
+      expiresAt:
+        type: string
+      preview:
+        additionalProperties: {}
+        type: object
+      proposalId:
+        type: string
+      status:
+        type: string
+    type: object
+  internal_ai.ProposalResult:
+    properties:
+      action:
+        type: string
+      entityId:
+        type: string
+      entityKey:
+        type: string
+      proposalId:
+        type: string
+      status:
+        type: string
+    type: object
+  internal_ai.Settings:
+    properties:
+      allowedDataClasses:
+        items:
+          type: string
+        type: array
+      enabled:
+        type: boolean
+      enabledFeatures:
+        items:
+          type: string
+        type: array
+      model:
+        type: string
+      monthlyTokenBudget:
+        type: integer
+      orgId:
+        type: string
+      perUserDailyRequests:
+        type: integer
+      provider:
+        type: string
+      retentionDays:
+        type: integer
+      storeContent:
+        type: boolean
+    type: object
+  internal_ai.SourceRef:
+    properties:
+      key:
+        type: string
+      type:
+        type: string
+    type: object
+  internal_ai.StatusOutput:
+    properties:
+      enabled:
+        type: boolean
+      features:
+        items:
+          type: string
+        type: array
+    type: object
+  internal_ai.UpdateSettingsInput:
+    properties:
+      allowedDataClasses:
+        items:
+          type: string
+        type: array
+      enabled:
+        type: boolean
+      enabledFeatures:
+        items:
+          type: string
+        type: array
+      model:
+        type: string
+      monthlyTokenBudget:
+        type: integer
+      perUserDailyRequests:
+        type: integer
+      provider:
+        type: string
+      retentionDays:
+        type: integer
+      storeContent:
+        type: boolean
+    type: object
+  internal_ai.UsageReport:
+    properties:
+      failedRequestsMonth:
+        type: integer
+      monthlyTokenBudget:
+        type: integer
+      monthlyTokensUsed:
+        type: integer
+      orgId:
+        type: string
+      totalRequestsMonth:
+        type: integer
+    type: object
+  internal_audit.AuditLogRecord:
     properties:
       action:
         type: string
@@ -27,11 +171,11 @@ definitions:
       userId:
         type: string
     type: object
-  audit.AuditPage:
+  internal_audit.AuditPage:
     properties:
       items:
         items:
-          $ref: '#/definitions/audit.AuditLogRecord'
+          $ref: '#/definitions/internal_audit.AuditLogRecord'
         type: array
       page:
         type: integer
@@ -40,7 +184,7 @@ definitions:
       total:
         type: integer
     type: object
-  auth.AuthTokensResponse:
+  internal_auth.AuthTokensResponse:
     properties:
       accessToken:
         type: string
@@ -49,9 +193,9 @@ definitions:
       tokenType:
         type: string
       user:
-        $ref: '#/definitions/auth.UserProfile'
+        $ref: '#/definitions/internal_auth.UserProfile'
     type: object
-  auth.ChangePasswordInput:
+  internal_auth.ChangePasswordInput:
     properties:
       confirmPassword:
         type: string
@@ -60,24 +204,24 @@ definitions:
       newPassword:
         type: string
     type: object
-  auth.ForgotPasswordInput:
+  internal_auth.ForgotPasswordInput:
     properties:
       email:
         type: string
     type: object
-  auth.LoginInput:
+  internal_auth.LoginInput:
     properties:
       email:
         type: string
       password:
         type: string
     type: object
-  auth.MessageResponse:
+  internal_auth.MessageResponse:
     properties:
       message:
         type: string
     type: object
-  auth.RegisterInput:
+  internal_auth.RegisterInput:
     properties:
       email:
         type: string
@@ -86,12 +230,12 @@ definitions:
       password:
         type: string
     type: object
-  auth.ResendOTPInput:
+  internal_auth.ResendOTPInput:
     properties:
       email:
         type: string
     type: object
-  auth.ResetPasswordInput:
+  internal_auth.ResetPasswordInput:
     properties:
       code:
         type: string
@@ -100,7 +244,7 @@ definitions:
       newPassword:
         type: string
     type: object
-  auth.UserProfile:
+  internal_auth.UserProfile:
     properties:
       email:
         type: string
@@ -117,14 +261,14 @@ definitions:
       status:
         type: string
     type: object
-  auth.VerifyOTPInput:
+  internal_auth.VerifyOTPInput:
     properties:
       code:
         type: string
       email:
         type: string
     type: object
-  collaboration.ActivityItem:
+  internal_collaboration.ActivityItem:
     properties:
       action:
         type: string
@@ -140,11 +284,11 @@ definitions:
       summary:
         type: string
     type: object
-  collaboration.ActivityPage:
+  internal_collaboration.ActivityPage:
     properties:
       items:
         items:
-          $ref: '#/definitions/collaboration.ActivityItem'
+          $ref: '#/definitions/internal_collaboration.ActivityItem'
         type: array
       page:
         type: integer
@@ -153,7 +297,7 @@ definitions:
       total:
         type: integer
     type: object
-  collaboration.Comment:
+  internal_collaboration.Comment:
     properties:
       authorName:
         type: string
@@ -178,11 +322,11 @@ definitions:
       userId:
         type: string
     type: object
-  collaboration.CommentsPage:
+  internal_collaboration.CommentsPage:
     properties:
       items:
         items:
-          $ref: '#/definitions/collaboration.Comment'
+          $ref: '#/definitions/internal_collaboration.Comment'
         type: array
       page:
         type: integer
@@ -191,7 +335,7 @@ definitions:
       total:
         type: integer
     type: object
-  collaboration.CreateCommentInput:
+  internal_collaboration.CreateCommentInput:
     properties:
       body:
         type: string
@@ -202,7 +346,7 @@ definitions:
       parentId:
         type: string
     type: object
-  dashboards.DashboardTaskSummary:
+  internal_dashboards.DashboardTaskSummary:
     properties:
       dueAt:
         type: string
@@ -221,7 +365,7 @@ definitions:
       title:
         type: string
     type: object
-  dashboards.NotificationItem:
+  internal_dashboards.NotificationItem:
     properties:
       body:
         type: string
@@ -240,7 +384,7 @@ definitions:
       title:
         type: string
     type: object
-  dashboards.PersonalDashboard:
+  internal_dashboards.PersonalDashboard:
     properties:
       approvedHours:
         type: number
@@ -248,28 +392,28 @@ definitions:
         type: number
       dueSoonTasks:
         items:
-          $ref: '#/definitions/dashboards.DashboardTaskSummary'
+          $ref: '#/definitions/internal_dashboards.DashboardTaskSummary'
         type: array
       kpis:
-        $ref: '#/definitions/dashboards.PersonalKPIs'
+        $ref: '#/definitions/internal_dashboards.PersonalKPIs'
       missingLogDaysCount:
         type: integer
       myTasks:
         items:
-          $ref: '#/definitions/dashboards.DashboardTaskSummary'
+          $ref: '#/definitions/internal_dashboards.DashboardTaskSummary'
         type: array
       overdueTasks:
         items:
-          $ref: '#/definitions/dashboards.DashboardTaskSummary'
+          $ref: '#/definitions/internal_dashboards.DashboardTaskSummary'
         type: array
       recentNotifications:
         items:
-          $ref: '#/definitions/dashboards.NotificationItem'
+          $ref: '#/definitions/internal_dashboards.NotificationItem'
         type: array
       unreadNotificationsCount:
         type: integer
     type: object
-  dashboards.PersonalKPIs:
+  internal_dashboards.PersonalKPIs:
     properties:
       approvedHours:
         type: number
@@ -284,7 +428,7 @@ definitions:
       overdueTasks:
         type: integer
     type: object
-  dashboards.ProjectKPIs:
+  internal_dashboards.ProjectKPIs:
     properties:
       approvedHours:
         type: number
@@ -315,7 +459,7 @@ definitions:
       weeklyThroughput:
         type: integer
     type: object
-  evaluations.CohortMember:
+  internal_evaluations.CohortMember:
     properties:
       dayCappedScore:
         type: number
@@ -332,7 +476,7 @@ definitions:
       week1Score:
         type: number
     type: object
-  evaluations.CreateScoreInput:
+  internal_evaluations.CreateScoreInput:
     properties:
       modelId:
         type: string
@@ -347,14 +491,14 @@ definitions:
       userId:
         type: string
     type: object
-  evaluations.ModelList:
+  internal_evaluations.ModelList:
     properties:
       items:
         items:
-          $ref: '#/definitions/evaluations.ScoringModel'
+          $ref: '#/definitions/internal_evaluations.ScoringModel'
         type: array
     type: object
-  evaluations.PeriodState:
+  internal_evaluations.PeriodState:
     properties:
       reopenReason:
         type: string
@@ -363,20 +507,20 @@ definitions:
       updatedAt:
         type: string
     type: object
-  evaluations.ReportsResponse:
+  internal_evaluations.ReportsResponse:
     properties:
       cohortMembers:
         items:
-          $ref: '#/definitions/evaluations.CohortMember'
+          $ref: '#/definitions/internal_evaluations.CohortMember'
         type: array
       groupAverage:
         type: number
       skillAnalytics:
         items:
-          $ref: '#/definitions/evaluations.SkillAnalytic'
+          $ref: '#/definitions/internal_evaluations.SkillAnalytic'
         type: array
     type: object
-  evaluations.Score:
+  internal_evaluations.Score:
     properties:
       createdAt:
         type: string
@@ -399,14 +543,14 @@ definitions:
       userId:
         type: string
     type: object
-  evaluations.ScoreList:
+  internal_evaluations.ScoreList:
     properties:
       items:
         items:
-          $ref: '#/definitions/evaluations.Score'
+          $ref: '#/definitions/internal_evaluations.Score'
         type: array
     type: object
-  evaluations.ScoringModel:
+  internal_evaluations.ScoringModel:
     properties:
       capPerDay:
         type: number
@@ -425,14 +569,14 @@ definitions:
       name:
         type: string
     type: object
-  evaluations.SkillAnalytic:
+  internal_evaluations.SkillAnalytic:
     properties:
       avgPercent:
         type: number
       category:
         type: string
     type: object
-  evaluations.UpdateModelInput:
+  internal_evaluations.UpdateModelInput:
     properties:
       capPerDay:
         type: number
@@ -449,27 +593,14 @@ definitions:
       name:
         type: string
     type: object
-  evaluations.UpdatePeriodInput:
+  internal_evaluations.UpdatePeriodInput:
     properties:
       reopenReason:
         type: string
       status:
         type: string
     type: object
-  helpers.ProblemDetail:
-    properties:
-      code:
-        type: string
-      fieldErrors:
-        additionalProperties:
-          type: string
-        type: object
-      status:
-        type: integer
-      title:
-        type: string
-    type: object
-  imports.ImportBatch:
+  internal_imports.ImportBatch:
     properties:
       committedAt:
         type: string
@@ -486,7 +617,7 @@ definitions:
       orgId:
         type: string
       reconciliationReport:
-        $ref: '#/definitions/imports.ReconciliationReport'
+        $ref: '#/definitions/internal_imports.ReconciliationReport'
       rolledBackAt:
         type: string
       sourceFilename:
@@ -496,9 +627,9 @@ definitions:
       uploadedBy:
         type: string
       validationReport:
-        $ref: '#/definitions/imports.ValidationReport'
+        $ref: '#/definitions/internal_imports.ValidationReport'
     type: object
-  imports.ReconciliationReport:
+  internal_imports.ReconciliationReport:
     properties:
       committedCounts:
         additionalProperties:
@@ -527,7 +658,7 @@ definitions:
       sourceWeek1GroupAverage:
         type: number
     type: object
-  imports.ValidationIssue:
+  internal_imports.ValidationIssue:
     properties:
       field:
         type: string
@@ -538,11 +669,11 @@ definitions:
       sheet:
         type: string
     type: object
-  imports.ValidationReport:
+  internal_imports.ValidationReport:
     properties:
       errors:
         items:
-          $ref: '#/definitions/imports.ValidationIssue'
+          $ref: '#/definitions/internal_imports.ValidationIssue'
         type: array
       rowCounts:
         additionalProperties:
@@ -552,10 +683,10 @@ definitions:
         type: boolean
       warnings:
         items:
-          $ref: '#/definitions/imports.ValidationIssue'
+          $ref: '#/definitions/internal_imports.ValidationIssue'
         type: array
     type: object
-  invitations.AcceptInviteInput:
+  internal_invitations.AcceptInviteInput:
     properties:
       confirmPassword:
         type: string
@@ -566,7 +697,7 @@ definitions:
       token:
         type: string
     type: object
-  invitations.CreateInvitationInput:
+  internal_invitations.CreateInvitationInput:
     properties:
       departmentId:
         type: string
@@ -579,7 +710,7 @@ definitions:
       teamId:
         type: string
     type: object
-  invitations.Invitation:
+  internal_invitations.Invitation:
     properties:
       acceptedAt:
         type: string
@@ -612,11 +743,11 @@ definitions:
       updatedAt:
         type: string
     type: object
-  invitations.PagedInvitations:
+  internal_invitations.PagedInvitations:
     properties:
       items:
         items:
-          $ref: '#/definitions/invitations.Invitation'
+          $ref: '#/definitions/internal_invitations.Invitation'
         type: array
       page:
         type: integer
@@ -625,12 +756,12 @@ definitions:
       total:
         type: integer
     type: object
-  invitations.ResendInvitationInput:
+  internal_invitations.ResendInvitationInput:
     properties:
       expiresAt:
         type: string
     type: object
-  invitations.ValidateInvitationResponse:
+  internal_invitations.ValidateInvitationResponse:
     properties:
       departmentName:
         type: string
@@ -643,7 +774,7 @@ definitions:
       teamName:
         type: string
     type: object
-  notifications.NotificationItem:
+  internal_notifications.NotificationItem:
     properties:
       body:
         type: string
@@ -674,7 +805,7 @@ definitions:
       userId:
         type: string
     type: object
-  notifications.NotificationPref:
+  internal_notifications.NotificationPref:
     properties:
       channel:
         type: string
@@ -699,11 +830,11 @@ definitions:
       userId:
         type: string
     type: object
-  notifications.NotificationsPage:
+  internal_notifications.NotificationsPage:
     properties:
       items:
         items:
-          $ref: '#/definitions/notifications.NotificationItem'
+          $ref: '#/definitions/internal_notifications.NotificationItem'
         type: array
       page:
         type: integer
@@ -714,7 +845,7 @@ definitions:
       unreadCount:
         type: integer
     type: object
-  notifications.UpsertPrefInput:
+  internal_notifications.UpsertPrefInput:
     properties:
       channel:
         type: string
@@ -729,12 +860,12 @@ definitions:
       quietStart:
         type: string
     type: object
-  org.AddMemberInput:
+  internal_org.AddMemberInput:
     properties:
       userId:
         type: string
     type: object
-  org.CreateDepartmentInput:
+  internal_org.CreateDepartmentInput:
     properties:
       headId:
         type: string
@@ -743,14 +874,14 @@ definitions:
       parentId:
         type: string
     type: object
-  org.CreateGroupInput:
+  internal_org.CreateGroupInput:
     properties:
       description:
         type: string
       name:
         type: string
     type: object
-  org.CreateProgramInput:
+  internal_org.CreateProgramInput:
     properties:
       description:
         type: string
@@ -763,7 +894,7 @@ definitions:
       status:
         type: string
     type: object
-  org.CreateTeamInput:
+  internal_org.CreateTeamInput:
     properties:
       departmentId:
         type: string
@@ -774,7 +905,7 @@ definitions:
       name:
         type: string
     type: object
-  org.Department:
+  internal_org.Department:
     properties:
       archivedAt:
         type: string
@@ -797,11 +928,11 @@ definitions:
       updatedAt:
         type: string
     type: object
-  org.DepartmentsPage:
+  internal_org.DepartmentsPage:
     properties:
       items:
         items:
-          $ref: '#/definitions/org.Department'
+          $ref: '#/definitions/internal_org.Department'
         type: array
       page:
         type: integer
@@ -810,7 +941,7 @@ definitions:
       total:
         type: integer
     type: object
-  org.Group:
+  internal_org.Group:
     properties:
       archivedAt:
         type: string
@@ -829,11 +960,11 @@ definitions:
       updatedAt:
         type: string
     type: object
-  org.GroupsPage:
+  internal_org.GroupsPage:
     properties:
       items:
         items:
-          $ref: '#/definitions/org.Group'
+          $ref: '#/definitions/internal_org.Group'
         type: array
       page:
         type: integer
@@ -842,7 +973,7 @@ definitions:
       total:
         type: integer
     type: object
-  org.MemberSummary:
+  internal_org.MemberSummary:
     properties:
       addedAt:
         type: string
@@ -859,11 +990,11 @@ definitions:
       userId:
         type: string
     type: object
-  org.MembersPage:
+  internal_org.MembersPage:
     properties:
       items:
         items:
-          $ref: '#/definitions/org.MemberSummary'
+          $ref: '#/definitions/internal_org.MemberSummary'
         type: array
       page:
         type: integer
@@ -872,7 +1003,7 @@ definitions:
       total:
         type: integer
     type: object
-  org.Program:
+  internal_org.Program:
     properties:
       archivedAt:
         type: string
@@ -899,11 +1030,11 @@ definitions:
       updatedAt:
         type: string
     type: object
-  org.ProgramsPage:
+  internal_org.ProgramsPage:
     properties:
       items:
         items:
-          $ref: '#/definitions/org.Program'
+          $ref: '#/definitions/internal_org.Program'
         type: array
       page:
         type: integer
@@ -912,17 +1043,17 @@ definitions:
       total:
         type: integer
     type: object
-  org.SetDepartmentHeadInput:
+  internal_org.SetDepartmentHeadInput:
     properties:
       userId:
         type: string
     type: object
-  org.SetTeamLeadInput:
+  internal_org.SetTeamLeadInput:
     properties:
       userId:
         type: string
     type: object
-  org.Team:
+  internal_org.Team:
     properties:
       archivedAt:
         type: string
@@ -947,11 +1078,11 @@ definitions:
       updatedAt:
         type: string
     type: object
-  org.TeamsPage:
+  internal_org.TeamsPage:
     properties:
       items:
         items:
-          $ref: '#/definitions/org.Team'
+          $ref: '#/definitions/internal_org.Team'
         type: array
       page:
         type: integer
@@ -960,7 +1091,7 @@ definitions:
       total:
         type: integer
     type: object
-  org.UpdateDepartmentInput:
+  internal_org.UpdateDepartmentInput:
     properties:
       archive:
         type: boolean
@@ -971,7 +1102,7 @@ definitions:
       parentId:
         type: string
     type: object
-  org.UpdateGroupInput:
+  internal_org.UpdateGroupInput:
     properties:
       archive:
         type: boolean
@@ -980,7 +1111,7 @@ definitions:
       name:
         type: string
     type: object
-  org.UpdateProgramInput:
+  internal_org.UpdateProgramInput:
     properties:
       archive:
         type: boolean
@@ -995,7 +1126,7 @@ definitions:
       status:
         type: string
     type: object
-  org.UpdateTeamInput:
+  internal_org.UpdateTeamInput:
     properties:
       archive:
         type: boolean
@@ -1008,7 +1139,7 @@ definitions:
       name:
         type: string
     type: object
-  org.UpdateUserInput:
+  internal_org.UpdateUserInput:
     properties:
       fullName:
         type: string
@@ -1023,7 +1154,7 @@ definitions:
       status:
         type: string
     type: object
-  org.UserRecord:
+  internal_org.UserRecord:
     properties:
       createdAt:
         type: string
@@ -1050,11 +1181,11 @@ definitions:
       status:
         type: string
     type: object
-  org.UsersPage:
+  internal_org.UsersPage:
     properties:
       items:
         items:
-          $ref: '#/definitions/org.UserRecord'
+          $ref: '#/definitions/internal_org.UserRecord'
         type: array
       page:
         type: integer
@@ -1063,7 +1194,7 @@ definitions:
       total:
         type: integer
     type: object
-  penalties.CreatePolicyInput:
+  internal_penalties.CreatePolicyInput:
     properties:
       active:
         type: boolean
@@ -1118,11 +1249,11 @@ definitions:
     - mode
     - name
     type: object
-  penalties.MyPenaltiesPage:
+  internal_penalties.MyPenaltiesPage:
     properties:
       items:
         items:
-          $ref: '#/definitions/penalties.MyPenalty'
+          $ref: '#/definitions/internal_penalties.MyPenalty'
         type: array
       page:
         type: integer
@@ -1133,7 +1264,7 @@ definitions:
       visibility:
         type: string
     type: object
-  penalties.MyPenalty:
+  internal_penalties.MyPenalty:
     properties:
       amount:
         type: number
@@ -1162,11 +1293,11 @@ definitions:
       waiveReason:
         type: string
     type: object
-  penalties.PenaltyPoliciesPage:
+  internal_penalties.PenaltyPoliciesPage:
     properties:
       items:
         items:
-          $ref: '#/definitions/penalties.PenaltyPolicy'
+          $ref: '#/definitions/internal_penalties.PenaltyPolicy'
         type: array
       page:
         type: integer
@@ -1175,7 +1306,7 @@ definitions:
       total:
         type: integer
     type: object
-  penalties.PenaltyPolicy:
+  internal_penalties.PenaltyPolicy:
     properties:
       active:
         type: boolean
@@ -1234,7 +1365,7 @@ definitions:
       version:
         type: integer
     type: object
-  penalties.ScoreAdjustment:
+  internal_penalties.ScoreAdjustment:
     properties:
       amount:
         type: number
@@ -1283,11 +1414,11 @@ definitions:
       waivedBy:
         type: string
     type: object
-  penalties.ScoreAdjustmentsPage:
+  internal_penalties.ScoreAdjustmentsPage:
     properties:
       items:
         items:
-          $ref: '#/definitions/penalties.ScoreAdjustment'
+          $ref: '#/definitions/internal_penalties.ScoreAdjustment'
         type: array
       page:
         type: integer
@@ -1296,7 +1427,7 @@ definitions:
       total:
         type: integer
     type: object
-  penalties.UpdatePolicyInput:
+  internal_penalties.UpdatePolicyInput:
     properties:
       active:
         type: boolean
@@ -1348,12 +1479,12 @@ definitions:
     required:
     - version
     type: object
-  penalties.WaivePenaltyInput:
+  internal_penalties.WaivePenaltyInput:
     properties:
       reason:
         type: string
     type: object
-  projects.AddProjectMemberInput:
+  internal_projects.AddProjectMemberInput:
     properties:
       roleId:
         type: string
@@ -1362,11 +1493,11 @@ definitions:
       userId:
         type: string
     type: object
-  projects.CategoriesPage:
+  internal_projects.CategoriesPage:
     properties:
       items:
         items:
-          $ref: '#/definitions/projects.Category'
+          $ref: '#/definitions/internal_projects.Category'
         type: array
       page:
         type: integer
@@ -1375,7 +1506,7 @@ definitions:
       total:
         type: integer
     type: object
-  projects.Category:
+  internal_projects.Category:
     properties:
       createdAt:
         type: string
@@ -1388,14 +1519,14 @@ definitions:
       orgId:
         type: string
     type: object
-  projects.CreateCategoryInput:
+  internal_projects.CreateCategoryInput:
     properties:
       description:
         type: string
       name:
         type: string
     type: object
-  projects.CreateMilestoneInput:
+  internal_projects.CreateMilestoneInput:
     properties:
       description:
         type: string
@@ -1406,7 +1537,7 @@ definitions:
       status:
         type: string
     type: object
-  projects.CreateProjectInput:
+  internal_projects.CreateProjectInput:
     properties:
       categoryId:
         type: string
@@ -1439,7 +1570,7 @@ definitions:
       visibility:
         type: string
     type: object
-  projects.DeleteProjectResult:
+  internal_projects.DeleteProjectResult:
     properties:
       archived:
         type: boolean
@@ -1448,7 +1579,7 @@ definitions:
       status:
         type: string
     type: object
-  projects.Milestone:
+  internal_projects.Milestone:
     properties:
       completedTaskCount:
         type: integer
@@ -1475,11 +1606,11 @@ definitions:
       updatedAt:
         type: string
     type: object
-  projects.MilestonesPage:
+  internal_projects.MilestonesPage:
     properties:
       items:
         items:
-          $ref: '#/definitions/projects.Milestone'
+          $ref: '#/definitions/internal_projects.Milestone'
         type: array
       page:
         type: integer
@@ -1488,7 +1619,7 @@ definitions:
       total:
         type: integer
     type: object
-  projects.Project:
+  internal_projects.Project:
     properties:
       archivedAt:
         type: string
@@ -1539,7 +1670,7 @@ definitions:
       visibility:
         type: string
     type: object
-  projects.ProjectMember:
+  internal_projects.ProjectMember:
     properties:
       addedAt:
         type: string
@@ -1558,11 +1689,11 @@ definitions:
       userId:
         type: string
     type: object
-  projects.ProjectMembersPage:
+  internal_projects.ProjectMembersPage:
     properties:
       items:
         items:
-          $ref: '#/definitions/projects.ProjectMember'
+          $ref: '#/definitions/internal_projects.ProjectMember'
         type: array
       page:
         type: integer
@@ -1571,11 +1702,11 @@ definitions:
       total:
         type: integer
     type: object
-  projects.ProjectsPage:
+  internal_projects.ProjectsPage:
     properties:
       items:
         items:
-          $ref: '#/definitions/projects.Project'
+          $ref: '#/definitions/internal_projects.Project'
         type: array
       page:
         type: integer
@@ -1584,14 +1715,14 @@ definitions:
       total:
         type: integer
     type: object
-  projects.UpdateCategoryInput:
+  internal_projects.UpdateCategoryInput:
     properties:
       description:
         type: string
       name:
         type: string
     type: object
-  projects.UpdateMilestoneInput:
+  internal_projects.UpdateMilestoneInput:
     properties:
       description:
         type: string
@@ -1602,7 +1733,7 @@ definitions:
       status:
         type: string
     type: object
-  projects.UpdateProjectInput:
+  internal_projects.UpdateProjectInput:
     properties:
       categoryId:
         type: string
@@ -1635,14 +1766,14 @@ definitions:
       visibility:
         type: string
     type: object
-  projects.UpdateProjectMemberInput:
+  internal_projects.UpdateProjectMemberInput:
     properties:
       roleId:
         type: string
       roleName:
         type: string
     type: object
-  rbac.AssignUserRoleInput:
+  internal_rbac.AssignUserRoleInput:
     properties:
       roleId:
         type: string
@@ -1653,7 +1784,7 @@ definitions:
       scopeType:
         type: string
     type: object
-  rbac.CreateRoleInput:
+  internal_rbac.CreateRoleInput:
     properties:
       description:
         type: string
@@ -1661,27 +1792,27 @@ definitions:
         type: string
       permissions:
         items:
-          $ref: '#/definitions/rbac.RolePermission'
+          $ref: '#/definitions/internal_rbac.RolePermission'
         type: array
     type: object
-  rbac.EffectivePermissions:
+  internal_rbac.EffectivePermissions:
     properties:
       orgId:
         type: string
       permissions:
         items:
-          $ref: '#/definitions/rbac.RolePermission'
+          $ref: '#/definitions/internal_rbac.RolePermission'
         type: array
       role:
         type: string
       roles:
         items:
-          $ref: '#/definitions/rbac.UserRoleAssignment'
+          $ref: '#/definitions/internal_rbac.UserRoleAssignment'
         type: array
       userId:
         type: string
     type: object
-  rbac.Role:
+  internal_rbac.Role:
     properties:
       createdAt:
         type: string
@@ -1697,10 +1828,10 @@ definitions:
         type: string
       permissions:
         items:
-          $ref: '#/definitions/rbac.RolePermission'
+          $ref: '#/definitions/internal_rbac.RolePermission'
         type: array
     type: object
-  rbac.RolePermission:
+  internal_rbac.RolePermission:
     properties:
       action:
         type: string
@@ -1709,16 +1840,16 @@ definitions:
       scope:
         type: string
     type: object
-  rbac.RolesListResponse:
+  internal_rbac.RolesListResponse:
     properties:
       items:
         items:
-          $ref: '#/definitions/rbac.Role'
+          $ref: '#/definitions/internal_rbac.Role'
         type: array
       total:
         type: integer
     type: object
-  rbac.UpdateRoleInput:
+  internal_rbac.UpdateRoleInput:
     properties:
       description:
         type: string
@@ -1726,10 +1857,10 @@ definitions:
         type: string
       permissions:
         items:
-          $ref: '#/definitions/rbac.RolePermission'
+          $ref: '#/definitions/internal_rbac.RolePermission'
         type: array
     type: object
-  rbac.UserRoleAssignment:
+  internal_rbac.UserRoleAssignment:
     properties:
       createdAt:
         type: string
@@ -1748,16 +1879,16 @@ definitions:
       userId:
         type: string
     type: object
-  rbac.UserRolesResponse:
+  internal_rbac.UserRolesResponse:
     properties:
       items:
         items:
-          $ref: '#/definitions/rbac.UserRoleAssignment'
+          $ref: '#/definitions/internal_rbac.UserRoleAssignment'
         type: array
       total:
         type: integer
     type: object
-  tasks.AssignTaskInput:
+  internal_tasks.AssignTaskInput:
     properties:
       includeLateJoiners:
         type: boolean
@@ -1773,7 +1904,7 @@ definitions:
           type: string
         type: array
     type: object
-  tasks.BulkUpdateResult:
+  internal_tasks.BulkUpdateResult:
     properties:
       taskIds:
         items:
@@ -1782,10 +1913,10 @@ definitions:
       updatedCount:
         type: integer
     type: object
-  tasks.BulkUpdateTasksInput:
+  internal_tasks.BulkUpdateTasksInput:
     properties:
       assign:
-        $ref: '#/definitions/tasks.AssignTaskInput'
+        $ref: '#/definitions/internal_tasks.AssignTaskInput'
       dueDate:
         type: string
       priority:
@@ -1799,7 +1930,7 @@ definitions:
           type: string
         type: array
     type: object
-  tasks.ChecklistItem:
+  internal_tasks.ChecklistItem:
     properties:
       createdAt:
         type: string
@@ -1818,17 +1949,17 @@ definitions:
       updatedAt:
         type: string
     type: object
-  tasks.CreateChecklistInput:
+  internal_tasks.CreateChecklistInput:
     properties:
       position:
         type: integer
       title:
         type: string
     type: object
-  tasks.CreateTaskInput:
+  internal_tasks.CreateTaskInput:
     properties:
       assign:
-        $ref: '#/definitions/tasks.AssignTaskInput'
+        $ref: '#/definitions/internal_tasks.AssignTaskInput'
       description:
         type: string
       dueAt:
@@ -1854,7 +1985,7 @@ definitions:
       title:
         type: string
     type: object
-  tasks.Task:
+  internal_tasks.Task:
     properties:
       archivedAt:
         type: string
@@ -1862,7 +1993,7 @@ definitions:
         type: string
       assignees:
         items:
-          $ref: '#/definitions/tasks.TaskAssignee'
+          $ref: '#/definitions/internal_tasks.TaskAssignee'
         type: array
       createdAt:
         type: string
@@ -1917,7 +2048,7 @@ definitions:
       version:
         type: integer
     type: object
-  tasks.TaskAssignee:
+  internal_tasks.TaskAssignee:
     properties:
       completedAt:
         type: string
@@ -1944,7 +2075,7 @@ definitions:
       withdrawnAt:
         type: string
     type: object
-  tasks.TaskHistoryEntry:
+  internal_tasks.TaskHistoryEntry:
     properties:
       action:
         type: string
@@ -1961,11 +2092,11 @@ definitions:
       taskId:
         type: string
     type: object
-  tasks.TaskHistoryPage:
+  internal_tasks.TaskHistoryPage:
     properties:
       items:
         items:
-          $ref: '#/definitions/tasks.TaskHistoryEntry'
+          $ref: '#/definitions/internal_tasks.TaskHistoryEntry'
         type: array
       page:
         type: integer
@@ -1974,11 +2105,11 @@ definitions:
       total:
         type: integer
     type: object
-  tasks.TasksPage:
+  internal_tasks.TasksPage:
     properties:
       items:
         items:
-          $ref: '#/definitions/tasks.Task'
+          $ref: '#/definitions/internal_tasks.Task'
         type: array
       page:
         type: integer
@@ -1987,14 +2118,14 @@ definitions:
       total:
         type: integer
     type: object
-  tasks.UpdateAssigneeStatusInput:
+  internal_tasks.UpdateAssigneeStatusInput:
     properties:
       progress:
         type: integer
       status:
         type: string
     type: object
-  tasks.UpdateChecklistInput:
+  internal_tasks.UpdateChecklistInput:
     properties:
       isDone:
         type: boolean
@@ -2003,7 +2134,7 @@ definitions:
       title:
         type: string
     type: object
-  tasks.UpdateTaskInput:
+  internal_tasks.UpdateTaskInput:
     properties:
       description:
         type: string
@@ -2028,11 +2159,11 @@ definitions:
       version:
         type: integer
     type: object
-  telegram.AdminTelegramConfig:
+  internal_telegram.AdminTelegramConfig:
     properties:
       allowedCommands:
         items:
-          $ref: '#/definitions/telegram.AllowedCommand'
+          $ref: '#/definitions/internal_telegram.AllowedCommand'
         type: array
       auditChannelTag:
         type: string
@@ -2077,7 +2208,7 @@ definitions:
       webhookUrl:
         type: string
     type: object
-  telegram.AllowedCommand:
+  internal_telegram.AllowedCommand:
     properties:
       command:
         type: string
@@ -2086,11 +2217,11 @@ definitions:
       enabled:
         type: boolean
     type: object
-  telegram.UpdateAdminTelegramConfigInput:
+  internal_telegram.UpdateAdminTelegramConfigInput:
     properties:
       allowedCommands:
         items:
-          $ref: '#/definitions/telegram.AllowedCommand'
+          $ref: '#/definitions/internal_telegram.AllowedCommand'
         type: array
       botToken:
         type: string
@@ -2115,14 +2246,14 @@ definitions:
       webhookUrl:
         type: string
     type: object
-  worklogs.ApproveWorkLogInput:
+  internal_worklogs.ApproveWorkLogInput:
     properties:
       note:
         type: string
       version:
         type: integer
     type: object
-  worklogs.CreateTimeEntryInput:
+  internal_worklogs.CreateTimeEntryInput:
     properties:
       billable:
         type: boolean
@@ -2131,7 +2262,7 @@ definitions:
       taskId:
         type: string
     type: object
-  worklogs.CreateWorkLogInput:
+  internal_worklogs.CreateWorkLogInput:
     properties:
       activity:
         type: string
@@ -2150,7 +2281,7 @@ definitions:
       taskId:
         type: string
     type: object
-  worklogs.CreateWorkPeriodInput:
+  internal_worklogs.CreateWorkPeriodInput:
     properties:
       endDate:
         type: string
@@ -2159,20 +2290,20 @@ definitions:
       startDate:
         type: string
     type: object
-  worklogs.MissingLogDay:
+  internal_worklogs.MissingLogDay:
     properties:
       assignedTasks:
         items:
-          $ref: '#/definitions/worklogs.MissingTaskRef'
+          $ref: '#/definitions/internal_worklogs.MissingTaskRef'
         type: array
       date:
         type: string
     type: object
-  worklogs.MissingLogsResponse:
+  internal_worklogs.MissingLogsResponse:
     properties:
       days:
         items:
-          $ref: '#/definitions/worklogs.MissingLogDay'
+          $ref: '#/definitions/internal_worklogs.MissingLogDay'
         type: array
       from:
         type: string
@@ -2181,7 +2312,7 @@ definitions:
       total:
         type: integer
     type: object
-  worklogs.MissingTaskRef:
+  internal_worklogs.MissingTaskRef:
     properties:
       dueDate:
         type: string
@@ -2192,18 +2323,18 @@ definitions:
       taskTitle:
         type: string
     type: object
-  worklogs.RejectWorkLogInput:
+  internal_worklogs.RejectWorkLogInput:
     properties:
       note:
         type: string
       version:
         type: integer
     type: object
-  worklogs.TimeEntriesPage:
+  internal_worklogs.TimeEntriesPage:
     properties:
       items:
         items:
-          $ref: '#/definitions/worklogs.TimeEntry'
+          $ref: '#/definitions/internal_worklogs.TimeEntry'
         type: array
       page:
         type: integer
@@ -2212,7 +2343,7 @@ definitions:
       total:
         type: integer
     type: object
-  worklogs.TimeEntry:
+  internal_worklogs.TimeEntry:
     properties:
       billable:
         type: boolean
@@ -2241,7 +2372,7 @@ definitions:
       version:
         type: integer
     type: object
-  worklogs.UpdateTimeEntryInput:
+  internal_worklogs.UpdateTimeEntryInput:
     properties:
       billable:
         type: boolean
@@ -2252,7 +2383,7 @@ definitions:
       version:
         type: integer
     type: object
-  worklogs.UpdateWorkLogInput:
+  internal_worklogs.UpdateWorkLogInput:
     properties:
       activity:
         type: string
@@ -2269,7 +2400,7 @@ definitions:
       version:
         type: integer
     type: object
-  worklogs.UpdateWorkPeriodInput:
+  internal_worklogs.UpdateWorkPeriodInput:
     properties:
       reopenReason:
         type: string
@@ -2278,7 +2409,7 @@ definitions:
       version:
         type: integer
     type: object
-  worklogs.WorkLog:
+  internal_worklogs.WorkLog:
     properties:
       activity:
         type: string
@@ -2324,11 +2455,11 @@ definitions:
       version:
         type: integer
     type: object
-  worklogs.WorkLogsPage:
+  internal_worklogs.WorkLogsPage:
     properties:
       items:
         items:
-          $ref: '#/definitions/worklogs.WorkLog'
+          $ref: '#/definitions/internal_worklogs.WorkLog'
         type: array
       page:
         type: integer
@@ -2337,7 +2468,7 @@ definitions:
       total:
         type: integer
     type: object
-  worklogs.WorkPeriod:
+  internal_worklogs.WorkPeriod:
     properties:
       createdAt:
         type: string
@@ -2364,11 +2495,11 @@ definitions:
       version:
         type: integer
     type: object
-  worklogs.WorkPeriodsPage:
+  internal_worklogs.WorkPeriodsPage:
     properties:
       items:
         items:
-          $ref: '#/definitions/worklogs.WorkPeriod'
+          $ref: '#/definitions/internal_worklogs.WorkPeriod'
         type: array
       page:
         type: integer
@@ -2376,6 +2507,47 @@ definitions:
         type: integer
       total:
         type: integer
+    type: object
+  wmp_internal_auth.AuthTokensResponse:
+    properties:
+      accessToken:
+        type: string
+      expiresIn:
+        type: integer
+      tokenType:
+        type: string
+      user:
+        $ref: '#/definitions/wmp_internal_auth.UserProfile'
+    type: object
+  wmp_internal_auth.UserProfile:
+    properties:
+      email:
+        type: string
+      emailVerifiedAt:
+        type: string
+      fullName:
+        type: string
+      id:
+        type: string
+      mustChangePassword:
+        type: boolean
+      orgId:
+        type: string
+      status:
+        type: string
+    type: object
+  wmp_internal_helpers.ProblemDetail:
+    properties:
+      code:
+        type: string
+      fieldErrors:
+        additionalProperties:
+          type: string
+        type: object
+      status:
+        type: integer
+      title:
+        type: string
     type: object
 info:
   contact: {}
@@ -2392,7 +2564,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/telegram.AdminTelegramConfig'
+            $ref: '#/definitions/internal_telegram.AdminTelegramConfig'
       security:
       - BearerAuth: []
       summary: Get organization Telegram bot configuration
@@ -2407,17 +2579,32 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/telegram.UpdateAdminTelegramConfigInput'
+          $ref: '#/definitions/internal_telegram.UpdateAdminTelegramConfigInput'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/telegram.AdminTelegramConfig'
+            $ref: '#/definitions/internal_telegram.AdminTelegramConfig'
       security:
       - BearerAuth: []
       summary: Update organization Telegram bot configuration
+      tags:
+      - TelegramAdmin
+  /admin/integrations/telegram/links:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties: true
+            type: object
+      security:
+      - BearerAuth: []
+      summary: List active Telegram-linked organization members
       tags:
       - TelegramAdmin
   /admin/integrations/telegram/verify:
@@ -2428,12 +2615,244 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/telegram.AdminTelegramConfig'
+            $ref: '#/definitions/internal_telegram.AdminTelegramConfig'
       security:
       - BearerAuth: []
       summary: Verify Telegram bot token and webhook status
       tags:
       - TelegramAdmin
+  /ai/chat:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Chat prompt and optional project context
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/internal_ai.ChatInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_ai.ChatOutput'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
+        "429":
+          description: Too Many Requests
+          schema:
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
+      security:
+      - BearerAuth: []
+      summary: Chat with the AI assistant
+      tags:
+      - AI
+  /ai/feedback:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: Feedback payload
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/internal_ai.FeedbackInput'
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: No Content
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
+      security:
+      - BearerAuth: []
+      summary: Submit feedback for an AI chat response
+      tags:
+      - AI
+  /ai/proposals/{id}/confirm:
+    post:
+      parameters:
+      - description: Proposal UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_ai.ProposalResult'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
+      security:
+      - BearerAuth: []
+      summary: Confirm and execute an AI proposal
+      tags:
+      - AI
+  /ai/proposals/{id}/reject:
+    post:
+      parameters:
+      - description: Proposal UUID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_ai.ProposalResult'
+        "404":
+          description: Not Found
+          schema:
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
+      security:
+      - BearerAuth: []
+      summary: Reject an AI proposal
+      tags:
+      - AI
+  /ai/settings:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_ai.Settings'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
+      security:
+      - BearerAuth: []
+      summary: Get organization AI settings
+      tags:
+      - AI
+    patch:
+      consumes:
+      - application/json
+      parameters:
+      - description: AI settings update
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/internal_ai.UpdateSettingsInput'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_ai.Settings'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
+        "422":
+          description: Unprocessable Entity
+          schema:
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
+      security:
+      - BearerAuth: []
+      summary: Update organization AI settings
+      tags:
+      - AI
+  /ai/status:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_ai.StatusOutput'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
+      security:
+      - BearerAuth: []
+      summary: AI assistant availability status
+      tags:
+      - AI
+  /ai/usage:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/internal_ai.UsageReport'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
+        "403":
+          description: Forbidden
+          schema:
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
+      security:
+      - BearerAuth: []
+      summary: Get organization AI usage report
+      tags:
+      - AI
   /audit:
     get:
       parameters:
@@ -2484,7 +2903,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/audit.AuditPage'
+            $ref: '#/definitions/internal_audit.AuditPage'
       security:
       - BearerAuth: []
       summary: Search append-only audit log (admin/manager scoped)
@@ -2500,38 +2919,38 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/invitations.AcceptInviteInput'
+          $ref: '#/definitions/internal_invitations.AcceptInviteInput'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/auth.AuthTokensResponse'
+            $ref: '#/definitions/wmp_internal_auth.AuthTokensResponse'
         "400":
           description: Bad Request
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "404":
           description: Not Found
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "409":
           description: Conflict
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "410":
           description: Gone
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "422":
           description: Unprocessable Entity
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "429":
           description: Too Many Requests
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
       summary: Accept an invitation, activate account, and issue session
       tags:
       - Auth
@@ -2547,30 +2966,30 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/auth.ChangePasswordInput'
+          $ref: '#/definitions/internal_auth.ChangePasswordInput'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/auth.MessageResponse'
+            $ref: '#/definitions/internal_auth.MessageResponse'
         "400":
           description: Bad Request
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "401":
           description: Unauthorized
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "422":
           description: Unprocessable Entity
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "429":
           description: Too Many Requests
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
       security:
       - BearerAuth: []
       summary: Change authenticated user's password
@@ -2588,26 +3007,26 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/auth.ForgotPasswordInput'
+          $ref: '#/definitions/internal_auth.ForgotPasswordInput'
       produces:
       - application/json
       responses:
         "202":
           description: Accepted
           schema:
-            $ref: '#/definitions/auth.MessageResponse'
+            $ref: '#/definitions/internal_auth.MessageResponse'
         "400":
           description: Bad Request
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "422":
           description: Unprocessable Entity
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "429":
           description: Too Many Requests
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
       summary: Request password reset OTP
       tags:
       - Auth
@@ -2623,30 +3042,30 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/auth.LoginInput'
+          $ref: '#/definitions/internal_auth.LoginInput'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/auth.AuthTokensResponse'
+            $ref: '#/definitions/internal_auth.AuthTokensResponse'
         "400":
           description: Bad Request
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "401":
           description: Unauthorized
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "422":
           description: Unprocessable Entity
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "429":
           description: Too Many Requests
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
       summary: Sign in with email and password
       tags:
       - Auth
@@ -2659,7 +3078,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/auth.MessageResponse'
+            $ref: '#/definitions/internal_auth.MessageResponse'
       summary: Sign out
       tags:
       - Auth
@@ -2673,15 +3092,15 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/auth.AuthTokensResponse'
+            $ref: '#/definitions/internal_auth.AuthTokensResponse'
         "401":
           description: Unauthorized
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "429":
           description: Too Many Requests
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
       summary: Rotate refresh token
       tags:
       - Auth
@@ -2696,14 +3115,14 @@ paths:
         in: body
         name: request
         schema:
-          $ref: '#/definitions/auth.RegisterInput'
+          $ref: '#/definitions/internal_auth.RegisterInput'
       produces:
       - application/json
       responses:
         "403":
           description: Forbidden
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
       summary: Public registration disabled (invitation required)
       tags:
       - Auth
@@ -2719,26 +3138,26 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/auth.ResendOTPInput'
+          $ref: '#/definitions/internal_auth.ResendOTPInput'
       produces:
       - application/json
       responses:
         "202":
           description: Accepted
           schema:
-            $ref: '#/definitions/auth.MessageResponse'
+            $ref: '#/definitions/internal_auth.MessageResponse'
         "400":
           description: Bad Request
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "422":
           description: Unprocessable Entity
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "429":
           description: Too Many Requests
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
       summary: Resend verification OTP
       tags:
       - Auth
@@ -2754,26 +3173,26 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/auth.ResetPasswordInput'
+          $ref: '#/definitions/internal_auth.ResetPasswordInput'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/auth.MessageResponse'
+            $ref: '#/definitions/internal_auth.MessageResponse'
         "400":
           description: Bad Request
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "422":
           description: Unprocessable Entity
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "429":
           description: Too Many Requests
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
       summary: Reset password using OTP
       tags:
       - Auth
@@ -2789,26 +3208,26 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/auth.VerifyOTPInput'
+          $ref: '#/definitions/internal_auth.VerifyOTPInput'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/auth.MessageResponse'
+            $ref: '#/definitions/internal_auth.MessageResponse'
         "400":
           description: Bad Request
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "422":
           description: Unprocessable Entity
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "429":
           description: Too Many Requests
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
       summary: Verify email OTP
       tags:
       - Auth
@@ -2820,7 +3239,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/dashboards.PersonalDashboard'
+            $ref: '#/definitions/internal_dashboards.PersonalDashboard'
       security:
       - BearerAuth: []
       summary: Get personal dashboard (tasks, due soon, overdue, missing logs, notifications,
@@ -2841,7 +3260,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/dashboards.ProjectKPIs'
+            $ref: '#/definitions/internal_dashboards.ProjectKPIs'
       security:
       - BearerAuth: []
       summary: Get project KPIs (on-time delivery, cycle time, throughput, overdue
@@ -2877,7 +3296,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/org.DepartmentsPage'
+            $ref: '#/definitions/internal_org.DepartmentsPage'
       security:
       - BearerAuth: []
       summary: List departments
@@ -2892,14 +3311,14 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/org.CreateDepartmentInput'
+          $ref: '#/definitions/internal_org.CreateDepartmentInput'
       produces:
       - application/json
       responses:
         "201":
           description: Created
           schema:
-            $ref: '#/definitions/org.Department'
+            $ref: '#/definitions/internal_org.Department'
       security:
       - BearerAuth: []
       summary: Create department
@@ -2919,7 +3338,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/org.Department'
+            $ref: '#/definitions/internal_org.Department'
       security:
       - BearerAuth: []
       summary: Get department by ID
@@ -2939,14 +3358,14 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/org.UpdateDepartmentInput'
+          $ref: '#/definitions/internal_org.UpdateDepartmentInput'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/org.Department'
+            $ref: '#/definitions/internal_org.Department'
       security:
       - BearerAuth: []
       summary: Update department
@@ -2968,30 +3387,30 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/org.SetDepartmentHeadInput'
+          $ref: '#/definitions/internal_org.SetDepartmentHeadInput'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/org.Department'
+            $ref: '#/definitions/internal_org.Department'
         "400":
           description: Bad Request
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "403":
           description: Forbidden
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "404":
           description: Not Found
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "422":
           description: Unprocessable Entity
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
       security:
       - BearerAuth: []
       summary: Assign a department head
@@ -3011,7 +3430,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/org.MembersPage'
+            $ref: '#/definitions/internal_org.MembersPage'
       security:
       - BearerAuth: []
       summary: List department members
@@ -3031,7 +3450,7 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/org.AddMemberInput'
+          $ref: '#/definitions/internal_org.AddMemberInput'
       produces:
       - application/json
       responses:
@@ -3081,7 +3500,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/evaluations.ModelList'
+            $ref: '#/definitions/internal_evaluations.ModelList'
       security:
       - BearerAuth: []
       summary: List scoring models
@@ -3102,14 +3521,14 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/evaluations.UpdateModelInput'
+          $ref: '#/definitions/internal_evaluations.UpdateModelInput'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/evaluations.ScoringModel'
+            $ref: '#/definitions/internal_evaluations.ScoringModel'
       security:
       - BearerAuth: []
       summary: Update a scoring model
@@ -3123,7 +3542,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/evaluations.PeriodState'
+            $ref: '#/definitions/internal_evaluations.PeriodState'
       security:
       - BearerAuth: []
       summary: Get evaluation period state
@@ -3138,14 +3557,14 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/evaluations.UpdatePeriodInput'
+          $ref: '#/definitions/internal_evaluations.UpdatePeriodInput'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/evaluations.PeriodState'
+            $ref: '#/definitions/internal_evaluations.PeriodState'
       security:
       - BearerAuth: []
       summary: Change evaluation period state
@@ -3168,7 +3587,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/evaluations.ReportsResponse'
+            $ref: '#/definitions/internal_evaluations.ReportsResponse'
       security:
       - BearerAuth: []
       summary: Get authorized evaluation reports
@@ -3199,7 +3618,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/evaluations.ScoreList'
+            $ref: '#/definitions/internal_evaluations.ScoreList'
       security:
       - BearerAuth: []
       summary: List authorized evaluation scores
@@ -3214,14 +3633,14 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/evaluations.CreateScoreInput'
+          $ref: '#/definitions/internal_evaluations.CreateScoreInput'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/evaluations.Score'
+            $ref: '#/definitions/internal_evaluations.Score'
       security:
       - BearerAuth: []
       summary: Create or update an evaluation score
@@ -3252,7 +3671,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/org.GroupsPage'
+            $ref: '#/definitions/internal_org.GroupsPage'
       security:
       - BearerAuth: []
       summary: List groups
@@ -3267,14 +3686,14 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/org.CreateGroupInput'
+          $ref: '#/definitions/internal_org.CreateGroupInput'
       produces:
       - application/json
       responses:
         "201":
           description: Created
           schema:
-            $ref: '#/definitions/org.Group'
+            $ref: '#/definitions/internal_org.Group'
       security:
       - BearerAuth: []
       summary: Create group
@@ -3294,7 +3713,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/org.Group'
+            $ref: '#/definitions/internal_org.Group'
       security:
       - BearerAuth: []
       summary: Get group by ID
@@ -3314,14 +3733,14 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/org.UpdateGroupInput'
+          $ref: '#/definitions/internal_org.UpdateGroupInput'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/org.Group'
+            $ref: '#/definitions/internal_org.Group'
       security:
       - BearerAuth: []
       summary: Update group
@@ -3341,7 +3760,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/org.MembersPage'
+            $ref: '#/definitions/internal_org.MembersPage'
       security:
       - BearerAuth: []
       summary: List group members
@@ -3361,7 +3780,7 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/org.AddMemberInput'
+          $ref: '#/definitions/internal_org.AddMemberInput'
       produces:
       - application/json
       responses:
@@ -3423,7 +3842,7 @@ paths:
         "201":
           description: Created
           schema:
-            $ref: '#/definitions/imports.ImportBatch'
+            $ref: '#/definitions/internal_imports.ImportBatch'
       security:
       - BearerAuth: []
       summary: Upload Cohort 1 Excel workbook (.xlsx) for validation and dry-run report
@@ -3444,7 +3863,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/imports.ImportBatch'
+            $ref: '#/definitions/internal_imports.ImportBatch'
       security:
       - BearerAuth: []
       summary: Get import dry-run or reconciliation report (admin only)
@@ -3464,7 +3883,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/imports.ImportBatch'
+            $ref: '#/definitions/internal_imports.ImportBatch'
       security:
       - BearerAuth: []
       summary: Commit a validated dry-run import batch in a single transaction (admin
@@ -3485,7 +3904,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/imports.ImportBatch'
+            $ref: '#/definitions/internal_imports.ImportBatch'
       security:
       - BearerAuth: []
       summary: Roll back untouched records created by an import batch (admin only)
@@ -3516,11 +3935,11 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/invitations.PagedInvitations'
+            $ref: '#/definitions/internal_invitations.PagedInvitations'
         "403":
           description: Forbidden
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
       security:
       - BearerAuth: []
       summary: List invitations (filtered by computed status)
@@ -3535,30 +3954,30 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/invitations.CreateInvitationInput'
+          $ref: '#/definitions/internal_invitations.CreateInvitationInput'
       produces:
       - application/json
       responses:
         "201":
           description: Created
           schema:
-            $ref: '#/definitions/invitations.Invitation'
+            $ref: '#/definitions/internal_invitations.Invitation'
         "400":
           description: Bad Request
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "403":
           description: Forbidden
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "409":
           description: Conflict
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "422":
           description: Unprocessable Entity
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
       security:
       - BearerAuth: []
       summary: Create and email an organization invitation
@@ -3578,19 +3997,19 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/invitations.Invitation'
+            $ref: '#/definitions/internal_invitations.Invitation'
         "403":
           description: Forbidden
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "404":
           description: Not Found
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "409":
           description: Conflict
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
       security:
       - BearerAuth: []
       summary: Revoke a pending or expired invitation
@@ -3611,30 +4030,30 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/invitations.ResendInvitationInput'
+          $ref: '#/definitions/internal_invitations.ResendInvitationInput'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/invitations.Invitation'
+            $ref: '#/definitions/internal_invitations.Invitation'
         "403":
           description: Forbidden
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "404":
           description: Not Found
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "409":
           description: Conflict
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "422":
           description: Unprocessable Entity
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
       security:
       - BearerAuth: []
       summary: Resend an invitation with a new token and expiry
@@ -3654,23 +4073,23 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/invitations.ValidateInvitationResponse'
+            $ref: '#/definitions/internal_invitations.ValidateInvitationResponse'
         "404":
           description: Not Found
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "409":
           description: Conflict
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "410":
           description: Gone
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "429":
           description: Too Many Requests
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
       summary: Validate an invitation token
       tags:
       - Invitations
@@ -3684,11 +4103,11 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/auth.UserProfile'
+            $ref: '#/definitions/internal_auth.UserProfile'
         "401":
           description: Unauthorized
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
       security:
       - BearerAuth: []
       summary: Get current authenticated user
@@ -3711,7 +4130,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/worklogs.MissingLogsResponse'
+            $ref: '#/definitions/internal_worklogs.MissingLogsResponse'
       security:
       - BearerAuth: []
       summary: Detect missing daily work logs on working days (FR-LOG-05)
@@ -3726,7 +4145,7 @@ paths:
           description: OK
           schema:
             items:
-              $ref: '#/definitions/notifications.NotificationPref'
+              $ref: '#/definitions/internal_notifications.NotificationPref'
             type: array
       security:
       - BearerAuth: []
@@ -3742,14 +4161,14 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/notifications.UpsertPrefInput'
+          $ref: '#/definitions/internal_notifications.UpsertPrefInput'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/notifications.NotificationPref'
+            $ref: '#/definitions/internal_notifications.NotificationPref'
       security:
       - BearerAuth: []
       summary: Set notification preference for an event and channel (security notices
@@ -3777,7 +4196,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/notifications.NotificationsPage'
+            $ref: '#/definitions/internal_notifications.NotificationsPage'
       security:
       - BearerAuth: []
       summary: List caller's in-app notifications with unread count
@@ -3797,7 +4216,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/notifications.NotificationItem'
+            $ref: '#/definitions/internal_notifications.NotificationItem'
       security:
       - BearerAuth: []
       summary: Mark a notification as read
@@ -3837,7 +4256,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/penalties.MyPenaltiesPage'
+            $ref: '#/definitions/internal_penalties.MyPenaltiesPage'
       security:
       - BearerAuth: []
       summary: List caller's own penalties subject to evaluation visibility policy
@@ -3854,11 +4273,11 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/rbac.EffectivePermissions'
+            $ref: '#/definitions/internal_rbac.EffectivePermissions'
         "401":
           description: Unauthorized
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
       security:
       - BearerAuth: []
       summary: Get caller's effective permissions
@@ -3893,7 +4312,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/tasks.TasksPage'
+            $ref: '#/definitions/internal_tasks.TasksPage'
       security:
       - BearerAuth: []
       summary: List tasks assigned to the current user
@@ -3928,7 +4347,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/worklogs.WorkLogsPage'
+            $ref: '#/definitions/internal_worklogs.WorkLogsPage'
       security:
       - BearerAuth: []
       summary: List caller's own work logs
@@ -3971,7 +4390,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/penalties.ScoreAdjustmentsPage'
+            $ref: '#/definitions/internal_penalties.ScoreAdjustmentsPage'
       security:
       - BearerAuth: []
       summary: List scoped late-submission penalties (evaluator only)
@@ -3991,7 +4410,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/penalties.ScoreAdjustment'
+            $ref: '#/definitions/internal_penalties.ScoreAdjustment'
       security:
       - BearerAuth: []
       summary: Apply a proposed late-submission penalty (evaluator only)
@@ -4012,14 +4431,14 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/penalties.WaivePenaltyInput'
+          $ref: '#/definitions/internal_penalties.WaivePenaltyInput'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/penalties.ScoreAdjustment'
+            $ref: '#/definitions/internal_penalties.ScoreAdjustment'
       security:
       - BearerAuth: []
       summary: Waive a late-submission penalty with a written reason (evaluator only)
@@ -4050,7 +4469,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/penalties.PenaltyPoliciesPage'
+            $ref: '#/definitions/internal_penalties.PenaltyPoliciesPage'
       security:
       - BearerAuth: []
       summary: List late-submission penalty policies (admin only)
@@ -4065,18 +4484,18 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/penalties.CreatePolicyInput'
+          $ref: '#/definitions/internal_penalties.CreatePolicyInput'
       produces:
       - application/json
       responses:
         "201":
           description: Created
           schema:
-            $ref: '#/definitions/penalties.PenaltyPolicy'
+            $ref: '#/definitions/internal_penalties.PenaltyPolicy'
         "422":
           description: Unprocessable Entity
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
       security:
       - BearerAuth: []
       summary: Create late-submission penalty policy (admin only)
@@ -4097,22 +4516,22 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/penalties.UpdatePolicyInput'
+          $ref: '#/definitions/internal_penalties.UpdatePolicyInput'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/penalties.PenaltyPolicy'
+            $ref: '#/definitions/internal_penalties.PenaltyPolicy'
         "409":
           description: Conflict
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "422":
           description: Unprocessable Entity
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
       security:
       - BearerAuth: []
       summary: Update late-submission penalty policy (admin only)
@@ -4147,7 +4566,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/org.ProgramsPage'
+            $ref: '#/definitions/internal_org.ProgramsPage'
       security:
       - BearerAuth: []
       summary: List programs
@@ -4162,14 +4581,14 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/org.CreateProgramInput'
+          $ref: '#/definitions/internal_org.CreateProgramInput'
       produces:
       - application/json
       responses:
         "201":
           description: Created
           schema:
-            $ref: '#/definitions/org.Program'
+            $ref: '#/definitions/internal_org.Program'
       security:
       - BearerAuth: []
       summary: Create program
@@ -4189,7 +4608,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/org.Program'
+            $ref: '#/definitions/internal_org.Program'
       security:
       - BearerAuth: []
       summary: Get program by ID
@@ -4209,14 +4628,14 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/org.UpdateProgramInput'
+          $ref: '#/definitions/internal_org.UpdateProgramInput'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/org.Program'
+            $ref: '#/definitions/internal_org.Program'
       security:
       - BearerAuth: []
       summary: Update program
@@ -4236,7 +4655,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/org.MembersPage'
+            $ref: '#/definitions/internal_org.MembersPage'
       security:
       - BearerAuth: []
       summary: List program members
@@ -4256,7 +4675,7 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/org.AddMemberInput'
+          $ref: '#/definitions/internal_org.AddMemberInput'
       produces:
       - application/json
       responses:
@@ -4306,7 +4725,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/projects.CategoriesPage'
+            $ref: '#/definitions/internal_projects.CategoriesPage'
       security:
       - BearerAuth: []
       summary: List project categories
@@ -4321,14 +4740,14 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/projects.CreateCategoryInput'
+          $ref: '#/definitions/internal_projects.CreateCategoryInput'
       produces:
       - application/json
       responses:
         "201":
           description: Created
           schema:
-            $ref: '#/definitions/projects.Category'
+            $ref: '#/definitions/internal_projects.Category'
       security:
       - BearerAuth: []
       summary: Create project category
@@ -4349,14 +4768,14 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/projects.UpdateCategoryInput'
+          $ref: '#/definitions/internal_projects.UpdateCategoryInput'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/projects.Category'
+            $ref: '#/definitions/internal_projects.Category'
       security:
       - BearerAuth: []
       summary: Update project category
@@ -4395,7 +4814,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/projects.ProjectsPage'
+            $ref: '#/definitions/internal_projects.ProjectsPage'
       security:
       - BearerAuth: []
       summary: List accessible projects
@@ -4410,14 +4829,14 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/projects.CreateProjectInput'
+          $ref: '#/definitions/internal_projects.CreateProjectInput'
       produces:
       - application/json
       responses:
         "201":
           description: Created
           schema:
-            $ref: '#/definitions/projects.Project'
+            $ref: '#/definitions/internal_projects.Project'
       security:
       - BearerAuth: []
       summary: Create project
@@ -4438,7 +4857,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/projects.DeleteProjectResult'
+            $ref: '#/definitions/internal_projects.DeleteProjectResult'
       security:
       - BearerAuth: []
       summary: Archive or delete project
@@ -4457,15 +4876,15 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/projects.Project'
+            $ref: '#/definitions/internal_projects.Project'
         "403":
           description: Forbidden
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "404":
           description: Not Found
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
       security:
       - BearerAuth: []
       summary: Get project by ID
@@ -4485,18 +4904,18 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/projects.UpdateProjectInput'
+          $ref: '#/definitions/internal_projects.UpdateProjectInput'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/projects.Project'
+            $ref: '#/definitions/internal_projects.Project'
         "409":
           description: Conflict
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
       security:
       - BearerAuth: []
       summary: Update project
@@ -4516,7 +4935,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/projects.ProjectMembersPage'
+            $ref: '#/definitions/internal_projects.ProjectMembersPage'
       security:
       - BearerAuth: []
       summary: List project members
@@ -4536,14 +4955,14 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/projects.AddProjectMemberInput'
+          $ref: '#/definitions/internal_projects.AddProjectMemberInput'
       produces:
       - application/json
       responses:
         "201":
           description: Created
           schema:
-            $ref: '#/definitions/projects.ProjectMember'
+            $ref: '#/definitions/internal_projects.ProjectMember'
       security:
       - BearerAuth: []
       summary: Add project member with project role
@@ -4595,14 +5014,14 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/projects.UpdateProjectMemberInput'
+          $ref: '#/definitions/internal_projects.UpdateProjectMemberInput'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/projects.ProjectMember'
+            $ref: '#/definitions/internal_projects.ProjectMember'
       security:
       - BearerAuth: []
       summary: Update project member role
@@ -4622,7 +5041,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/projects.MilestonesPage'
+            $ref: '#/definitions/internal_projects.MilestonesPage'
       security:
       - BearerAuth: []
       summary: List project milestones
@@ -4642,14 +5061,14 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/projects.CreateMilestoneInput'
+          $ref: '#/definitions/internal_projects.CreateMilestoneInput'
       produces:
       - application/json
       responses:
         "201":
           description: Created
           schema:
-            $ref: '#/definitions/projects.Milestone'
+            $ref: '#/definitions/internal_projects.Milestone'
       security:
       - BearerAuth: []
       summary: Create milestone
@@ -4675,14 +5094,14 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/projects.UpdateMilestoneInput'
+          $ref: '#/definitions/internal_projects.UpdateMilestoneInput'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/projects.Milestone'
+            $ref: '#/definitions/internal_projects.Milestone'
       security:
       - BearerAuth: []
       summary: Update milestone
@@ -4697,15 +5116,15 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/rbac.RolesListResponse'
+            $ref: '#/definitions/internal_rbac.RolesListResponse'
         "401":
           description: Unauthorized
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "403":
           description: Forbidden
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
       security:
       - BearerAuth: []
       summary: List roles
@@ -4721,26 +5140,26 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/rbac.CreateRoleInput'
+          $ref: '#/definitions/internal_rbac.CreateRoleInput'
       produces:
       - application/json
       responses:
         "201":
           description: Created
           schema:
-            $ref: '#/definitions/rbac.Role'
+            $ref: '#/definitions/internal_rbac.Role'
         "403":
           description: Forbidden
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "409":
           description: Conflict
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "422":
           description: Unprocessable Entity
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
       security:
       - BearerAuth: []
       summary: Create a custom role
@@ -4760,15 +5179,15 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/rbac.Role'
+            $ref: '#/definitions/internal_rbac.Role'
         "403":
           description: Forbidden
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "404":
           description: Not Found
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
       security:
       - BearerAuth: []
       summary: Get role by ID
@@ -4788,26 +5207,26 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/rbac.UpdateRoleInput'
+          $ref: '#/definitions/internal_rbac.UpdateRoleInput'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/rbac.Role'
+            $ref: '#/definitions/internal_rbac.Role'
         "403":
           description: Forbidden
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "404":
           description: Not Found
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "422":
           description: Unprocessable Entity
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
       security:
       - BearerAuth: []
       summary: Update custom role
@@ -4855,7 +5274,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/tasks.TasksPage'
+            $ref: '#/definitions/internal_tasks.TasksPage'
       security:
       - BearerAuth: []
       summary: List tasks
@@ -4870,14 +5289,14 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/tasks.CreateTaskInput'
+          $ref: '#/definitions/internal_tasks.CreateTaskInput'
       produces:
       - application/json
       responses:
         "201":
           description: Created
           schema:
-            $ref: '#/definitions/tasks.Task'
+            $ref: '#/definitions/internal_tasks.Task'
       security:
       - BearerAuth: []
       summary: Create task or subtask
@@ -4912,7 +5331,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/tasks.Task'
+            $ref: '#/definitions/internal_tasks.Task'
       security:
       - BearerAuth: []
       summary: Get task details
@@ -4932,14 +5351,14 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/tasks.UpdateTaskInput'
+          $ref: '#/definitions/internal_tasks.UpdateTaskInput'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/tasks.Task'
+            $ref: '#/definitions/internal_tasks.Task'
       security:
       - BearerAuth: []
       summary: Update task
@@ -4967,7 +5386,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/collaboration.ActivityPage'
+            $ref: '#/definitions/internal_collaboration.ActivityPage'
       security:
       - BearerAuth: []
       summary: List combined task history and comment activity feed
@@ -4988,7 +5407,7 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/tasks.AssignTaskInput'
+          $ref: '#/definitions/internal_tasks.AssignTaskInput'
       produces:
       - application/json
       responses:
@@ -4996,7 +5415,7 @@ paths:
           description: OK
           schema:
             items:
-              $ref: '#/definitions/tasks.TaskAssignee'
+              $ref: '#/definitions/internal_tasks.TaskAssignee'
             type: array
       security:
       - BearerAuth: []
@@ -5043,14 +5462,14 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/tasks.UpdateAssigneeStatusInput'
+          $ref: '#/definitions/internal_tasks.UpdateAssigneeStatusInput'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/tasks.Task'
+            $ref: '#/definitions/internal_tasks.Task'
       security:
       - BearerAuth: []
       summary: Update an assignee's status or progress on a task
@@ -5071,7 +5490,7 @@ paths:
           description: OK
           schema:
             items:
-              $ref: '#/definitions/tasks.ChecklistItem'
+              $ref: '#/definitions/internal_tasks.ChecklistItem'
             type: array
       security:
       - BearerAuth: []
@@ -5092,14 +5511,14 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/tasks.CreateChecklistInput'
+          $ref: '#/definitions/internal_tasks.CreateChecklistInput'
       produces:
       - application/json
       responses:
         "201":
           description: Created
           schema:
-            $ref: '#/definitions/tasks.ChecklistItem'
+            $ref: '#/definitions/internal_tasks.ChecklistItem'
       security:
       - BearerAuth: []
       summary: Create checklist item
@@ -5145,14 +5564,14 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/tasks.UpdateChecklistInput'
+          $ref: '#/definitions/internal_tasks.UpdateChecklistInput'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/tasks.ChecklistItem'
+            $ref: '#/definitions/internal_tasks.ChecklistItem'
       security:
       - BearerAuth: []
       summary: Update checklist item
@@ -5180,7 +5599,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/collaboration.CommentsPage'
+            $ref: '#/definitions/internal_collaboration.CommentsPage'
       security:
       - BearerAuth: []
       summary: List comments on a task
@@ -5200,14 +5619,14 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/collaboration.CreateCommentInput'
+          $ref: '#/definitions/internal_collaboration.CreateCommentInput'
       produces:
       - application/json
       responses:
         "201":
           description: Created
           schema:
-            $ref: '#/definitions/collaboration.Comment'
+            $ref: '#/definitions/internal_collaboration.Comment'
       security:
       - BearerAuth: []
       summary: Post a comment with optional @mentions on a task
@@ -5235,7 +5654,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/tasks.TaskHistoryPage'
+            $ref: '#/definitions/internal_tasks.TaskHistoryPage'
       security:
       - BearerAuth: []
       summary: List task change history
@@ -5251,14 +5670,14 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/tasks.BulkUpdateTasksInput'
+          $ref: '#/definitions/internal_tasks.BulkUpdateTasksInput'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/tasks.BulkUpdateResult'
+            $ref: '#/definitions/internal_tasks.BulkUpdateResult'
       security:
       - BearerAuth: []
       summary: Bulk update tasks
@@ -5293,7 +5712,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/org.TeamsPage'
+            $ref: '#/definitions/internal_org.TeamsPage'
       security:
       - BearerAuth: []
       summary: List teams
@@ -5308,14 +5727,14 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/org.CreateTeamInput'
+          $ref: '#/definitions/internal_org.CreateTeamInput'
       produces:
       - application/json
       responses:
         "201":
           description: Created
           schema:
-            $ref: '#/definitions/org.Team'
+            $ref: '#/definitions/internal_org.Team'
       security:
       - BearerAuth: []
       summary: Create team
@@ -5335,7 +5754,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/org.Team'
+            $ref: '#/definitions/internal_org.Team'
       security:
       - BearerAuth: []
       summary: Get team by ID
@@ -5355,14 +5774,14 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/org.UpdateTeamInput'
+          $ref: '#/definitions/internal_org.UpdateTeamInput'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/org.Team'
+            $ref: '#/definitions/internal_org.Team'
       security:
       - BearerAuth: []
       summary: Update team
@@ -5384,30 +5803,30 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/org.SetTeamLeadInput'
+          $ref: '#/definitions/internal_org.SetTeamLeadInput'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/org.Team'
+            $ref: '#/definitions/internal_org.Team'
         "400":
           description: Bad Request
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "403":
           description: Forbidden
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "404":
           description: Not Found
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "422":
           description: Unprocessable Entity
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
       security:
       - BearerAuth: []
       summary: Assign a team lead
@@ -5427,7 +5846,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/org.MembersPage'
+            $ref: '#/definitions/internal_org.MembersPage'
       security:
       - BearerAuth: []
       summary: List team members
@@ -5447,7 +5866,7 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/org.AddMemberInput'
+          $ref: '#/definitions/internal_org.AddMemberInput'
       produces:
       - application/json
       responses:
@@ -5514,7 +5933,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/worklogs.TimeEntriesPage'
+            $ref: '#/definitions/internal_worklogs.TimeEntriesPage'
       security:
       - BearerAuth: []
       summary: List scoped time entries
@@ -5529,14 +5948,14 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/worklogs.CreateTimeEntryInput'
+          $ref: '#/definitions/internal_worklogs.CreateTimeEntryInput'
       produces:
       - application/json
       responses:
         "201":
           description: Created
           schema:
-            $ref: '#/definitions/worklogs.TimeEntry'
+            $ref: '#/definitions/internal_worklogs.TimeEntry'
       security:
       - BearerAuth: []
       summary: Start a timer time entry for an assigned task
@@ -5557,14 +5976,14 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/worklogs.UpdateTimeEntryInput'
+          $ref: '#/definitions/internal_worklogs.UpdateTimeEntryInput'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/worklogs.TimeEntry'
+            $ref: '#/definitions/internal_worklogs.TimeEntry'
       security:
       - BearerAuth: []
       summary: Stop or update a time entry
@@ -5601,11 +6020,11 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/org.UsersPage'
+            $ref: '#/definitions/internal_org.UsersPage'
         "403":
           description: Forbidden
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
       security:
       - BearerAuth: []
       summary: People directory
@@ -5625,7 +6044,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/org.UserRecord'
+            $ref: '#/definitions/internal_org.UserRecord'
       security:
       - BearerAuth: []
       summary: Get user by ID
@@ -5645,14 +6064,14 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/org.UpdateUserInput'
+          $ref: '#/definitions/internal_org.UpdateUserInput'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/org.UserRecord'
+            $ref: '#/definitions/internal_org.UserRecord'
       security:
       - BearerAuth: []
       summary: Update user profile or status
@@ -5674,7 +6093,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/org.UserRecord'
+            $ref: '#/definitions/internal_org.UserRecord'
       security:
       - BearerAuth: []
       summary: Deactivate user
@@ -5694,15 +6113,15 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/rbac.UserRolesResponse'
+            $ref: '#/definitions/internal_rbac.UserRolesResponse'
         "403":
           description: Forbidden
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "404":
           description: Not Found
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
       security:
       - BearerAuth: []
       summary: List user role assignments
@@ -5722,26 +6141,26 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/rbac.AssignUserRoleInput'
+          $ref: '#/definitions/internal_rbac.AssignUserRoleInput'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/rbac.UserRoleAssignment'
+            $ref: '#/definitions/internal_rbac.UserRoleAssignment'
         "403":
           description: Forbidden
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "404":
           description: Not Found
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "422":
           description: Unprocessable Entity
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
       security:
       - BearerAuth: []
       summary: Assign a scoped role to a user
@@ -5772,11 +6191,11 @@ paths:
         "403":
           description: Forbidden
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "404":
           description: Not Found
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
       security:
       - BearerAuth: []
       summary: Remove a user role assignment
@@ -5823,7 +6242,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/worklogs.WorkLogsPage'
+            $ref: '#/definitions/internal_worklogs.WorkLogsPage'
       security:
       - BearerAuth: []
       summary: List scoped work logs
@@ -5838,14 +6257,14 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/worklogs.CreateWorkLogInput'
+          $ref: '#/definitions/internal_worklogs.CreateWorkLogInput'
       produces:
       - application/json
       responses:
         "201":
           description: Created
           schema:
-            $ref: '#/definitions/worklogs.WorkLog'
+            $ref: '#/definitions/internal_worklogs.WorkLog'
       security:
       - BearerAuth: []
       summary: Create daily work log (assign-only BR-05, 0.25h steps, <=24h/day)
@@ -5870,19 +6289,19 @@ paths:
         "403":
           description: Forbidden
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "404":
           description: Not Found
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "409":
           description: Conflict
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "422":
           description: Unprocessable Entity
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
       security:
       - BearerAuth: []
       summary: Delete a work log (interns may only delete PENDING_REVIEW or REJECTED
@@ -5903,14 +6322,14 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/worklogs.UpdateWorkLogInput'
+          $ref: '#/definitions/internal_worklogs.UpdateWorkLogInput'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/worklogs.WorkLog'
+            $ref: '#/definitions/internal_worklogs.WorkLog'
       security:
       - BearerAuth: []
       summary: Update existing work log within edit window and open work period
@@ -5930,26 +6349,26 @@ paths:
         in: body
         name: request
         schema:
-          $ref: '#/definitions/worklogs.ApproveWorkLogInput'
+          $ref: '#/definitions/internal_worklogs.ApproveWorkLogInput'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/worklogs.WorkLog'
+            $ref: '#/definitions/internal_worklogs.WorkLog'
         "403":
           description: Forbidden
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "404":
           description: Not Found
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "409":
           description: Conflict
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
       security:
       - BearerAuth: []
       summary: Approve an intern work log
@@ -5970,30 +6389,30 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/worklogs.RejectWorkLogInput'
+          $ref: '#/definitions/internal_worklogs.RejectWorkLogInput'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/worklogs.WorkLog'
+            $ref: '#/definitions/internal_worklogs.WorkLog'
         "403":
           description: Forbidden
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "404":
           description: Not Found
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "409":
           description: Conflict
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
         "422":
           description: Unprocessable Entity
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
       security:
       - BearerAuth: []
       summary: Reject an intern work log (note required)
@@ -6040,11 +6459,11 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/worklogs.WorkLogsPage'
+            $ref: '#/definitions/internal_worklogs.WorkLogsPage'
         "403":
           description: Forbidden
           schema:
-            $ref: '#/definitions/helpers.ProblemDetail'
+            $ref: '#/definitions/wmp_internal_helpers.ProblemDetail'
       security:
       - BearerAuth: []
       summary: List intern work logs awaiting review (scoped by team/department/all)
@@ -6067,7 +6486,7 @@ paths:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/worklogs.WorkPeriodsPage'
+            $ref: '#/definitions/internal_worklogs.WorkPeriodsPage'
       security:
       - BearerAuth: []
       summary: List work periods (OPEN, IN_REVIEW, FINALIZED)
@@ -6082,14 +6501,14 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/worklogs.CreateWorkPeriodInput'
+          $ref: '#/definitions/internal_worklogs.CreateWorkPeriodInput'
       produces:
       - application/json
       responses:
         "201":
           description: Created
           schema:
-            $ref: '#/definitions/worklogs.WorkPeriod'
+            $ref: '#/definitions/internal_worklogs.WorkPeriod'
       security:
       - BearerAuth: []
       summary: Create lockable work period
@@ -6110,14 +6529,14 @@ paths:
         name: request
         required: true
         schema:
-          $ref: '#/definitions/worklogs.UpdateWorkPeriodInput'
+          $ref: '#/definitions/internal_worklogs.UpdateWorkPeriodInput'
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            $ref: '#/definitions/worklogs.WorkPeriod'
+            $ref: '#/definitions/internal_worklogs.WorkPeriod'
       security:
       - BearerAuth: []
       summary: Finalize or reopen a work period (reopen requires written reason)

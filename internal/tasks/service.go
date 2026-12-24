@@ -754,10 +754,14 @@ func (s *Service) recordAudit(ctx context.Context, orgID, actorID string, meta R
 	if s.audit == nil {
 		return
 	}
+	channel := meta.Channel
+	if channel == "" {
+		channel = "web"
+	}
 	_ = s.audit.Record(ctx, audit.Entry{
 		OrgID:     &orgID,
 		UserID:    &actorID,
-		Channel:   "web",
+		Channel:   channel,
 		Action:    action,
 		Entity:    entity,
 		EntityID:  &entityID,
