@@ -48,6 +48,10 @@ type Config struct {
 	AdminEmail               string
 	AdminInitialPassword     string
 	AdminName                string
+	AIEnabled                bool
+	AIBaseURL                string
+	AIAPIKey                 string
+	AIModel                  string
 }
 
 // Load reads an optional .env file (without overriding existing env vars) and fails fast if required secrets are missing.
@@ -135,6 +139,25 @@ func LoadFromEnv() (*Config, error) {
 		return nil, err
 	}
 
+	aiEnabled := getEnvBool("AI_ENABLED", false)
+	aiBaseURL := strings.TrimRight(strings.TrimSpace(os.Getenv("AI_BASE_URL")), "/")
+	aiAPIKey, err := readEnvOrFile("AI_API_KEY")
+	if err != nil {
+		return nil, err
+	}
+	aiModel := strings.TrimSpace(os.Getenv("AI_MODEL"))
+	if aiEnabled {
+		if err := validateAIBaseURL(aiBaseURL); err != nil {
+			return nil, err
+		}
+		if aiAPIKey == "" {
+			return nil, fmt.Errorf("AI_API_KEY is required when AI_ENABLED=true")
+		}
+		if aiModel == "" {
+			return nil, fmt.Errorf("AI_MODEL is required when AI_ENABLED=true")
+		}
+	}
+
 	appBaseURL := strings.TrimRight(strings.TrimSpace(os.Getenv("APP_BASE_URL")), "/")
 	if appBaseURL == "" {
 		appBaseURL = strings.TrimRight(strings.TrimSpace(os.Getenv("RENDER_EXTERNAL_URL")), "/")
@@ -204,6 +227,10 @@ func LoadFromEnv() (*Config, error) {
 		AdminEmail:               strings.TrimSpace(os.Getenv("ADMIN_EMAIL")),
 		AdminInitialPassword:     adminInitialPassword,
 		AdminName:                strings.TrimSpace(os.Getenv("ADMIN_NAME")),
+		AIEnabled:                aiEnabled,
+		AIBaseURL:                aiBaseURL,
+		AIAPIKey:                 aiAPIKey,
+		AIModel:                  aiModel,
 	}, nil
 }
 
@@ -223,6 +250,17 @@ func validTelegramSecret(value string) bool {
 		}
 	}
 	return true
+}
+
+func validateAIBaseURL(raw string) error {
+	if raw == "" {
+		return fmt.Errorf("AI_BASE_URL is required when AI_ENABLED=true")
+	}
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		return fmt.Errorf("AI_BASE_URL must be a valid http or https URL")
+	}
+	return nil
 }
 
 func validateAppsScriptURL(raw string) error {

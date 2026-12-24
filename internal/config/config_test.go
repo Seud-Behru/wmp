@@ -156,3 +156,44 @@ func TestLoadFromEnvProductionAndSecretsFile(t *testing.T) {
 		t.Fatalf("expected JWT_SECRET loaded from file")
 	}
 }
+
+func TestLoadFromEnvAIFailFastOnlyWhenEnabled(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://wmp:simba-tech@127.0.0.1:5433/wmp")
+	t.Setenv("JWT_SECRET", "this-is-a-secure-secret-at-least-32-chars")
+	t.Setenv("AI_ENABLED", "false")
+	t.Setenv("AI_BASE_URL", "")
+	t.Setenv("AI_API_KEY", "")
+	t.Setenv("AI_MODEL", "")
+	if _, err := LoadFromEnv(); err != nil {
+		t.Fatalf("expected AI_ENABLED=false not to fail fast, got %v", err)
+	}
+
+	t.Setenv("AI_ENABLED", "true")
+	if _, err := LoadFromEnv(); err == nil || !strings.Contains(err.Error(), "AI_BASE_URL") {
+		t.Fatalf("expected AI_BASE_URL error when AI_ENABLED=true, got %v", err)
+	}
+
+	t.Setenv("AI_BASE_URL", "https://api.example.com/v1")
+	if _, err := LoadFromEnv(); err == nil || !strings.Contains(err.Error(), "AI_API_KEY") {
+		t.Fatalf("expected AI_API_KEY error when AI_ENABLED=true, got %v", err)
+	}
+
+	dir := t.TempDir()
+	keyPath := filepath.Join(dir, "ai_key")
+	if err := os.WriteFile(keyPath, []byte("sk-from-file\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("AI_API_KEY_FILE", keyPath)
+	if _, err := LoadFromEnv(); err == nil || !strings.Contains(err.Error(), "AI_MODEL") {
+		t.Fatalf("expected AI_MODEL error when AI_ENABLED=true, got %v", err)
+	}
+
+	t.Setenv("AI_MODEL", "gpt-4o-mini")
+	cfg, err := LoadFromEnv()
+	if err != nil {
+		t.Fatalf("expected valid AI config, got %v", err)
+	}
+	if !cfg.AIEnabled || cfg.AIAPIKey != "sk-from-file" || cfg.AIModel != "gpt-4o-mini" {
+		t.Fatalf("unexpected AI config: %+v", cfg)
+	}
+}
