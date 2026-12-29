@@ -32,9 +32,10 @@ type ToolDefinition struct {
 
 // ToolCall represents a tool invocation requested by the model.
 type ToolCall struct {
-	ID        string          `json:"id"`
-	Name      string          `json:"name"`
-	Arguments json.RawMessage `json:"arguments"`
+	ID           string          `json:"id"`
+	Name         string          `json:"name"`
+	Arguments    json.RawMessage `json:"arguments"`
+	ExtraContent json.RawMessage `json:"extraContent,omitempty"`
 }
 
 // Message represents one turn in a chat completion conversation.

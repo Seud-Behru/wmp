@@ -75,6 +75,7 @@ type openAIToolCall struct {
 		Name      string `json:"name"`
 		Arguments string `json:"arguments"`
 	} `json:"function"`
+	ExtraContent json.RawMessage `json:"extra_content,omitempty"`
 }
 
 type openAIChatResponse struct {
@@ -119,8 +120,9 @@ func (p *OpenAICompatProvider) Chat(ctx context.Context, req ChatRequest) (ChatR
 		}
 		for _, tc := range m.ToolCalls {
 			otc := openAIToolCall{
-				ID:   tc.ID,
-				Type: "function",
+				ID:           tc.ID,
+				Type:         "function",
+				ExtraContent: tc.ExtraContent,
 			}
 			otc.Function.Name = tc.Name
 			otc.Function.Arguments = string(tc.Arguments)
@@ -220,9 +222,10 @@ func (p *OpenAICompatProvider) Chat(ctx context.Context, req ChatRequest) (ChatR
 			args = json.RawMessage("{}")
 		}
 		out.ToolCalls = append(out.ToolCalls, ToolCall{
-			ID:        tc.ID,
-			Name:      tc.Function.Name,
-			Arguments: args,
+			ID:           tc.ID,
+			Name:         tc.Function.Name,
+			Arguments:    args,
+			ExtraContent: tc.ExtraContent,
 		})
 	}
 	return out, nil
@@ -260,17 +263,27 @@ func sanitizeToolSchema(in map[string]any) map[string]any {
 }
 
 func extractProviderErrorDetail(body []byte, apiKey string) string {
-	var errEnv struct {
+	type errorEnvelope struct {
 		Error struct {
 			Message string `json:"message"`
 		} `json:"error"`
 		Message string `json:"message"`
 	}
 	msg := ""
+	var errEnv errorEnvelope
 	if json.Unmarshal(body, &errEnv) == nil {
 		msg = errEnv.Error.Message
 		if msg == "" {
 			msg = errEnv.Message
+		}
+	}
+	if msg == "" {
+		var errArr []errorEnvelope
+		if json.Unmarshal(body, &errArr) == nil && len(errArr) > 0 {
+			msg = errArr[0].Error.Message
+			if msg == "" {
+				msg = errArr[0].Message
+			}
 		}
 	}
 	if msg == "" {

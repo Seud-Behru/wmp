@@ -65,6 +65,97 @@ func TestOpenAICompatProviderChatAndToolCalls(t *testing.T) {
 	}
 }
 
+func TestOpenAICompatProviderPreservesThoughtSignature(t *testing.T) {
+	const rawExtraContent = `{"google":{"thought_signature":"sig_opaque_abc123"}}`
+	var callNum int
+	var secondReq openAIChatRequest
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		callNum++
+		w.Header().Set("Content-Type", "application/json")
+		if callNum == 1 {
+			_, _ = w.Write([]byte(`{
+				"choices": [{
+					"message": {
+						"role": "assistant",
+						"content": "",
+						"tool_calls": [{
+							"id": "call_sig_1",
+							"type": "function",
+							"function": {"name": "list_my_tasks", "arguments": "{}"},
+							"extra_content": ` + rawExtraContent + `
+						}]
+					},
+					"finish_reason": "tool_calls"
+				}]
+			}`))
+			return
+		}
+		if err := json.NewDecoder(r.Body).Decode(&secondReq); err != nil {
+			t.Errorf("decode second request: %v", err)
+		}
+		_, _ = w.Write([]byte(`{
+			"choices": [{
+				"message": {"role": "assistant", "content": "AI-generated: Done."},
+				"finish_reason": "stop"
+			}]
+		}`))
+	}))
+	defer srv.Close()
+
+	p := NewOpenAICompatProvider(srv.URL, "sk-test-secret", "gemini-2.5-flash", nil)
+	messages := []Message{{Role: RoleUser, Content: "List my tasks"}}
+	resp1, err := p.Chat(context.Background(), ChatRequest{
+		Messages: messages,
+		Tools: []ToolDefinition{{
+			Name:       "list_my_tasks",
+			Parameters: map[string]any{"type": "object"},
+		}},
+	})
+	if err != nil {
+		t.Fatalf("first Chat failed: %v", err)
+	}
+	if len(resp1.ToolCalls) != 1 {
+		t.Fatalf("expected 1 tool call, got %d", len(resp1.ToolCalls))
+	}
+	if string(resp1.ToolCalls[0].ExtraContent) != rawExtraContent {
+		t.Fatalf("expected extra_content %s, got %s", rawExtraContent, string(resp1.ToolCalls[0].ExtraContent))
+	}
+
+	messages = append(messages,
+		Message{Role: RoleAssistant, Content: resp1.Content, ToolCalls: resp1.ToolCalls},
+		Message{Role: RoleTool, ToolCallID: resp1.ToolCalls[0].ID, Content: "<DATA>{}</DATA>"},
+	)
+	resp2, err := p.Chat(context.Background(), ChatRequest{Messages: messages})
+	if err != nil {
+		t.Fatalf("second Chat failed: %v", err)
+	}
+	if resp2.Content != "AI-generated: Done." {
+		t.Fatalf("unexpected second response: %q", resp2.Content)
+	}
+	if len(secondReq.Messages) < 2 || len(secondReq.Messages[1].ToolCalls) != 1 {
+		t.Fatalf("expected assistant tool call in second request, got %+v", secondReq.Messages)
+	}
+	gotExtra := string(secondReq.Messages[1].ToolCalls[0].ExtraContent)
+	if gotExtra != rawExtraContent {
+		t.Fatalf("expected second request extra_content %s, got %s", rawExtraContent, gotExtra)
+	}
+}
+
+func TestExtractProviderErrorDetailArrayAndRedaction(t *testing.T) {
+	body := []byte(`[{"error":{"code":400,"message":"Bad request for key sk-leak-123 and user alice@example.com"}}]`)
+	got := extractProviderErrorDetail(body, "sk-leak-123")
+	if strings.Contains(got, "sk-leak-123") {
+		t.Fatalf("API key leaked: %s", got)
+	}
+	if strings.Contains(got, "alice@example.com") {
+		t.Fatalf("email PII leaked: %s", got)
+	}
+	if !strings.Contains(got, "Bad request for key [REDACTED]") {
+		t.Fatalf("unexpected extracted detail: %s", got)
+	}
+}
+
 func TestOpenAICompatProviderTimeoutAndNoKeyLeak(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		time.Sleep(150 * time.Millisecond)
