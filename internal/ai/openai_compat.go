@@ -26,8 +26,10 @@ type OpenAICompatProvider struct {
 
 // NewOpenAICompatProvider builds an OpenAI-compatible chat-completions provider.
 func NewOpenAICompatProvider(baseURL, apiKey, defaultModel string, logger *slog.Logger) *OpenAICompatProvider {
+	cleanBase := strings.TrimRight(strings.TrimSpace(baseURL), "/")
+	cleanBase = strings.TrimSuffix(cleanBase, "/chat/completions")
 	return &OpenAICompatProvider{
-		BaseURL:      strings.TrimRight(strings.TrimSpace(baseURL), "/"),
+		BaseURL:      cleanBase,
 		APIKey:       strings.TrimSpace(apiKey),
 		DefaultModel: strings.TrimSpace(defaultModel),
 		Client:       &http.Client{Timeout: DefaultTimeout},
