@@ -136,7 +136,7 @@ func (p *OpenAICompatProvider) Chat(ctx context.Context, req ChatRequest) (ChatR
 				Function: openAIToolFunction{
 					Name:        t.Name,
 					Description: t.Description,
-					Parameters:  t.Parameters,
+					Parameters:  sanitizeToolSchema(t.Parameters),
 				},
 			})
 		}
@@ -184,7 +184,11 @@ func (p *OpenAICompatProvider) Chat(ctx context.Context, req ChatRequest) (ChatR
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		if p.Logger != nil {
-			p.Logger.Warn("ai_provider_http_error", "provider", p.Name(), "status", resp.StatusCode)
+			p.Logger.Warn("ai_provider_http_error",
+				"provider", p.Name(),
+				"status", resp.StatusCode,
+				"detail", extractProviderErrorDetail(respBody, p.APIKey),
+			)
 		}
 		return ChatResponse{}, fmt.Errorf("%w: status %d", ErrProviderUnavailable, resp.StatusCode)
 	}
@@ -222,4 +226,62 @@ func (p *OpenAICompatProvider) Chat(ctx context.Context, req ChatRequest) (ChatR
 		})
 	}
 	return out, nil
+}
+
+// sanitizeToolSchema strips JSON Schema keywords rejected by some OpenAI-compatible
+// endpoints (e.g. Gemini rejects additionalProperties/format/pattern) while local
+// Validate() still enforces them strictly.
+func sanitizeToolSchema(in map[string]any) map[string]any {
+	if in == nil {
+		return nil
+	}
+	out := make(map[string]any, len(in))
+	for k, v := range in {
+		switch k {
+		case "additionalProperties", "format", "pattern", "minLength", "maxLength", "minimum", "maximum":
+			continue
+		case "properties":
+			if props, ok := v.(map[string]any); ok {
+				cleanProps := make(map[string]any, len(props))
+				for pk, pv := range props {
+					if pm, ok := pv.(map[string]any); ok {
+						cleanProps[pk] = sanitizeToolSchema(pm)
+					} else {
+						cleanProps[pk] = pv
+					}
+				}
+				out[k] = cleanProps
+				continue
+			}
+		}
+		out[k] = v
+	}
+	return out
+}
+
+func extractProviderErrorDetail(body []byte, apiKey string) string {
+	var errEnv struct {
+		Error struct {
+			Message string `json:"message"`
+		} `json:"error"`
+		Message string `json:"message"`
+	}
+	msg := ""
+	if json.Unmarshal(body, &errEnv) == nil {
+		msg = errEnv.Error.Message
+		if msg == "" {
+			msg = errEnv.Message
+		}
+	}
+	if msg == "" {
+		msg = strings.TrimSpace(string(body))
+	}
+	if apiKey != "" {
+		msg = strings.ReplaceAll(msg, apiKey, "[REDACTED]")
+	}
+	msg = RedactPII(msg)
+	if len(msg) > 240 {
+		msg = msg[:240]
+	}
+	return msg
 }
