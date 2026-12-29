@@ -405,6 +405,7 @@ func registerAIRoutes(mux *http.ServeMux, authH *auth.Handler, rbacSvc *rbac.Ser
 			return authH.RequireAuth(rbac.RequirePermission(rbacSvc, action, resource, scope)(fn))
 		}
 		mux.Handle("GET /api/v1/ai/settings", guard("read", "integrations", rbac.ScopeOrganization, aiH.GetSettings))
+		mux.Handle("PUT /api/v1/ai/settings", guard("update", "integrations", rbac.ScopeOrganization, aiH.UpdateSettings))
 		mux.Handle("PATCH /api/v1/ai/settings", guard("update", "integrations", rbac.ScopeOrganization, aiH.UpdateSettings))
 		mux.Handle("GET /api/v1/ai/usage", guard("read", "integrations", rbac.ScopeOrganization, aiH.GetUsage))
 	}

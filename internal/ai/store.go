@@ -286,8 +286,9 @@ func (s *Store) CreateProposal(ctx context.Context, rec ProposalRecord) (*Propos
 	return &p, nil
 }
 
-// UpdateSettingsInput holds mutable fields for PATCH /ai/settings.
+// UpdateSettingsInput holds mutable fields for PATCH/PUT /ai/settings.
 type UpdateSettingsInput struct {
+	OrgID                *string  `json:"orgId,omitempty"` // ignored; org_id always comes from verified token
 	Enabled              *bool    `json:"enabled,omitempty"`
 	Provider             *string  `json:"provider,omitempty"`
 	Model                *string  `json:"model,omitempty"`
